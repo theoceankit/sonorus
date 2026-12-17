@@ -1,0 +1,14 @@
+Paragraphs
+
+Olga 00:00
+Close sentences stand in one line. Like this one. A pause of exactly the limit follows. So this one stays in the paragraph.
+
+A longer pause starts a new paragraph.
+
+Ivan 00:12
+Short reply.
+
+Olga 00:14
+Thirty words first: word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30. Thirty more: word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30.
+
+Sixty words reached, so this sentence opens the next paragraph.

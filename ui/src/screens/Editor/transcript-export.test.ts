@@ -32,9 +32,9 @@ describe('txt', () => {
 
   test('takes out the time, the speaker, or both', () => {
     const short = { ...source, turns: source.turns.slice(0, 2) }
-    expect(exportContents(short, { timestamps: false, speakers: true }).txt).toBe('Weekly sync\n\nAnna\nHello.\nSecond line.\n\nMark\nHi.\n')
-    expect(exportContents(short, { timestamps: true, speakers: false }).txt).toBe('Weekly sync\n\n00:00\nHello.\nSecond line.\n\n01:05\nHi.\n')
-    expect(exportContents(short, { timestamps: false, speakers: false }).txt).toBe('Weekly sync\n\nHello.\nSecond line.\n\nHi.\n')
+    expect(exportContents(short, { timestamps: false, speakers: true }).txt).toBe('Weekly sync\n\nAnna\nHello. Second line.\n\nMark\nHi.\n')
+    expect(exportContents(short, { timestamps: true, speakers: false }).txt).toBe('Weekly sync\n\n00:00\nHello. Second line.\n\n01:05\nHi.\n')
+    expect(exportContents(short, { timestamps: false, speakers: false }).txt).toBe('Weekly sync\n\nHello. Second line.\n\nHi.\n')
   })
 
   test('the note closes it', () => {
@@ -45,14 +45,14 @@ describe('txt', () => {
 describe('md', () => {
   const short = { ...source, turns: source.turns.slice(0, 1) }
 
-  test('a title, a turn under its speaker and time, a paragraph per segment', () => {
-    expect(exportContents(short, all).md).toBe('# Weekly sync\n\n**Anna** [00:00]\n\nHello.\n\nSecond line.\n')
+  test('a title, a turn under its speaker and time, its paragraphs', () => {
+    expect(exportContents(short, all).md).toBe('# Weekly sync\n\n**Anna** [00:00]\n\nHello. Second line.\n')
   })
 
   test('takes out the time, the speaker, or both', () => {
-    expect(exportContents(short, { timestamps: false, speakers: true }).md).toBe('# Weekly sync\n\n**Anna**\n\nHello.\n\nSecond line.\n')
-    expect(exportContents(short, { timestamps: true, speakers: false }).md).toBe('# Weekly sync\n\n[00:00]\n\nHello.\n\nSecond line.\n')
-    expect(exportContents(short, { timestamps: false, speakers: false }).md).toBe('# Weekly sync\n\nHello.\n\nSecond line.\n')
+    expect(exportContents(short, { timestamps: false, speakers: true }).md).toBe('# Weekly sync\n\n**Anna**\n\nHello. Second line.\n')
+    expect(exportContents(short, { timestamps: true, speakers: false }).md).toBe('# Weekly sync\n\n[00:00]\n\nHello. Second line.\n')
+    expect(exportContents(short, { timestamps: false, speakers: false }).md).toBe('# Weekly sync\n\nHello. Second line.\n')
   })
 
   test('the note closes it, and an empty one adds nothing', () => {
@@ -91,7 +91,7 @@ describe('a recording without speakers', () => {
   const byHandle = { ...all, speakerLabel: 'handle' as const }
 
   test('txt has the paragraphs alone, as Copy transcript', () => {
-    expect(exportContents(plain, all).txt).toBe('Call\n\nOr is it right?\nIt is.\n')
+    expect(exportContents(plain, all).txt).toBe('Call\n\nOr is it right?\n\nIt is.\n')
     expect(exportContents(plain, all).txt).toBe(`${transcriptText(plain.title, plain.turns, false)}\n`)
   })
 
@@ -111,7 +111,7 @@ describe('a recording without speakers', () => {
   test('the settings for time and speakers change nothing in txt and md', () => {
     for (const options of [all, byHandle, { timestamps: true, speakers: false }, { timestamps: false, speakers: true }]) {
       const { txt, md } = exportContents(plain, options)
-      expect(txt).toBe('Call\n\nOr is it right?\nIt is.\n')
+      expect(txt).toBe('Call\n\nOr is it right?\n\nIt is.\n')
       expect(md).toBe('# Call\n\nOr is it right?\n\nIt is.\n')
     }
   })
@@ -151,7 +151,7 @@ describe('headingsBelowNotes', () => {
 })
 
 describe('highlights', () => {
-  // "Hello. Second" across Anna's two paragraphs, with a comment of two paragraphs;
+  // "Hello. Second" across Anna's two sentences, with a comment of two paragraphs;
   // "Who is" of the unknown speaker without one.
   const highlights = [
     { id: 1, comment: 'Greeting\n\nand more', pieces: [{ segment_start: 0, first_word: 0, last_word: 0 }, { segment_start: 2, first_word: 0, last_word: 0 }] },
@@ -161,7 +161,7 @@ describe('highlights', () => {
 
   test('Markdown marks them between == and gives the comments as footnotes before the note', () => {
     expect(exportContents(marked, all).md).toBe([
-      '# Weekly sync', '**Anna** [00:00]', '==Hello.==', '==Second==[^1] line.', '**Mark** [01:05]', 'Hi.',
+      '# Weekly sync', '**Anna** [00:00]', '==Hello.== ==Second==[^1] line.', '**Mark** [01:05]', 'Hi.',
       '**Unknown speaker 1** [01:10]', '==Who is== this?', '**Unassigned** [01:15]', 'Gone.',
       '[^1]: Greeting\n\n    and more', '# Notes\n\nRemember',
     ].join('\n\n') + '\n')

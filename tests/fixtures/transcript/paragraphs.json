@@ -1,0 +1,90 @@
+{
+  "title": "Paragraphs",
+  "diarized": true,
+  "speakers": [
+    {
+      "id": "5b2e9c41-7d3a-4f6b-8e1c-2a9d0f4b6c71",
+      "name": "Olga",
+      "handle": "olga"
+    },
+    {
+      "id": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+      "name": "Ivan",
+      "handle": "ivan"
+    }
+  ],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 2.0,
+      "text": "Close sentences stand in one line.",
+      "speaker_raw": "SPEAKER_00",
+      "speaker_resolved": "5b2e9c41-7d3a-4f6b-8e1c-2a9d0f4b6c71",
+      "unassigned": false
+    },
+    {
+      "start": 2.1,
+      "end": 4.0,
+      "text": "Like this one.",
+      "speaker_raw": "SPEAKER_00",
+      "speaker_resolved": "5b2e9c41-7d3a-4f6b-8e1c-2a9d0f4b6c71",
+      "unassigned": false
+    },
+    {
+      "start": 4.0,
+      "end": 5.5,
+      "text": "A pause of exactly the limit follows.",
+      "speaker_raw": "SPEAKER_00",
+      "speaker_resolved": "5b2e9c41-7d3a-4f6b-8e1c-2a9d0f4b6c71",
+      "unassigned": false
+    },
+    {
+      "start": 7.0,
+      "end": 9.0,
+      "text": "So this one stays in the paragraph.",
+      "speaker_raw": "SPEAKER_00",
+      "speaker_resolved": "5b2e9c41-7d3a-4f6b-8e1c-2a9d0f4b6c71",
+      "unassigned": false
+    },
+    {
+      "start": 10.6,
+      "end": 12.0,
+      "text": "A longer pause starts a new paragraph.",
+      "speaker_raw": "SPEAKER_00",
+      "speaker_resolved": "5b2e9c41-7d3a-4f6b-8e1c-2a9d0f4b6c71",
+      "unassigned": false
+    },
+    {
+      "start": 12.0,
+      "end": 13.0,
+      "text": "Short reply.",
+      "speaker_raw": "SPEAKER_00",
+      "speaker_resolved": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+      "unassigned": false
+    },
+    {
+      "start": 14.0,
+      "end": 20.0,
+      "text": "Thirty words first: word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30.",
+      "speaker_raw": "SPEAKER_00",
+      "speaker_resolved": "5b2e9c41-7d3a-4f6b-8e1c-2a9d0f4b6c71",
+      "unassigned": false
+    },
+    {
+      "start": 20.0,
+      "end": 26.0,
+      "text": "Thirty more: word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30.",
+      "speaker_raw": "SPEAKER_00",
+      "speaker_resolved": "5b2e9c41-7d3a-4f6b-8e1c-2a9d0f4b6c71",
+      "unassigned": false
+    },
+    {
+      "start": 26.0,
+      "end": 27.0,
+      "text": "Sixty words reached, so this sentence opens the next paragraph.",
+      "speaker_raw": "SPEAKER_00",
+      "speaker_resolved": "5b2e9c41-7d3a-4f6b-8e1c-2a9d0f4b6c71",
+      "unassigned": false
+    }
+  ]
+}

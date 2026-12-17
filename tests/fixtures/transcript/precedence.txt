@@ -7,5 +7,4 @@ Mark 00:02
 Matched to Mark.
 
 Ivan Sidorov 00:04
-Corrected to Ivan by the user.
-Ivan again, as matched.
+Corrected to Ivan by the user. Ivan again, as matched.

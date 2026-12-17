@@ -405,7 +405,7 @@ describe('copying', () => {
     await text(FIRST)
     await userEvent.click(screen.getByRole('button', { name: 'Copy transcript' }))
     const copied = (writeClipboard.mock.calls as unknown as [string][])[0][0]
-    expect(copied.startsWith(`Weekly product sync\n\nAnna Petrova 00:00\n${FIRST}\n\nMark Ellis 00:05\n${MARK_FIRST}\n${MARK_SECOND}\n\n`)).toBe(true)
+    expect(copied.startsWith(`Weekly product sync\n\nAnna Petrova 00:00\n${FIRST}\n\nMark Ellis 00:05\n${MARK_FIRST} ${MARK_SECOND}\n\n`)).toBe(true)
     expect(copied.endsWith("Great, thanks everyone. That's all for today.")).toBe(true)
     await text('Copied')
   })
@@ -1209,7 +1209,7 @@ describe('a recording without speakers', () => {
       const sent = Object.fromEntries(saveExport.mock.calls.map(([request]) => [request.format, request.text]))
       expect(sent.txt).not.toMatch(/Unassigned/)
       expect(sent.md).not.toMatch(/Unassigned/)
-      expect(sent.txt.split('\n')[2]).toBe(FIRST)
+      expect(sent.txt.split('\n')[2].startsWith(`${FIRST} ${MARK_FIRST}`)).toBe(true)
       expect(JSON.parse(sent.json).segments.every((row: { speaker: unknown }) => row.speaker === null)).toBe(true)
     } finally {
       vi.unstubAllGlobals()

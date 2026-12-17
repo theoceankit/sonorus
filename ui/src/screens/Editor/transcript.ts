@@ -56,24 +56,64 @@ export function buildTurns(segments: readonly Segment[], speakers: readonly Spea
   return turns
 }
 
+// A segment is a sentence, or a piece of one where the speaker changes. The sentences
+// of a turn stand in a line, in paragraphs: a new one starts after a pause longer than
+// PARAGRAPH_PAUSE seconds, or once the paragraph has PARAGRAPH_WORDS words. Words are
+// counted between spaces, so text without spaces (Japanese, Chinese) breaks only at
+// pauses. app/services/transcript_text.py does the same for the MCP server.
+export const PARAGRAPH_PAUSE = 1.5
+export const PARAGRAPH_WORDS = 60
+
+const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length
+
+export function turnParagraphs(segments: readonly Segment[]): Segment[][] {
+  const paragraphs: Segment[][] = []
+  let words = 0
+  for (const segment of segments) {
+    const last = paragraphs.at(-1)
+    if (!last || segment.start - last.at(-1)!.end > PARAGRAPH_PAUSE || words >= PARAGRAPH_WORDS) {
+      paragraphs.push([segment])
+      words = 0
+    } else {
+      last.push(segment)
+    }
+    words += wordCount(segment.text)
+  }
+  return paragraphs
+}
+
+const paragraphText = (paragraph: readonly Segment[], text: (segment: Segment) => string = segment => segment.text) =>
+  paragraph.map(text).join(' ')
+
+// The paragraphs of a turn as text: sentences apart by a space, paragraphs by an empty line.
+export const paragraphsText = (segments: readonly Segment[], text?: (segment: Segment) => string) =>
+  turnParagraphs(segments).map(paragraph => paragraphText(paragraph, text))
+
 // A recording without speakers is one turn. The list draws it in blocks of paragraphs,
 // so the browser leaves out what is off screen as it does turn by turn, and an edit
-// draws its block again, not the whole recording. Turns with speakers stay as they are.
+// draws its block again, not the whole recording. A block ends where a paragraph does,
+// so the paragraphs of a block are those of the turn. Turns with speakers stay as they are.
 export const PLAIN_BLOCK = 10
 
 export function listBlocks(turns: readonly TranscriptTurn[], diarized: boolean): readonly TranscriptTurn[] {
   if (diarized) return turns
-  return turns.flatMap(turn => Array.from({ length: Math.ceil(turn.segments.length / PLAIN_BLOCK) }, (_, i) => {
-    const segments = turn.segments.slice(i * PLAIN_BLOCK, (i + 1) * PLAIN_BLOCK)
-    return { ...turn, start: segments[0].start, segments }
-  }))
+  return turns.flatMap(turn => {
+    const paragraphs = turnParagraphs(turn.segments)
+    return Array.from({ length: Math.ceil(paragraphs.length / PLAIN_BLOCK) }, (_, i) => {
+      const segments = paragraphs.slice(i * PLAIN_BLOCK, (i + 1) * PLAIN_BLOCK).flat()
+      return { ...turn, start: segments[0].start, segments }
+    })
+  })
 }
 
 // The whole transcript as plain text, as the Editor shows it: the title, then each
-// turn its speaker and start time over a line per paragraph, all apart by an empty line.
+// turn its speaker and start time over its paragraphs, all apart by an empty line.
 // A recording without speakers has the paragraphs alone.
 export function transcriptText(title: string, turns: readonly TranscriptTurn[], diarized = true): string {
-  const blocks = turns.map(turn => [...(diarized ? [`${turn.speaker.name} ${formatClock(turn.start)}`] : []), ...turn.segments.map(segment => segment.text)].join('\n'))
+  const blocks = turns.map(turn => {
+    const paragraphs = paragraphsText(turn.segments).join('\n\n')
+    return diarized ? `${turn.speaker.name} ${formatClock(turn.start)}\n${paragraphs}` : paragraphs
+  })
   return [title, ...blocks].join('\n\n')
 }
 

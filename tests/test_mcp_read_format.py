@@ -158,7 +158,7 @@ def test_a_short_recording_comes_whole_as_copy_transcript_under_the_header():
         "Weekly sync\n"
         "recording_id 42, 2026-11-20 14:05, 1:02:13\n"
         "Speakers: Anna Petrova @anna, Ivan Sidorov @ivan\n\n"
-        "Anna Petrova 00:00\nHello.\nAgain.\n\n"
+        "Anna Petrova 00:00\nHello. Again.\n\n"
         "Ivan Sidorov 01:15\nHi."
     )
 
@@ -180,11 +180,19 @@ def test_a_chunk_waits_for_the_turn_to_end():
     assert [part[0].start for part in parts] == [0, 370]
 
 
-def test_a_monologue_over_seven_and_a_half_minutes_is_cut_by_its_segments():
-    segments = [_seg(t, "anna", length=30) for t in range(0, 20 * 60, 30)]   # 20 minutes of Anna
+def test_a_monologue_over_seven_and_a_half_minutes_is_cut_by_its_paragraphs():
+    # 20 minutes of Anna, a pause after each sentence: a paragraph each.
+    segments = [_seg(t, "anna", length=28) for t in range(0, 20 * 60, 30)]
     parts = chunks(_turns(segments))
     assert [part[0].start for part in parts] == [0, 300, 600, 900]
     assert all(len(part) == 1 and part[0].speaker.id == "anna" for part in parts)
+
+
+def test_a_monologue_is_never_cut_inside_a_paragraph():
+    # No pauses and three words a sentence: a paragraph is 20 sentences, ten minutes.
+    segments = [_seg(t, "anna", length=30) for t in range(0, 20 * 60, 30)]
+    parts = chunks(_turns(segments))
+    assert [part[0].start for part in parts] == [0, 600]
 
 
 def test_a_monologue_under_seven_and_a_half_minutes_stays_whole():
@@ -236,7 +244,7 @@ def test_a_range_reads_the_segments_that_start_in_it_and_repeats_the_speaker():
         "recording_id 42, 2026-11-20 14:05, 1:02:13\n"
         "Speakers: Anna Petrova @anna, Ivan Sidorov @ivan\n"
         "Part 00:10–00:30\n\n"
-        "Anna Petrova 00:10\nTwo.\nThree."
+        "Anna Petrova 00:10\nTwo. Three."
     )
 
 
