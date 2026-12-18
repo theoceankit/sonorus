@@ -8,14 +8,20 @@
   overflow-y: auto;
 }
 
-/* What the bar over a selection is placed in, so it scrolls with the text. */
+/* What the bar over a selection is placed in, so it scrolls with the text. In the
+   centre it is a column of a readable width, in the middle of the panel; the sticky
+   header lines its title up with it. */
 .content {
   position: relative;
+  max-inline-size: var(--size-transcript-column);
+  margin-inline: auto;
   padding-bottom: var(--space-6);
 }
 
-/* In the right panel there is no header: the list starts a step below the tabs. */
+/* In the right panel there is no header: the list starts a step below the tabs, and
+   the text takes the width there is. */
 .side .content {
+  max-inline-size: none;
   padding-top: var(--space-2);
 }
 

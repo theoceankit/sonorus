@@ -228,6 +228,9 @@
 
   --size-progress: 4px;
   --size-transcript-sticky: 48px;
+  /* The column of the transcript in the centre: text 560 px wide, about 70 characters
+     of Cyrillic and 80 of Latin at body-lg, after the avatar's column and the margins. */
+  --size-transcript-column: 640px;
   /* What a turn off screen counts as until it has been drawn once. */
   --size-turn-estimate: 168px;
 
