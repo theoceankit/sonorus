@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { wordSpans } from '../../api/highlight-words'
 import type { Highlight, HighlightPoint, Segment } from '../../api/types'
-import type { ParagraphMark } from '../../components/Paragraph/Paragraph'
+import type { SentenceMark } from '../../components/Sentence/Sentence'
 
 // The characters of a paragraph's text before a point of a range: 0 for a point before
 // the text, its length for one after it.
@@ -39,9 +39,9 @@ export function selectionWords(range: Range, list: Element): { from: HighlightPo
 }
 
 // The marks of each paragraph, by the segment's start.
-export function paragraphMarks(segments: readonly Segment[], highlights: readonly Highlight[]): Map<number, ParagraphMark[]> {
+export function paragraphMarks(segments: readonly Segment[], highlights: readonly Highlight[]): Map<number, SentenceMark[]> {
   const texts = new Map(segments.map(segment => [segment.start, segment.text]))
-  const marks = new Map<number, ParagraphMark[]>()
+  const marks = new Map<number, SentenceMark[]>()
   for (const highlight of highlights) {
     highlight.pieces.forEach((piece, i) => {
       const text = texts.get(piece.segment_start)
@@ -56,29 +56,29 @@ export function paragraphMarks(segments: readonly Segment[], highlights: readonl
   return marks
 }
 
-const NO_MARKS: readonly ParagraphMark[] = []
+const NO_MARKS: readonly SentenceMark[] = []
 
 // The marks of all paragraphs, which each row reads for itself: a change renders the
 // rows whose marks changed and not the list.
 export interface MarksStore {
-  get(start: number): readonly ParagraphMark[]
-  set(marks: Map<number, ParagraphMark[]>): void
+  get(start: number): readonly SentenceMark[]
+  set(marks: Map<number, SentenceMark[]>): void
   subscribe(listener: () => void): () => void
 }
 
-const same = (a: readonly ParagraphMark[], b: readonly ParagraphMark[]) =>
+const same = (a: readonly SentenceMark[], b: readonly SentenceMark[]) =>
   a.length === b.length && a.every((mark, i) => {
     const other = b[i]
     return mark.id === other.id && mark.from === other.from && mark.to === other.to && mark.comment === other.comment && mark.last === other.last
   })
 
 export function createMarksStore(): MarksStore {
-  let current = new Map<number, readonly ParagraphMark[]>()
+  let current = new Map<number, readonly SentenceMark[]>()
   const listeners = new Set<() => void>()
   return {
     get: start => current.get(start) ?? NO_MARKS,
     set(marks) {
-      const next = new Map<number, readonly ParagraphMark[]>()
+      const next = new Map<number, readonly SentenceMark[]>()
       let changed = marks.size !== current.size
       for (const [start, list] of marks) {
         const before = current.get(start)

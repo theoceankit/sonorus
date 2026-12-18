@@ -64,8 +64,8 @@ Space plays and pauses the open recording from where the audio is, as the Play b
 
 | In focus | Space |
 |---|---|
-| Nothing, a paragraph, the transcript, the Position or volume slider | Plays and pauses; the page does not scroll |
-| A text field: the title, a paragraph being edited, a search | Types a space |
+| Nothing, a sentence, the transcript, the Position or volume slider | Plays and pauses; the page does not scroll |
+| A text field: the title, a sentence being edited, a search | Types a space |
 | A button or another control Space presses, reached from the keyboard or given the focus by code after a key | Presses it |
 | The same control left in focus by a click | Plays and pauses, and the control is not pressed again |
 | Anything while a modal window is open (`openModalCount()`), or inside a menu, a select list or a popover | What it does there |

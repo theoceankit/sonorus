@@ -1,0 +1,12 @@
+.column {
+  width: var(--size-search);
+  padding-top: var(--space-6);
+}
+
+.matrix {
+  width: max-content;
+}
+
+.matrix > * > div {
+  width: var(--size-panel-side);
+}

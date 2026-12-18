@@ -160,8 +160,6 @@
 
   --opacity-disabled: 0.4;
 
-  --opacity-playing-track: 0.25;
-
   /* The live dot of a recording breathes down to this and back. */
   --opacity-pulse-low: 0.6;
 
@@ -228,7 +226,6 @@
   --size-speaker-menu: 288px;
   --size-speaker-list: 240px;
 
-  --size-playing-bar: 3px;
   --size-progress: 4px;
   --size-transcript-sticky: 48px;
   /* What a turn off screen counts as until it has been drawn once. */
@@ -357,6 +354,9 @@
   --color-fill-disabled: var(--gray-200);
   --color-fill-hover: var(--black-a04);
   --color-fill-pressed: var(--black-a08);
+  /* Under the words of a sentence of the transcript the pointer is on: a narrow tint,
+     so a step stronger than the hover of a row. */
+  --color-fill-text-hover: var(--black-a06);
 
   --color-focus: var(--iris-600);
 
@@ -469,6 +469,7 @@
   --color-fill-disabled: var(--gray-800);
   --color-fill-hover: var(--white-a06);
   --color-fill-pressed: var(--white-a10);
+  --color-fill-text-hover: var(--white-a08);
 
   --color-focus: var(--iris-400);
 

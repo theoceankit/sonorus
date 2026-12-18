@@ -24,7 +24,7 @@ The transcript in the right panel is the one of the centre without its header ([
 
 The layout holds until it is swapped back: another recording opens in it, on Speakers, or on Transcript if the transcript was in view in the right panel, and it is saved as `notesInCentre` in `settings.json`, so the app starts in it. The choice made in the window wins over the file until the file has been read. Reset preferences puts the transcript back in the centre. A job or the empty state in the centre has no note beside it: the layout comes back with a recording.
 
-The two fly to each other's place, 250 ms on the panels' curve ([Motion](foundations.md#motion)), and the transcript keeps its place: the paragraph first in view stays first in view, cut at the same share of its height, as it wraps to another height there (`swap-place.ts`). Each list is a new one in its new place, so it is scrolled there inside the transition and once more when it ends, as turns off screen count with an estimated height until they are drawn. The note opens at its top, as when it moved before.
+The two fly to each other's place, 250 ms on the panels' curve ([Motion](foundations.md#motion)), and the transcript keeps its place: the sentence first in view stays first in view, cut at the same share of its height, as it wraps to another height there (`swap-place.ts`). Each list is a new one in its new place, so it is scrolled there inside the transition and once more when it ends, as turns off screen count with an estimated height until they are drawn. The note opens at its top, as when it moved before.
 
 While the note is in the tab, Escape in it does nothing: it is a text field, and the recording stays open (`escape-close.ts`).
 

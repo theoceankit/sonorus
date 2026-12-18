@@ -1,17 +1,17 @@
 import {
-  createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FocusEvent, type KeyboardEvent,
-  type RefObject,
+  createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FocusEvent,
+  type KeyboardEvent, type RefObject,
 } from 'react'
 import type { Segment } from '../../api/types'
 import { Paragraph } from '../../components/Paragraph/Paragraph'
+import { Sentence } from '../../components/Sentence/Sentence'
 import { TurnHeader } from '../../components/TurnHeader/TurnHeader'
 import { useIsKey, type KeyStore } from '../../media/active-segment'
-import type { Playback } from '../../media/playback'
 import { formatClock } from '../../media/timeline'
 import { cx } from '../../styles/cx'
 import type { SpeakerColor } from '../../styles/speaker-colors'
 import { useMarks, type MarksStore } from './highlight-selection'
-import type { TranscriptTurn, TurnSpeaker } from './transcript'
+import { turnParagraphs, type TranscriptTurn, type TurnSpeaker } from './transcript'
 import styles from './TranscriptPanel.module.css'
 
 export type MenuKey = `turn:${number}` | `segment:${number}` | null
@@ -22,7 +22,6 @@ export interface TranscriptRows {
   playing: KeyStore<number | null>
   // The speaker under the pointer in the inspector.
   highlight: KeyStore<string | null>
-  playback: Playback
   editing: KeyStore<number | null>
   menu: KeyStore<MenuKey>
   seek: (start: number) => void
@@ -46,15 +45,15 @@ export interface TranscriptRows {
 
 const Rows = createContext<TranscriptRows | null>(null)
 
-interface ParagraphRowProps {
+interface SentenceRowProps {
   segment: Segment
   speaker: TurnSpeaker
   color: SpeakerColor
 }
 
-const ParagraphRow = memo(function ParagraphRow({ segment, speaker, color }: ParagraphRowProps) {
+const SentenceRow = memo(function SentenceRow({ segment, speaker, color }: SentenceRowProps) {
   const rows = useContext(Rows)!
-  const { start, end, text } = segment
+  const { start, text } = segment
   const playing = useIsKey(rows.playing, start)
   const editing = useIsKey(rows.editing, start)
   const menuOpen = useIsKey(rows.menu, `segment:${start}`)
@@ -64,7 +63,7 @@ const ParagraphRow = memo(function ParagraphRow({ segment, speaker, color }: Par
     const id = rows.openHighlight.get()
     return marks.some(mark => mark.id === id) ? id : null
   })
-  const root = useRef<HTMLDivElement>(null)
+  const root = useRef<HTMLSpanElement>(null)
   const wasEditing = useRef(false)
 
   // Ending an edit with the keyboard leaves the focus nowhere.
@@ -74,7 +73,7 @@ const ParagraphRow = memo(function ParagraphRow({ segment, speaker, color }: Par
   }, [editing])
 
   return (
-    <Paragraph
+    <Sentence
       ref={root}
       data-segment-start={start}
       text={text}
@@ -83,7 +82,6 @@ const ParagraphRow = memo(function ParagraphRow({ segment, speaker, color }: Par
       onMarkClick={rows.openHighlightCard}
       color={color}
       playing={playing}
-      timing={playing ? { playback: rows.playback, start, end } : undefined}
       editing={editing}
       showActions={menuOpen}
       onKeyDown={(event: KeyboardEvent) => {
@@ -118,6 +116,7 @@ const sameTurn = ({ turn: a }: { turn: TranscriptTurn }, { turn: b }: { turn: Tr
 const TurnRow = memo(function TurnRow({ turn }: { turn: TranscriptTurn }) {
   const rows = useContext(Rows)!
   const open = useIsKey(rows.menu, `turn:${turn.start}`)
+  const paragraphs = useMemo(() => turnParagraphs(turn.segments), [turn.segments])
   return (
     <div className={styles.turn} data-speaker={turn.speaker.id} style={{ '--turn-tint': `var(--color-speaker-${turn.speaker.color}-tint)` } as CSSProperties}>
       <div className={styles.turnBody}>
@@ -130,7 +129,16 @@ const TurnRow = memo(function TurnRow({ turn }: { turn: TranscriptTurn }) {
             onSeek={() => rows.seek(turn.start)}
           />
         )}
-        {turn.segments.map(segment => <ParagraphRow key={segment.start} segment={segment} speaker={turn.speaker} color={turn.speaker.color} />)}
+        {paragraphs.map(paragraph => (
+          <Paragraph key={paragraph[0].start}>
+            {paragraph.map((segment, i) => (
+              <Fragment key={segment.start}>
+                {i > 0 && ' '}
+                <SentenceRow segment={segment} speaker={turn.speaker} color={turn.speaker.color} />
+              </Fragment>
+            ))}
+          </Paragraph>
+        ))}
       </div>
     </div>
   )

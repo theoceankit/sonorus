@@ -421,5 +421,5 @@ The player also keeps unknown speakers grey on the waveform and its speed button
 - A control at the top edge of a window or a panel, as in the title bar, the transcript header or the inspector, shows its tooltip below it (`placement="below"`); the default is above.
 - A scroll area shows its own `ScrollBar`; system scrollbars are off.
 - A delete prompt has no icon; a danger modal starts on Cancel.
-- Content stays where it is when something about it changes: a paragraph does not move when its speaker changes, and widths of clocks and counters do not change while they count.
+- Content stays where it is when something about it changes: a sentence does not move when its speaker changes, and widths of clocks and counters do not change while they count.
 - A design system component gets its full set of states (Default, Hover, Pressed, Focus, Disabled, and Loading, Error or Selected where they apply), not only the ones the current screen uses.
