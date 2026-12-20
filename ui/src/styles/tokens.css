@@ -228,9 +228,11 @@
 
   --size-progress: 4px;
   --size-transcript-sticky: 48px;
-  /* The column of the transcript in the centre: text 560 px wide, about 70 characters
-     of Cyrillic and 80 of Latin at body-lg, after the avatar's column and the margins. */
-  --size-transcript-column: 640px;
+  /* The column of the transcript in the centre: four fifths of the panel, so the
+     margins grow with the window, but never under 640 px (text 560 px, about 70
+     characters of Cyrillic at body-lg) nor over 960 px (text 880 px), and never wider
+     than the panel. A percentage here is of the panel's width, where it is used. */
+  --size-transcript-column: min(100%, max(640px, 80%), 960px);
   /* What a turn off screen counts as until it has been drawn once. */
   --size-turn-estimate: 168px;
 
