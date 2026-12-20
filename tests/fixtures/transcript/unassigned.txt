@@ -1,8 +1,7 @@
 Standup
 
 Unassigned 00:00
-A sentence whose speaker was deleted.
-And another one.
+A sentence whose speaker was deleted. And another one.
 
 Anna Petrova 00:05
 Anna takes over.

@@ -2,31 +2,12 @@
   position: relative;
   display: flex;
   gap: var(--space-3);
-  /* Paragraphs of one turn follow each other with no space between them. */
   padding-inline: var(--space-2);
-  border-radius: var(--radius-md);
-  transition: background-color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
 }
 
-.interactive:hover {
-  background: var(--color-fill-hover);
-}
-
-/* The place a search result led to, for a moment (--duration-located): a ring and a
-   tint of the accent, unlike a speaker's colour or a mark in the text. It comes at
-   once and fades as hover does. */
-.paragraph[data-located] {
-  background: var(--color-accent-bg);
-  box-shadow: inset 0 0 0 var(--border-width-default) var(--color-accent-border);
-}
-
-.paragraph:focus {
-  outline: none;
-}
-
-.paragraph:focus-visible {
-  outline: var(--border-width-strong) solid var(--color-focus);
-  outline-offset: calc(var(--border-width-strong) * -1);
+/* Paragraphs of one turn: apart by less than turns are. */
+.paragraph + .paragraph {
+  margin-top: var(--space-2);
 }
 
 .gutter {
@@ -34,117 +15,10 @@
   width: var(--size-avatar-sm);
 }
 
-.bar {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(var(--space-2) + (var(--size-avatar-sm) - var(--size-playing-bar)) / 2);
-  width: var(--size-playing-bar);
-  overflow: hidden;
-  border-radius: var(--radius-full);
-}
-
-.barTrack,
-.barFill {
-  position: absolute;
-  inset: 0;
-  background: currentColor;
-}
-
-.barTrack {
-  opacity: var(--opacity-playing-track);
-}
-
-.barFill {
-  transform-origin: top;
-}
-
 .text {
   flex: 1;
   min-width: 0;
-  margin: 0;
   color: var(--color-text-primary);
   font: var(--font-body-lg);
   overflow-wrap: anywhere;
-}
-
-.text::selection,
-.mark::selection {
-  background: var(--color-selection);
-}
-
-/* Highlighted words: the marker runs under them and stops at the edges of the words. */
-.mark {
-  color: inherit;
-  background: var(--color-highlight);
-  border-radius: var(--radius-sm);
-  box-decoration-break: clone;
-  cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease-standard);
-}
-
-.mark[data-open] {
-  background: var(--color-highlight-active);
-}
-
-/* In the line of the words, after the last one, its middle at half the height of capitals,
-   which is the middle of the marker too. */
-.commentIcon {
-  display: inline-block;
-  margin-inline-start: var(--space-1);
-  color: var(--color-highlight-icon);
-  vertical-align: calc((1cap - var(--size-icon-xs-plus)) / 2);
-}
-
-/* Centred on the top edge, between this paragraph and the one above it, so it covers
-   only the ends of two lines. */
-.actions {
-  position: absolute;
-  top: 0;
-  right: var(--space-1);
-  transform: translateY(-50%);
-  animation: actionsIn var(--duration-fast) var(--ease-enter);
-}
-
-@keyframes actionsIn {
-  from {
-    opacity: 0;
-  }
-}
-
-.field {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: var(--space-2);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-raised);
-  outline: var(--border-width-focus) solid var(--color-focus);
-  outline-offset: calc(var(--border-width-focus) * -1);
-}
-
-.area {
-  field-sizing: content;
-  width: 100%;
-  padding: 0;
-  border: none;
-  outline: none;
-  resize: none;
-  background: transparent;
-  color: var(--color-text-primary);
-  font: var(--font-body-lg);
-}
-
-.footer {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.hint {
-  flex: 1;
-  color: var(--color-text-secondary);
-  font: var(--font-caption);
 }

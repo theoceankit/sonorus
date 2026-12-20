@@ -45,7 +45,7 @@ async function dragSelect(page, start, end, reached) {
     attempts.push(await page.evaluate(({ x, y }) => {
       const selection = window.getSelection()
       const node = n => n ? (n.nodeType === Node.TEXT_NODE ? `text "${n.textContent.slice(0, 30)}"` : `<${n.tagName.toLowerCase()} class="${n.className}">`) : null
-      const bar = document.querySelector('[role="toolbar"][aria-label="Paragraph"]')?.getBoundingClientRect()
+      const bar = document.querySelector('[role="toolbar"][aria-label="Sentence"]')?.getBoundingClientRect()
       return {
         selection: String(selection).slice(-60),
         anchor: `${node(selection.anchorNode)} @ ${selection.anchorOffset}`,

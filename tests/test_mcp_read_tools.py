@@ -214,7 +214,7 @@ async def test_get_transcript_of_a_recording_without_speakers(base):
     assert await _ok("get_transcript", {"recording_id": base["lecture"]}) == (
         "Lecture\n"
         f"recording_id {base['lecture']}, 2026-10-15 18:00, 00:10\n\n"
-        "A recording without speakers.\nSecond paragraph."
+        "A recording without speakers. Second paragraph."
     )
 
 

@@ -89,11 +89,35 @@ def clock(seconds: float) -> str:
     return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes:02d}:{secs:02d}"
 
 
+# A segment is a sentence, or a piece of one where the speaker changes. The
+# sentences of a turn stand in a line, in paragraphs: a new one starts after a
+# pause longer than PARAGRAPH_PAUSE seconds, or once the paragraph has
+# PARAGRAPH_WORDS words, counted between spaces (text without spaces breaks
+# only at pauses). turnParagraphs of the editor.
+PARAGRAPH_PAUSE = 1.5
+PARAGRAPH_WORDS = 60
+
+
+def paragraphs(segments: Iterable[Segment]) -> list[list[Segment]]:
+    """The segments of a turn, in order, as its paragraphs."""
+    result: list[list[Segment]] = []
+    words = 0
+    for segment in segments:
+        if not result or segment.start - result[-1][-1].end > PARAGRAPH_PAUSE or words >= PARAGRAPH_WORDS:
+            result.append([segment])
+            words = 0
+        else:
+            result[-1].append(segment)
+        words += len(segment.text.split())
+    return result
+
+
 def turn_block(turn: Turn, diarized: bool = True) -> str:
-    """One turn as Copy transcript writes it: its speaker and start time over a
-    line per paragraph; without speakers, the paragraphs alone."""
-    head = [f"{turn.speaker.name} {clock(turn.start)}"] if diarized else []
-    return "\n".join(head + [segment.text for segment in turn.segments])
+    """One turn as Copy transcript writes it: its speaker and start time over
+    its paragraphs, sentences apart by a space and paragraphs by an empty line;
+    without speakers, the paragraphs alone."""
+    body = "\n\n".join(" ".join(segment.text for segment in paragraph) for paragraph in paragraphs(turn.segments))
+    return f"{turn.speaker.name} {clock(turn.start)}\n{body}" if diarized else body
 
 
 def transcript_text(title: str, turns: Iterable[Turn], diarized: bool = True) -> str:

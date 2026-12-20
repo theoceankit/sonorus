@@ -1,0 +1,122 @@
+/* A sentence in the line of its paragraph. Its tints run under its words, line by
+   line, and stop at the edges of the words. */
+.sentence {
+  border-radius: var(--radius-sm);
+  box-decoration-break: clone;
+  transition: background-color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.sentence[data-active] {
+  background: var(--color-fill-text-hover);
+}
+
+/* The one playing, in its speaker's colour, over the hover. */
+.sentence[data-playing] {
+  background: var(--sentence-tone);
+}
+
+/* The place a search result led to, for a moment (--duration-located): a ring and a
+   tint of the accent, unlike a speaker's colour or a mark in the text. It comes at
+   once and fades as hover does. */
+.sentence[data-located] {
+  background: var(--color-accent-bg);
+  box-shadow: inset 0 0 0 var(--border-width-default) var(--color-accent-border);
+}
+
+.sentence:focus {
+  outline: none;
+}
+
+.sentence:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-focus);
+}
+
+/* The field stands on lines of its own, between the sentences before and after. */
+.sentence[data-editing] {
+  display: block;
+  margin-block: var(--space-1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sentence {
+    transition: none;
+  }
+}
+
+.text::selection,
+.mark::selection {
+  background: var(--color-selection);
+}
+
+/* Highlighted words: the marker runs under them and stops at the edges of the words. */
+.mark {
+  color: inherit;
+  background: var(--color-highlight);
+  border-radius: var(--radius-sm);
+  box-decoration-break: clone;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.mark[data-open] {
+  background: var(--color-highlight-active);
+}
+
+/* In the line of the words, after the last one, its middle at half the height of capitals,
+   which is the middle of the marker too. */
+.commentIcon {
+  display: inline-block;
+  margin-inline-start: var(--space-1);
+  color: var(--color-highlight-icon);
+  vertical-align: calc((1cap - var(--size-icon-xs-plus)) / 2);
+}
+
+/* At the end of the paragraph, centred on the top of the sentence's first line. Its
+   top comes from the sentence's place. */
+.actions {
+  position: absolute;
+  right: var(--space-1);
+  transform: translateY(-50%);
+  animation: actionsIn var(--duration-fast) var(--ease-enter);
+}
+
+@keyframes actionsIn {
+  from {
+    opacity: 0;
+  }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-raised);
+  outline: var(--border-width-focus) solid var(--color-focus);
+  outline-offset: calc(var(--border-width-focus) * -1);
+}
+
+.area {
+  field-sizing: content;
+  width: 100%;
+  padding: 0;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: var(--font-body-lg);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hint {
+  flex: 1;
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+}

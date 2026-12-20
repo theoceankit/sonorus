@@ -3,7 +3,7 @@ import { wordSpans } from '../../api/highlight-words'
 import type { Highlight, Segment } from '../../api/types'
 import { formatClock } from '../../media/timeline'
 import type { ExportFormat, ExportSpeakerLabel } from '../../platform/electron-api'
-import type { TranscriptTurn, TurnSpeaker } from './transcript'
+import { paragraphsText, type TranscriptTurn, type TurnSpeaker } from './transcript'
 
 export interface ExportSource {
   title: string
@@ -85,7 +85,8 @@ function markdownMarks(highlights: readonly Highlight[]) {
 function exportText({ title, turns, note, diarized = true, highlights }: ExportSource, { timestamps, speakers, speakerLabel }: ExportOptions): string {
   const body = turns.map(turn => {
     const head = diarized && [speakers && labelOf(turn.speaker, speakerLabel), timestamps && formatClock(turn.start)].filter(Boolean).join(' ')
-    return [...(head ? [head] : []), ...turn.segments.map(segment => segment.text)].join('\n')
+    const paragraphs = paragraphsText(turn.segments).join('\n\n')
+    return head ? `${head}\n${paragraphs}` : paragraphs
   })
   // Each highlight as [12:34] Speaker: "words", its comment under it.
   const listed = locate(turns, highlights ?? []).map(({ highlight, start, turn, text }) => {
@@ -104,7 +105,7 @@ function exportMarkdown({ title, turns, note, diarized = true, highlights }: Exp
   const marks = markdownMarks(highlights ?? [])
   const body = turns.flatMap(turn => {
     const head = diarized && [speakers && `**${labelOf(turn.speaker, speakerLabel)}**`, timestamps && `[${formatClock(turn.start)}]`].filter(Boolean).join(' ')
-    return [...(head ? [head] : []), ...turn.segments.map(marks.text)]
+    return [...(head ? [head] : []), ...paragraphsText(turn.segments, marks.text)]
   })
   return blocks(`# ${title}`, ...body, marks.footnotes.join('\n\n'), note && `# Notes\n\n${note}`)
 }

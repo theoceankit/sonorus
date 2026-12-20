@@ -2,17 +2,19 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, test, vi } from 'vitest'
 import { OverlayProvider } from '../../OverlayProvider'
-import { Paragraph } from './Paragraph'
+import { Paragraph } from '../Paragraph/Paragraph'
+import { Sentence } from './Sentence'
 
 const TEXT = 'Retry for failed jobs works too.'
 
-const setup = (props: Partial<Parameters<typeof Paragraph>[0]> = {}) => {
+const setup = (props: Partial<Parameters<typeof Sentence>[0]> = {}) => {
   const handlers = { onSave: vi.fn(), onCancel: vi.fn(), onEdit: vi.fn(), onPlay: vi.fn(), onCopy: vi.fn(), onDelete: vi.fn(), onChangeSpeaker: vi.fn() }
-  render(<OverlayProvider><Paragraph text={TEXT} color={1} {...handlers} {...props} /></OverlayProvider>)
+  render(<OverlayProvider><Paragraph><Sentence text={TEXT} color={1} {...handlers} {...props} /></Paragraph></OverlayProvider>)
   return handlers
 }
 
-const bar = () => screen.queryByRole('toolbar', { name: 'Paragraph' })
+const bar = () => screen.queryByRole('toolbar', { name: 'Sentence' })
+const sentence = () => document.querySelector<HTMLElement>('[data-nav]')!
 
 test('shows the text and no bar until the pointer comes', async () => {
   setup()
@@ -55,7 +57,7 @@ test('the bar stays while its menu is open, even after the pointer left', async 
   setup()
   await userEvent.hover(screen.getByText(TEXT))
   await userEvent.click(screen.getByRole('button', { name: 'More' }))
-  fireEvent.pointerLeave(screen.getByText(TEXT).parentElement!)
+  fireEvent.pointerLeave(sentence())
   expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeTruthy()
 })
 
@@ -65,14 +67,39 @@ test('a double click on the text starts the edit', async () => {
   expect(onEdit).toHaveBeenCalledOnce()
 })
 
-test('playing draws the bar in the colour of the speaker', () => {
+test('playing tints the sentence in the colour of the speaker', () => {
   setup({ playing: true, color: 4 })
-  expect(screen.getByTestId('playing').getAttribute('style')).toContain('--color-speaker-4-mid')
+  expect(sentence().hasAttribute('data-playing')).toBe(true)
+  expect(sentence().getAttribute('style')).toContain('--color-speaker-4-tint')
 })
 
-const field = () => screen.getByRole('textbox', { name: 'Paragraph text' }) as HTMLTextAreaElement
+test('a sentence not playing has no tint', () => {
+  setup({ color: 4 })
+  expect(sentence().hasAttribute('data-playing')).toBe(false)
+})
 
-test('editing: a focused field with the text and the caret at the end, no bar', () => {
+test('the sentence is a stop of the list, inline, with its text apart from its bar', async () => {
+  setup()
+  expect(sentence().tagName).toBe('SPAN')
+  expect(sentence().tabIndex).toBe(-1)
+  await userEvent.hover(screen.getByText(TEXT))
+  expect(sentence().querySelector('[data-transcript-text]')!.textContent).toBe(TEXT)
+  expect(sentence().contains(bar())).toBe(true)
+  expect(sentence().hasAttribute('data-active')).toBe(true)
+})
+
+test('the bar stands on the first line of the sentence, at the end of the paragraph', async () => {
+  setup()
+  const paragraph = sentence().closest<HTMLElement>('[data-paragraph]')!
+  paragraph.getBoundingClientRect = () => ({ top: 100 }) as DOMRect
+  sentence().getClientRects = () => [{ top: 148 }] as unknown as DOMRectList
+  await userEvent.hover(screen.getByText(TEXT))
+  expect(bar()!.style.top).toBe('48px')
+})
+
+const field = () => screen.getByRole('textbox', { name: 'Sentence text' }) as HTMLTextAreaElement
+
+test('editing: a focused field with the text of the sentence and the caret at the end, no bar', () => {
   setup({ editing: true, showActions: true })
   expect(document.activeElement).toBe(field())
   expect(field().value).toBe(TEXT)
@@ -152,7 +179,7 @@ describe('highlighted words', () => {
 
   test('are marks in the text, with the comment icon on the last piece of one with a comment', () => {
     const onMarkClick = vi.fn()
-    render(<Paragraph text={TEXT} color={1} marks={[{ id: 4, from: 8, to: 17, comment: true, last: true }]} openMark={4} onMarkClick={onMarkClick} />)
+    render(<Sentence text={TEXT} color={1} marks={[{ id: 4, from: 8, to: 17, comment: true, last: true }]} openMark={4} onMarkClick={onMarkClick} />)
     const mark = document.querySelector('mark')!
     expect(mark.textContent).toBe('on Monday')
     expect(mark.dataset.highlightId).toBe('4')
@@ -164,7 +191,7 @@ describe('highlighted words', () => {
   })
 
   test('a piece that goes on, or one without a comment, has no icon', () => {
-    render(<Paragraph text={TEXT} color={1} marks={[{ id: 1, from: 0, to: 2, comment: true, last: false }, { id: 2, from: 21, to: 25, comment: false, last: true }]} />)
+    render(<Sentence text={TEXT} color={1} marks={[{ id: 1, from: 0, to: 2, comment: true, last: false }, { id: 2, from: 21, to: 25, comment: false, last: true }]} />)
     expect([...document.querySelectorAll('mark')].map(mark => mark.textContent)).toEqual(['We', 'ten.'])
     expect(document.querySelector('[aria-label="Comment"]')).toBeNull()
   })

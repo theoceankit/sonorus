@@ -46,7 +46,7 @@ test('the editor plays, changes a speaker with Undo, and edits the title and the
 
   // The text of one paragraph.
   await text.getByText('The installers are ready for testing.').hover()
-  await text.getByRole('toolbar', { name: 'Paragraph' }).getByRole('button', { name: 'Edit' }).click()
+  await text.getByRole('toolbar', { name: 'Sentence' }).getByRole('button', { name: 'Edit' }).click()
   const field = text.getByRole('textbox')
   await field.fill('The installers are ready for review.')
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Enter' : 'Control+Enter')

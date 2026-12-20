@@ -19,15 +19,17 @@ import { createMockElectronAPI } from '../../platform/electron-api-mock'
 import { DEFAULT_SETTINGS } from '../../platform/settings'
 import { TranscriptPanel } from './TranscriptPanel'
 
-const paragraphRenders = vi.hoisted(() => ({ count: 0 }))
+const sentenceRenders = vi.hoisted(() => ({ count: 0 }))
 
-vi.mock('../../components/Paragraph/Paragraph', async original => {
-  const module = await original<typeof import('../../components/Paragraph/Paragraph')>()
+const playingSentence = () => document.querySelector<HTMLElement>('[data-playing]')
+
+vi.mock('../../components/Sentence/Sentence', async original => {
+  const module = await original<typeof import('../../components/Sentence/Sentence')>()
   return {
     ...module,
-    Paragraph: (props: Parameters<typeof module.Paragraph>[0]) => {
-      paragraphRenders.count++
-      return module.Paragraph(props)
+    Sentence: (props: Parameters<typeof module.Sentence>[0]) => {
+      sentenceRenders.count++
+      return module.Sentence(props)
     },
   }
 })
@@ -168,16 +170,16 @@ describe('playing', () => {
   test('nothing marked until the audio has moved', async () => {
     setup()
     await text(FIRST)
-    expect(screen.queryByTestId('playing')).toBeNull()
+    expect(playingSentence()).toBeNull()
   })
 
   test('marks the paragraph of the time, moves on, and none in a pause', async () => {
     const { change } = setup()
     await text(MARK_SECOND)
     act(() => change({ currentTime: 9 }))
-    expect(screen.getByTestId('playing').parentElement!.textContent).toContain(MARK_SECOND)
+    expect(playingSentence()!.textContent).toContain(MARK_SECOND)
     act(() => change({ currentTime: 26 }))
-    expect(screen.queryByTestId('playing')).toBeNull()
+    expect(playingSentence()).toBeNull()
   })
 
   test('a click on the time of a turn seeks without playing', async () => {
@@ -222,18 +224,18 @@ describe('a long recording', () => {
     const [first, second] = longSegments()
 
     act(() => change({ currentTime: first.start + 0.1 }))
-    await waitFor(() => expect(screen.getByTestId('playing')).toBeTruthy())
+    await waitFor(() => expect(playingSentence()).toBeTruthy())
 
     onCommit.mockClear()
-    paragraphRenders.count = 0
+    sentenceRenders.count = 0
     act(() => change({ currentTime: first.start + 0.2 }))
     act(() => change({ currentTime: first.start + 0.3 }))
     act(() => change({ currentTime: first.start + 0.4 }))
     expect(onCommit).not.toHaveBeenCalled()
-    expect(paragraphRenders.count).toBe(0)
+    expect(sentenceRenders.count).toBe(0)
 
     act(() => change({ currentTime: second.start }))
-    expect(paragraphRenders.count).toBe(2)
+    expect(sentenceRenders.count).toBe(2)
   })
 
   test('an edit renders only its paragraph once the data is back', async () => {
@@ -241,13 +243,13 @@ describe('a long recording', () => {
     const paragraph = await text(MARK_SECOND)
     await userEvent.hover(paragraph)
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
-    const field = screen.getByRole('textbox', { name: 'Paragraph text' })
+    const field = screen.getByRole('textbox', { name: 'Sentence text' })
     await userEvent.type(field, '!')
-    paragraphRenders.count = 0
+    sentenceRenders.count = 0
     await userEvent.keyboard('{Control>}{Enter}{/Control}')
     await text(`${MARK_SECOND}!`)
     await act(() => new Promise(resolve => setTimeout(resolve, 20)))
-    expect(paragraphRenders.count).toBeLessThan(8)
+    expect(sentenceRenders.count).toBeLessThan(8)
   })
 })
 
@@ -282,7 +284,7 @@ describe('highlighting a speaker', () => {
     const { highlight } = setup()
     await userEvent.hover(await text(MARK_FIRST))
     act(() => highlight.set(SPEAKER_IDS.mark))
-    await userEvent.click(within(screen.getByRole('toolbar', { name: 'Paragraph' })).getByRole('button', { name: 'More' }))
+    await userEvent.click(within(screen.getByRole('toolbar', { name: 'Sentence' })).getByRole('button', { name: 'More' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
     await waitFor(() => expect(screen.queryByText(MARK_FIRST)).toBeNull())
     expect(turnOf(screen.getByText(MARK_SECOND)).hasAttribute('data-highlighted')).toBe(true)
@@ -307,18 +309,18 @@ describe('highlighting a speaker', () => {
     await screen.findByRole('heading', { name: 'Long recording, 3 hours' })
     const ids = [...new Set(longSegments().map(effectiveSpeaker))]
     onCommit.mockClear()
-    paragraphRenders.count = 0
+    sentenceRenders.count = 0
     for (const id of ids) act(() => highlight.set(id))
     act(() => highlight.set(null))
     expect(onCommit).not.toHaveBeenCalled()
-    expect(paragraphRenders.count).toBe(0)
+    expect(sentenceRenders.count).toBe(0)
   })
 })
 
 describe('editing', () => {
   const startEdit = async (value: string) => {
     await userEvent.dblClick(await text(value))
-    return screen.getByRole('textbox', { name: 'Paragraph text' }) as HTMLTextAreaElement
+    return screen.getByRole('textbox', { name: 'Sentence text' }) as HTMLTextAreaElement
   }
 
   test('one paragraph at a time: starting another saves the first', async () => {
@@ -328,8 +330,8 @@ describe('editing', () => {
     await userEvent.type(field, ' Really.')
     await userEvent.dblClick(screen.getByText(MARK_FIRST))
     expect(save).toHaveBeenCalledExactlyOnceWith(WEEKLY_SYNC_ID, 8, `${MARK_SECOND} Really.`)
-    expect(screen.getAllByRole('textbox', { name: 'Paragraph text' })).toHaveLength(1)
-    expect((screen.getByRole('textbox', { name: 'Paragraph text' }) as HTMLTextAreaElement).value).toBe(MARK_FIRST)
+    expect(screen.getAllByRole('textbox', { name: 'Sentence text' })).toHaveLength(1)
+    expect((screen.getByRole('textbox', { name: 'Sentence text' }) as HTMLTextAreaElement).value).toBe(MARK_FIRST)
   })
 
   test('the new text shows and survives the refresh', async () => {
@@ -363,7 +365,7 @@ describe('deleting', () => {
     const { client } = setup()
     const remove = vi.spyOn(client, 'deleteSegment')
     await userEvent.hover(await text(MARK_SECOND))
-    await userEvent.click(within(screen.getByRole('toolbar', { name: 'Paragraph' })).getByRole('button', { name: 'More' }))
+    await userEvent.click(within(screen.getByRole('toolbar', { name: 'Sentence' })).getByRole('button', { name: 'More' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
     expect(remove).toHaveBeenCalledExactlyOnceWith(WEEKLY_SYNC_ID, 8)
     await waitFor(() => expect(screen.queryByText(MARK_SECOND)).toBeNull())
@@ -405,7 +407,7 @@ describe('copying', () => {
     await text(FIRST)
     await userEvent.click(screen.getByRole('button', { name: 'Copy transcript' }))
     const copied = (writeClipboard.mock.calls as unknown as [string][])[0][0]
-    expect(copied.startsWith(`Weekly product sync\n\nAnna Petrova 00:00\n${FIRST}\n\nMark Ellis 00:05\n${MARK_FIRST}\n${MARK_SECOND}\n\n`)).toBe(true)
+    expect(copied.startsWith(`Weekly product sync\n\nAnna Petrova 00:00\n${FIRST}\n\nMark Ellis 00:05\n${MARK_FIRST} ${MARK_SECOND}\n\n`)).toBe(true)
     expect(copied.endsWith("Great, thanks everyone. That's all for today.")).toBe(true)
     await text('Copied')
   })
@@ -454,7 +456,7 @@ describe('changing a speaker', () => {
     const { client } = setup()
     const assign = vi.spyOn(client, 'assignSpeaker')
     await userEvent.hover(await text(MARK_SECOND))
-    await userEvent.click(within(screen.getByRole('toolbar', { name: 'Paragraph' })).getByRole('button', { name: 'More' }))
+    await userEvent.click(within(screen.getByRole('toolbar', { name: 'Sentence' })).getByRole('button', { name: 'More' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'Change speaker' }))
     const menu = within(await screen.findByRole('dialog', { name: 'Change speaker' }))
     await userEvent.click(menu.getByText('Anna Petrova'))
@@ -504,7 +506,7 @@ describe('changing a speaker', () => {
     const { client } = setup()
     const undo = vi.spyOn(client, 'undoSpeakerAssignment')
     await userEvent.hover(await text(MARK_SECOND))
-    await userEvent.click(within(screen.getByRole('toolbar', { name: 'Paragraph' })).getByRole('button', { name: 'More' }))
+    await userEvent.click(within(screen.getByRole('toolbar', { name: 'Sentence' })).getByRole('button', { name: 'More' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'Change speaker' }))
     const menu = within(await screen.findByRole('dialog', { name: 'Change speaker' }))
     await userEvent.click(menu.getByText('Anna Petrova'))
@@ -518,7 +520,7 @@ describe('changing a speaker', () => {
     await client.assignSpeaker({ transcriptId: WEEKLY_SYNC_ID, segmentStarts: [8], target: { id: SPEAKER_IDS.mark } })
     const undo = vi.spyOn(client, 'undoSpeakerAssignment')
     await userEvent.hover(await text(MARK_SECOND))
-    await userEvent.click(within(screen.getByRole('toolbar', { name: 'Paragraph' })).getByRole('button', { name: 'More' }))
+    await userEvent.click(within(screen.getByRole('toolbar', { name: 'Sentence' })).getByRole('button', { name: 'More' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'Change speaker' }))
     const menu = within(await screen.findByRole('dialog', { name: 'Change speaker' }))
     await userEvent.click(menu.getByText('Anna Petrova'))
@@ -731,7 +733,7 @@ describe('highlights', () => {
     setup({ highlights: { [WEEKLY_SYNC_ID]: [RETRY] } })
     await waitFor(() => expect(marks()).toEqual(['Retry for failed jobs']))
     await userEvent.dblClick(document.querySelector('mark')!)
-    const field = await screen.findByRole('textbox', { name: 'Paragraph text' })
+    const field = await screen.findByRole('textbox', { name: 'Sentence text' })
     await userEvent.clear(field)
     await userEvent.type(field, 'Something else entirely.{Control>}{Enter}{/Control}')
     await text('Something else entirely.')
@@ -790,10 +792,10 @@ describe('keyboard', () => {
     setup()
     await tabToList()
     await userEvent.keyboard('{ArrowDown}{ArrowDown}')
-    expect(screen.getByRole('toolbar', { name: 'Paragraph' })).toBeTruthy()
+    expect(screen.getByRole('toolbar', { name: 'Sentence' })).toBeTruthy()
     await userEvent.keyboard('{Enter}')
-    expect(screen.getByRole('textbox', { name: 'Paragraph text' })).toBeTruthy()
-    expect(screen.queryByRole('toolbar', { name: 'Paragraph' })).toBeNull()
+    expect(screen.getByRole('textbox', { name: 'Sentence text' })).toBeTruthy()
+    expect(screen.queryByRole('toolbar', { name: 'Sentence' })).toBeNull()
     vi.restoreAllMocks()
   })
 
@@ -872,7 +874,7 @@ test('opening another recording starts clean', async () => {
   await userEvent.dblClick(await text(MARK_SECOND))
   await userEvent.click(screen.getByRole('button', { name: 'other' }))
   await screen.findByRole('heading', { name: 'Long recording, 3 hours' })
-  expect(screen.queryByRole('textbox', { name: 'Paragraph text' })).toBeNull()
+  expect(screen.queryByRole('textbox', { name: 'Sentence text' })).toBeNull()
 })
 
 describe('Export', () => {
@@ -1173,7 +1175,7 @@ describe('a recording without speakers', () => {
     expect(screen.queryByText('Unassigned')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Unassigned' })).toBeNull()
     await userEvent.hover(paragraph)
-    await userEvent.click(within(screen.getByRole('toolbar', { name: 'Paragraph' })).getByRole('button', { name: 'More' }))
+    await userEvent.click(within(screen.getByRole('toolbar', { name: 'Sentence' })).getByRole('button', { name: 'More' }))
     expect(await screen.findByRole('menuitem', { name: 'Delete' })).toBeTruthy()
     expect(screen.queryByRole('menuitem', { name: 'Change speaker' })).toBeNull()
   })
@@ -1209,7 +1211,7 @@ describe('a recording without speakers', () => {
       const sent = Object.fromEntries(saveExport.mock.calls.map(([request]) => [request.format, request.text]))
       expect(sent.txt).not.toMatch(/Unassigned/)
       expect(sent.md).not.toMatch(/Unassigned/)
-      expect(sent.txt.split('\n')[2]).toBe(FIRST)
+      expect(sent.txt.split('\n')[2].startsWith(`${FIRST} ${MARK_FIRST}`)).toBe(true)
       expect(JSON.parse(sent.json).segments.every((row: { speaker: unknown }) => row.speaker === null)).toBe(true)
     } finally {
       vi.unstubAllGlobals()
@@ -1236,7 +1238,7 @@ describe('transcribe again', () => {
   test('Transcribe again counts the paragraphs corrected by hand', async () => {
     setup()
     await userEvent.dblClick(await text(MARK_SECOND))
-    await userEvent.type(screen.getByRole('textbox', { name: 'Paragraph text' }), ' Really.{Control>}{Enter}{/Control}')
+    await userEvent.type(screen.getByRole('textbox', { name: 'Sentence text' }), ' Really.{Control>}{Enter}{/Control}')
     await text(`${MARK_SECOND} Really.`)
     await userEvent.click(screen.getAllByRole('button', { name: 'More' })[0])
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Transcribe again' }))
@@ -1253,7 +1255,7 @@ describe('transcribe again', () => {
     expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
     await userEvent.dblClick(screen.getByText(FIRST))
-    expect(screen.queryByRole('textbox', { name: 'Paragraph text' })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Sentence text' })).toBeNull()
     await userEvent.click(screen.getAllByRole('button', { name: 'More' })[0])
     expect((await screen.findByRole('menuitem', { name: /Transcribe again/ })).getAttribute('aria-disabled')).toBe('true')
   })
@@ -1277,7 +1279,7 @@ describe('transcribe again', () => {
     expect(await screen.findByText('Transcription failed')).toBeTruthy()
     expect(within(screen.getByRole('status')).getByRole('button', { name: 'Retry' })).toBeTruthy()
     await userEvent.dblClick(screen.getByText(FIRST))
-    expect(await screen.findByRole('textbox', { name: 'Paragraph text' })).toBeTruthy()
+    expect(await screen.findByRole('textbox', { name: 'Sentence text' })).toBeTruthy()
     await userEvent.keyboard('{Escape}')
     await userEvent.click(screen.getAllByRole('button', { name: 'More' })[0])
     expect((await screen.findByRole('menuitem', { name: /Transcribe again/ })).getAttribute('aria-disabled')).toBe('true')

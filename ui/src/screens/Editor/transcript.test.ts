@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { UNASSIGNED, type Segment, type Speaker, type Transcript } from '../../api/types'
 import {
-  buildTurns, formatRecordingDate, languageLabel, listBlocks, PLAIN_BLOCK, recordingTitle, speakerMenuRows, talkTimes, titleToSave, transcriptText, unknownSpeakerNames,
+  buildTurns, formatRecordingDate, languageLabel, listBlocks, PARAGRAPH_PAUSE, PARAGRAPH_WORDS, PLAIN_BLOCK, recordingTitle, speakerMenuRows, talkTimes, titleToSave, transcriptText,
+  turnParagraphs, unknownSpeakerNames,
 } from './transcript'
 
 const segment = (start: number, end: number, speaker: string | null, changes: Partial<Segment> = {}) => ({
@@ -128,7 +129,7 @@ test('formatRecordingDate: as on the boards, nothing for a bad date', () => {
 })
 
 describe('transcriptText', () => {
-  test('the title comes first, an empty line under it; then each turn is its speaker and start time, then a line per paragraph; turns apart by an empty line', () => {
+  test('the title comes first, an empty line under it; then each turn is its speaker and start time over its paragraphs; turns apart by an empty line', () => {
     const turns = buildTurns([
       segment(12, 14, 'mark', { text: 'So the budget.' }),
       segment(14, 16, 'mark', { text: 'Three items today.' }),
@@ -136,7 +137,7 @@ describe('transcriptText', () => {
       segment(3730, 3731, 'anna', { text: 'Late.', unassigned: true }),
     ], SPEAKERS)
     expect(transcriptText('Weekly sync', turns)).toBe(
-      'Weekly sync\n\nMark 00:12\nSo the budget.\nThree items today.\n\nUnknown speaker 1 1:02:05\nSure, go ahead.\n\nUnassigned 1:02:10\nLate.',
+      'Weekly sync\n\nMark 00:12\nSo the budget. Three items today.\n\nUnknown speaker 1 1:02:05\nSure, go ahead.\n\nUnassigned 1:02:10\nLate.',
     )
   })
 
@@ -148,6 +149,15 @@ describe('transcriptText', () => {
   test('no turns, only the title', () => {
     expect(transcriptText('Call', [])).toBe('Call')
   })
+
+  test('the paragraphs of a turn are apart by an empty line', () => {
+    const turns = buildTurns([
+      segment(0, 1, 'mark', { text: 'One.' }),
+      segment(1.2, 2, 'mark', { text: 'Two.' }),
+      segment(5, 6, 'mark', { text: 'After a pause.' }),
+    ], SPEAKERS)
+    expect(transcriptText('Call', turns)).toBe('Call\n\nMark 00:00\nOne. Two.\n\nAfter a pause.')
+  })
 })
 
 test('transcriptText: a recording without speakers is the title and its paragraphs', () => {
@@ -155,11 +165,56 @@ test('transcriptText: a recording without speakers is the title and its paragrap
     { start: 0, end: 1, text: 'One.', speaker_raw: 'UNKNOWN', speaker_resolved: null, unassigned: true, speaker_edited: false, text_edited: false },
     { start: 2, end: 3, text: 'Two.', speaker_raw: 'UNKNOWN', speaker_resolved: null, unassigned: true, speaker_edited: false, text_edited: false },
   ], [])
-  expect(transcriptText('Call', turns, false)).toBe('Call\n\nOne.\nTwo.')
+  expect(transcriptText('Call', turns, false)).toBe('Call\n\nOne. Two.')
+})
+
+describe('turnParagraphs', () => {
+  const words = (count: number) => Array.from({ length: count }, (_, i) => `w${i}`).join(' ')
+  const starts = (paragraphs: Segment[][]) => paragraphs.map(paragraph => paragraph.map(one => one.start))
+
+  test('sentences close together are one paragraph', () => {
+    expect(starts(turnParagraphs([segment(0, 1, 'anna'), segment(1.1, 2, 'anna'), segment(2, 3, 'anna')]))).toEqual([[0, 1.1, 2]])
+  })
+
+  test('a pause longer than PARAGRAPH_PAUSE starts a paragraph; one of exactly that does not', () => {
+    const just = turnParagraphs([segment(0, 1, 'anna'), segment(1 + PARAGRAPH_PAUSE, 3, 'anna')])
+    const longer = turnParagraphs([segment(0, 1, 'anna'), segment(1 + PARAGRAPH_PAUSE + 0.01, 4, 'anna')])
+    expect(just).toHaveLength(1)
+    expect(longer).toHaveLength(2)
+  })
+
+  test('once a paragraph has PARAGRAPH_WORDS words, the next sentence starts another', () => {
+    const paragraphs = turnParagraphs([
+      segment(0, 1, 'anna', { text: words(PARAGRAPH_WORDS - 1) }),
+      segment(1, 2, 'anna', { text: 'one' }),
+      segment(2, 3, 'anna', { text: 'next' }),
+      segment(3, 4, 'anna', { text: 'and on' }),
+    ])
+    expect(starts(paragraphs)).toEqual([[0, 1], [2, 3]])
+  })
+
+  test('a long sentence is a paragraph of its own, never cut', () => {
+    const paragraphs = turnParagraphs([segment(0, 1, 'anna', { text: words(PARAGRAPH_WORDS * 2) }), segment(1, 2, 'anna')])
+    expect(starts(paragraphs)).toEqual([[0], [1]])
+  })
+
+  test('words are counted between spaces of any kind', () => {
+    const paragraphs = turnParagraphs([
+      segment(0, 1, 'anna', { text: `  ${words(PARAGRAPH_WORDS - 1)}\n` }),
+      segment(1, 2, 'anna', { text: 'last' }),
+      segment(2, 3, 'anna', { text: 'next' }),
+    ])
+    expect(starts(paragraphs)).toEqual([[0, 1], [2]])
+  })
+
+  test('no segments, no paragraphs', () => {
+    expect(turnParagraphs([])).toEqual([])
+  })
 })
 
 describe('listBlocks', () => {
-  const plain = (count: number) => buildTurns(Array.from({ length: count }, (_, i) => segment(i * 2, i * 2 + 1, null, { unassigned: true })), [])
+  // A pause between each, so each segment is a paragraph.
+  const plain = (count: number) => buildTurns(Array.from({ length: count }, (_, i) => segment(i * 3, i * 3 + 1, null, { unassigned: true })), [])
 
   test('a recording without speakers is drawn in blocks of paragraphs, in order', () => {
     const [turn] = plain(PLAIN_BLOCK * 2 + 3)
@@ -168,6 +223,15 @@ describe('listBlocks', () => {
     expect(blocks.flatMap(block => block.segments)).toEqual(turn.segments)
     expect(blocks.map(block => block.start)).toEqual(blocks.map(block => block.segments[0].start))
     expect(blocks.every(block => block.speaker === turn.speaker)).toBe(true)
+  })
+
+  test('a block ends where a paragraph does', () => {
+    // Two sentences close together, then a pause: paragraphs of two.
+    const [turn] = buildTurns(Array.from({ length: PLAIN_BLOCK * 4 }, (_, i) => segment(Math.floor(i / 2) * 10 + (i % 2), Math.floor(i / 2) * 10 + (i % 2) + 0.9, null, { unassigned: true })), [])
+    expect(turnParagraphs(turn.segments).every(paragraph => paragraph.length === 2)).toBe(true)
+    const blocks = listBlocks([turn], false)
+    expect(blocks.map(block => block.segments.length)).toEqual([PLAIN_BLOCK * 2, PLAIN_BLOCK * 2])
+    expect(blocks.flatMap(block => turnParagraphs(block.segments))).toEqual(turnParagraphs(turn.segments))
   })
 
   test('the turns of a recording with speakers stay as they are', () => {

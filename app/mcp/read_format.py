@@ -10,10 +10,10 @@ from __future__ import annotations
 
 from app.mcp.tools import MAX_CHARS, Refused, clock, fit
 from app.models.segment import UNASSIGNED
-from app.services.transcript_text import Turn, turn_block
+from app.services.transcript_text import Turn, paragraphs, turn_block
 
 CHUNK_SEC = 300          # a part of the contents ends at the first turn this long after its start
-LONG_TURN_SEC = 450      # a turn longer than this is cut between its segments
+LONG_TURN_SEC = 450      # a turn longer than this is cut between its paragraphs
 FIRST_PHRASE = 100       # characters of a part's first words in the contents
 CUT_ROOM = 160           # room kept for the line that says where a part was cut
 
@@ -114,19 +114,19 @@ def chunks(turns: list[Turn]) -> list[list[Turn]]:
     """The parts of the contents: whole turns, a part ending at the first turn
     that starts CHUNK_SEC or more after the part's start. A turn longer than
     LONG_TURN_SEC (a monologue, a recording without speakers) is first cut
-    between its segments into pieces of about CHUNK_SEC."""
+    between its paragraphs into pieces of about CHUNK_SEC."""
     pieces: list[Turn] = []
     for turn in turns:
         if turn.segments[-1].end - turn.segments[0].start <= LONG_TURN_SEC:
             pieces.append(turn)
             continue
         piece = None
-        for segment in turn.segments:
-            if piece is None or segment.start - piece.start >= CHUNK_SEC:
-                piece = Turn(turn.speaker, segment.start, [segment])
+        for paragraph in paragraphs(turn.segments):
+            if piece is None or paragraph[0].start - piece.start >= CHUNK_SEC:
+                piece = Turn(turn.speaker, paragraph[0].start, list(paragraph))
                 pieces.append(piece)
             else:
-                piece.segments.append(segment)
+                piece.segments.extend(paragraph)
     parts: list[list[Turn]] = []
     for piece in pieces:
         if not parts or piece.start - parts[-1][0].start >= CHUNK_SEC:
