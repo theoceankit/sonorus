@@ -53,6 +53,9 @@ jobs:
           npm --prefix ui ci
           npm run build:ui
 
+      - name: Collect licences
+        run: node scripts/collect-licenses.js
+
       - name: Build Electron app
         run: npx electron-builder --mac --arm64 --publish never
 
@@ -110,6 +113,9 @@ jobs:
           npm --prefix ui ci
           npm run build:ui
 
+      - name: Collect licences
+        run: node scripts/collect-licenses.js
+
       - name: Build Electron app
         run: npx electron-builder --win --x64 --publish never
 
@@ -158,6 +164,9 @@ jobs:
         run: |
           npm --prefix ui ci
           npm run build:ui
+
+      - name: Collect licences
+        run: node scripts/collect-licenses.js
 
       - name: Build Electron app
         run: npx electron-builder --linux --x64 --publish never

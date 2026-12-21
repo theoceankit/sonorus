@@ -98,14 +98,15 @@ On CPU, Whisper runs with `int8` quantization. On CUDA — `int8_float16`.
 
 ## Licenses and Distribution
 
+Sonorus is MIT-licensed. What the installer passes on from others, and where its licences are, is on
+[Third-party components](../third-party-components.md).
+
 | Component | License | Notes |
 |---|---|---|
-| OpenAI Whisper (weights) | MIT | No restrictions |
-| Systran/faster-whisper-* (weights) | MIT | No restrictions |
-| PyAnnote (code) | MIT | No restrictions |
-| PyAnnote (weights) | [pyannote/licensing](https://github.com/pyannote/pyannote-audio/blob/develop/LICENSE.txt) | HuggingFace registration required |
-| PyTorch | BSD-style | No restrictions |
-| icalendar | BSD-2-Clause | No restrictions |
+| OpenAI Whisper, Systran/faster-whisper-* (weights) | MIT | Downloaded on request, not shipped |
+| pyannote speaker-diarization-community-1 (weights) | CC BY 4.0 | Shipped in the installer with its `LICENSE` and `NOTICE` |
+| PyAnnote, WhisperX, faster-whisper, CTranslate2 (code) | MIT, BSD-2-Clause | Shipped |
+| PyTorch | BSD-style | Shipped (CPU); CUDA builds downloaded on request |
+| icalendar | BSD-2-Clause | Shipped |
 | recurring-ical-events, x-wr-timezone | LGPL-3.0-or-later | Shipped unmodified as separate Python packages, replaceable in the bundled interpreter |
-
-> **Distribution note:** PyAnnote weights cannot be redistributed directly — they must be downloaded per-user through HuggingFace Hub with an individual token. This is the key constraint for any offline distribution scenario.
+| ffmpeg (ffmpeg-static) | GPL-3.0-or-later | Shipped as a separate program, with its licence |

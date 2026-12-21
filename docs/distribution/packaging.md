@@ -24,6 +24,7 @@ Sonorus.app (or .exe / .AppImage)
         ├── models/speaker-diarization-community-1/
         │                          ← the diarization model, with LICENSE, NOTICE and SHA256SUMS
         └── bin/ffmpeg             ← ffmpeg binary (ffmpeg-static, GPL), with ffmpeg.LICENSE and ffmpeg.README
+  └── resources/licenses/          ← LICENSE (MIT) and THIRD_PARTY_NOTICES.txt (scripts/collect-licenses.js)
 ```
 
 The installer is self-contained: the app installs nothing on first launch and needs no internet to
@@ -144,15 +145,43 @@ npm run build:capture:win   # compiles → electron/resources/win/sonorus-captur
 
 `scripts/build-capture-win.js` uses MSVC on Windows (Visual Studio Build Tools, C++ workload; static C runtime) and mingw-w64 elsewhere. Without any compiler it keeps a helper already in `electron/resources/win/` that is newer than the source, e.g. one cross-compiled on Linux and copied in. `npm run build:win` calls this step automatically. Linux needs no native binary (`parec`). See [AudioCaptureService](../services/AudioCaptureService.md#sonorus-captureexe--windows-wasapi-helper).
 
-### 3. electron-builder
+### 3. Licences (`scripts/collect-licenses.js`)
 
-Packages the Electron app + `backend-dist/` into the final installer:
+Writes `licenses-dist/`, which electron-builder puts into every installer as `resources/licenses/`:
+`LICENSE` (Sonorus, MIT) and `THIRD_PARTY_NOTICES.txt`. It runs after the backend and the UI are built
+and reads what they hold, so the file lists exactly what ships:
+
+- the Python packages installed in `backend-dist/python-dist`, listed by the bundled interpreter itself
+  (`importlib.metadata`): name, version, licence (the SPDX `License-Expression`, else a one-line
+  `License` field, else the licence classifiers, else the first line of the licence text) and the
+  licence files of the `.dist-info` and at the top of the package's folders;
+- the UI libraries whose code is in `ui/dist`, which the UI build lists in `ui/dist/third-party.json`
+  (the `sonorus-third-party` plugin in `ui/vite.config.ts`);
+- the interpreter's own `LICENSE.txt`, ffmpeg (`backend-dist/bin/ffmpeg.LICENSE` and `ffmpeg.README`),
+  the diarization model's `NOTICE`, the Inter font, NLTK's Punkt data, Electron and, on Windows, the
+  C++ runtime DLLs. On macOS it also copies Electron's `LICENSES.chromium.html` into
+  `licenses/electron/`; on Linux and Windows electron-builder keeps it next to the program.
+
+A package without a licence the script can name and quote stops the build. The few wheels and npm
+packages that name their licence but ship no licence file are listed in `PYTHON_EXCEPTIONS` and
+`UI_EXCEPTIONS`, each with the reason and the text from its source repository at the shipped version,
+kept in `build/licenses/`. A new dependency that fails here gets such an entry. Checked by
+`tests/build/third-party-licenses.test.js`, which also runs the real check on a bundle built in the
+checkout. Every CI build job runs the script after `npm run build:ui`, before electron-builder.
+
+```bash
+node scripts/collect-licenses.js   # after bundle-backend.js and npm run build:ui
+```
+
+### 4. electron-builder
+
+Packages the Electron app, `backend-dist/` and `licenses-dist/` into the final installer:
 
 ```bash
 npm --prefix ui ci   # once: dependencies of the UI
-npm run build:mac    # build:capture → build:ui → bundle-backend.js → electron-builder
-npm run build:win    # build:capture:win → build:ui → bundle-backend.js → electron-builder (x64)
-npm run build:linux  # build:ui → bundle-backend.js → electron-builder (x64)
+npm run build:mac    # build:capture → build:ui → bundle-backend.js → collect-licenses.js → electron-builder
+npm run build:win    # build:capture:win → build:ui → bundle-backend.js → collect-licenses.js → electron-builder (x64)
+npm run build:linux  # build:ui → bundle-backend.js → collect-licenses.js → electron-builder (x64)
 ```
 
 Output goes to `dist/`.

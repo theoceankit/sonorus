@@ -12,11 +12,11 @@
     "test:e2e": "node --test --test-concurrency=1 \"tests/e2e/*.test.js\"",
     "bundle-backend": "node scripts/bundle-backend.js",
     "build:capture": "node scripts/build-capture-mac.js",
-    "build:mac": "npm run build:capture && npm run build:ui && node scripts/bundle-backend.js && electron-builder --mac",
+    "build:mac": "npm run build:capture && npm run build:ui && node scripts/bundle-backend.js && node scripts/collect-licenses.js && electron-builder --mac",
     "build:capture:win": "node scripts/build-capture-win.js",
-    "build:win": "npm run build:capture:win && npm run build:ui && node scripts/bundle-backend.js && electron-builder --win",
-    "build:linux": "npm run build:ui && node scripts/bundle-backend.js && electron-builder --linux",
-    "build:all": "npm run build:capture && npm run build:capture:win && npm run build:ui && node scripts/bundle-backend.js && electron-builder --mac --win --linux"
+    "build:win": "npm run build:capture:win && npm run build:ui && node scripts/bundle-backend.js && node scripts/collect-licenses.js && electron-builder --win",
+    "build:linux": "npm run build:ui && node scripts/bundle-backend.js && node scripts/collect-licenses.js && electron-builder --linux",
+    "build:all": "npm run build:capture && npm run build:capture:win && npm run build:ui && node scripts/bundle-backend.js && node scripts/collect-licenses.js && electron-builder --mac --win --linux"
   },
   "build": {
     "appId": "com.sonorus.app",
@@ -35,6 +35,10 @@
           "!*.tar.gz",
           "!*.zip"
         ]
+      },
+      {
+        "from": "licenses-dist/",
+        "to": "licenses/"
       },
       {
         "from": "electron/resources/mac/",
