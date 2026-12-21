@@ -7,7 +7,7 @@ queue after every change, plus job_done / job_failed events.
 import asyncio
 import os
 
-from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket
 
 import app.config as config
 from app.api.dependencies import get_transcription_queue
@@ -17,6 +17,7 @@ from app.api.schemas import (
     JobDeleted, JobIdsRequest, JobsDeleted, JobUpdateRequest, JobWaveformResponse, LiveTextResponse, QueueJob, QueueOrderRequest, QueueSettingsRequest,
     QueueSnapshot, RefusalResponse, TranscribeRequest,
 )
+from app.api.ws_send import send_until_closed
 from app.config import WHISPER_MODEL
 from app.logger import get_logger
 from app.services.audio_store import discard_import, import_audio
@@ -224,8 +225,7 @@ async def ws_queue(websocket: WebSocket, queue: TranscriptionQueue = Depends(get
         except RuntimeError:
             pass  # event loop already closed
 
-    unsubscribe = queue.subscribe(on_event)
-    try:
+    async def send() -> None:
         await websocket.send_json(queue.snapshot())
         for text in (queue.recording_text_event(), queue.text_event()):
             if text is not None:
@@ -236,7 +236,9 @@ async def ws_queue(websocket: WebSocket, queue: TranscriptionQueue = Depends(get
             except asyncio.TimeoutError:
                 event = {"type": "heartbeat"}
             await websocket.send_json(event)
-    except (WebSocketDisconnect, RuntimeError):
-        pass
+
+    unsubscribe = queue.subscribe(on_event)
+    try:
+        await send_until_closed(websocket, send)
     finally:
         unsubscribe()

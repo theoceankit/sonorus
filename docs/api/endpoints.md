@@ -14,6 +14,8 @@ FastAPI server (`app/api/main.py`) — start with:
 
 Interactive docs available at `http://localhost:8000/docs`.
 
+The WebSockets (`WS /ws/…`) only send; whatever a client sends is dropped. Each route reads the socket while it sends, so it ends as soon as the socket closes, without waiting for its next message or heartbeat (`app/api/ws_send.py`). On SIGTERM uvicorn closes every socket with code `1012` and their routes end at once, so they do not hold the backend's exit.
+
 The API version (`info.version` in `/openapi.json`) is the product version, resolved by `app/version.py`: `SONORUS_VERSION` (set by Electron from `package.json` when it starts the backend) → the `version` field of the repo's `package.json` (a backend started by hand) → `unknown`.
 
 ---

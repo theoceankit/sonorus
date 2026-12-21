@@ -120,16 +120,17 @@ def test_ws_sends_heartbeats_while_quiet(api, monkeypatch):
     assert HeartbeatEvent.model_validate(event).model_dump() == event
 
 
-def test_a_closed_socket_stops_listening(api):
+def test_a_closed_socket_stops_listening_at_once(api, monkeypatch):
+    monkeypatch.setattr(routers.events, "_HEARTBEAT_INTERVAL", 30)
     client, _ = api
     before = len(app_events._subscribers)
     with client.websocket_connect("/ws/events") as ws:
         ws.receive_json()
         assert len(app_events._subscribers) == before + 1
-    # The route leaves once it notices the socket is gone: the next event or heartbeat.
-    app_events.publish({"type": "heartbeat"})
-    for _ in range(100):
-        if len(app_events._subscribers) == before:
-            break
-        threading.Event().wait(0.01)
-    assert len(app_events._subscribers) == before
+        ws.close()
+        # No event and no heartbeat comes: the route hears the close itself.
+        for _ in range(100):
+            if len(app_events._subscribers) == before:
+                break
+            threading.Event().wait(0.01)
+        assert len(app_events._subscribers) == before

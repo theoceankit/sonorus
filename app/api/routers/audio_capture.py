@@ -4,13 +4,14 @@ state is in the queue snapshot, GET /queue and WS /ws/queue."""
 import asyncio
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, WebSocket
 from pydantic import BaseModel, Field
 
 from app.api.dependencies import get_audio_capture_service, get_live_recording_service, get_mic_activity_service
 from app.api.required_models import job_language, require_models
 from app.api.refusals import Refusal
 from app.api.schemas import LiveRecording, MicWatchResponse, RefusalResponse
+from app.api.ws_send import send_until_closed
 from app.config import WHISPER_MODEL
 from app.services.audio_capture_service import CapturePermissionError
 from app.services.live_recording_service import (
@@ -148,8 +149,9 @@ async def ws_recording_levels(websocket: WebSocket, recording=Depends(get_live_r
     while someone listens; heartbeats without a recording keep it open. Apart
     from WS /ws/queue, which the Electron main process listens to as well."""
     await websocket.accept()
-    quiet = 0.0
-    try:
+
+    async def send() -> None:
+        quiet = 0.0
         while True:
             levels = await asyncio.to_thread(recording.levels)
             if levels is not None:
@@ -161,5 +163,5 @@ async def ws_recording_levels(websocket: WebSocket, recording=Depends(get_live_r
                     quiet = 0.0
                     await websocket.send_json({"type": "heartbeat"})
             await asyncio.sleep(LEVELS_INTERVAL)
-    except (WebSocketDisconnect, RuntimeError):
-        pass
+
+    await send_until_closed(websocket, send)

@@ -4,7 +4,9 @@ import asyncio
 import threading
 from collections import deque
 
-from fastapi import WebSocket, WebSocketDisconnect
+from fastapi import WebSocket
+
+from app.api.ws_send import send_until_closed
 
 FINAL_EVENTS = ("done", "error", "cancelled")
 
@@ -27,11 +29,19 @@ class DownloadEvents:
         with self._changed:
             return max(len(self._events) - 1, 0)
 
-    def get(self, index: int, timeout: float) -> dict | None:
-        """The event at index, waiting up to timeout for it; None if it did not come."""
+    def get(self, index: int, timeout: float, left: threading.Event | None = None) -> dict | None:
+        """The event at index, waiting up to timeout for it; None if it did not
+        come, or once `left` is set and wake() called (its reader is gone)."""
         with self._changed:
-            self._changed.wait_for(lambda: len(self._events) > index, timeout)
+            self._changed.wait_for(lambda: len(self._events) > index or (left is not None and left.is_set()),
+                                   timeout)
             return self._events[index] if len(self._events) > index else None
+
+    def wake(self) -> None:
+        """Wake every waiting reader: those whose `left` is set return, the
+        others wait on for the rest of their timeout."""
+        with self._changed:
+            self._changed.notify_all()
 
 
 class DownloadJobs:
@@ -70,17 +80,28 @@ async def stream(websocket: WebSocket, events: DownloadEvents | None, heartbeat:
         await websocket.close()
         return
     index = events.latest()
-    try:
+    left = threading.Event()
+
+    async def send() -> None:
+        nonlocal index
         while True:
             # Wait on the default thread pool, never on a download executor: with
             # every download worker busy, reads queued there would never run.
-            event = await asyncio.to_thread(events.get, index, heartbeat)
+            event = await asyncio.to_thread(events.get, index, heartbeat, left)
             if event is None:
+                if left.is_set():
+                    return
                 await websocket.send_json({"type": "heartbeat"})
                 continue
             index += 1
             await websocket.send_json(event)
             if event["type"] in FINAL_EVENTS:
-                break
-    except WebSocketDisconnect:
-        pass
+                return
+
+    try:
+        await send_until_closed(websocket, send)
+    finally:
+        # The thread waiting for the next event would hold the process's exit
+        # for up to a heartbeat: the default thread pool is waited for.
+        left.set()
+        events.wake()
