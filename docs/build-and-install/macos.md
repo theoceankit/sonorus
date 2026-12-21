@@ -5,7 +5,7 @@ sidebar_position: 2
 # macOS
 
 Build the `.dmg` from source, install the app, and remove it again. Installers from
-[GitHub Releases](https://github.com/theoceankit/sonurus/releases) are built the same way in CI
+[GitHub Releases](https://github.com/theoceankit/sonorus/releases) are built the same way in CI
 ([Releasing](../distribution/releasing.md)); with a downloaded `.dmg`, skip to [Install](#install).
 
 ---
@@ -28,8 +28,8 @@ Intel Macs are not supported.
 ## Build
 
 ```bash
-git clone https://github.com/theoceankit/sonurus.git
-cd sonurus
+git clone https://github.com/theoceankit/sonorus.git
+cd sonorus
 npm ci
 npm run build:mac
 ```

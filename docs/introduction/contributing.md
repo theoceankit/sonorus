@@ -8,7 +8,7 @@ sidebar_label: Contributing
 {/* A copy of CONTRIBUTING.md at the repository root, which GitHub shows; change both. */}
 
 This guide covers how to set up Sonorus for development, what a good change looks like and how it gets
-merged. If you work with an AI coding tool, point it at [AGENTS.md](https://github.com/theoceankit/sonurus/blob/main/AGENTS.md): it holds the same rules
+merged. If you work with an AI coding tool, point it at [AGENTS.md](https://github.com/theoceankit/sonorus/blob/main/AGENTS.md): it holds the same rules
 in a form agents read on their own.
 
 ## Before you start
@@ -91,7 +91,7 @@ transcription, diarization or speaker matching, see [Quality tests](../testing/q
 2. **Bug fixes start with a test** that fails without the fix. New behavior comes with tests too.
 3. **Respect the domain rules.** Speaker memory is written in exactly one place, speaker ids are never
    display names, and a user's correction always beats automatic results. The full list is in
-   [Invariants](../system/invariants.md) and [AGENTS.md](https://github.com/theoceankit/sonurus/blob/main/AGENTS.md#rules-that-must-hold). A pull
+   [Invariants](../system/invariants.md) and [AGENTS.md](https://github.com/theoceankit/sonorus/blob/main/AGENTS.md#rules-that-must-hold). A pull
    request that breaks one will not be merged, even with passing tests.
 4. **Check UI changes in the running app**, on a separate data directory, in every state you touched
    (empty, one item, many items, long names, narrow window). Tests do not cover layout. Components take
@@ -140,7 +140,7 @@ AI coding tools are welcome. A few rules apply on top of everything above:
   Remove anything unrelated before you submit.
 - **Do not let an agent invent behavior.** If it is unclear how something should work, ask in the
   issue instead of letting the tool guess.
-- Point your tool at [AGENTS.md](https://github.com/theoceankit/sonurus/blob/main/AGENTS.md). Most tools read it on their own, for others add it to the
+- Point your tool at [AGENTS.md](https://github.com/theoceankit/sonorus/blob/main/AGENTS.md). Most tools read it on their own, for others add it to the
   tool's context or instructions file.
 
 ## Reporting bugs

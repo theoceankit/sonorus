@@ -63,12 +63,12 @@ const config = {
   ],
 
   // Published on GitHub Pages (.github/workflows/docs.yml). Internal links are
-  // baseUrl-relative, so the dev server serves under /sonurus/ too.
+  // baseUrl-relative, so the dev server serves under /sonorus/ too.
   url: 'https://theoceankit.github.io',
-  baseUrl: '/sonurus/',
+  baseUrl: '/sonorus/',
 
   organizationName: 'theoceankit',
-  projectName: 'sonurus',
+  projectName: 'sonorus',
 
   onBrokenLinks: 'throw',
 
@@ -140,7 +140,7 @@ const config = {
           {
             type: 'html',
             position: 'right',
-            value: '<a href="https://github.com/theoceankit/sonurus" target="_blank" rel="noopener noreferrer" class="navbar-github-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="15" height="15" aria-hidden="true"><path d="M12 .5C5.7.5.5 5.7.5 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.2.8-.5v-2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.5-2.7 5.5-5.3 5.8.4.4.8 1.1.8 2.2v3.3c0 .3.2.6.8.5 4.6-1.5 7.9-5.8 7.9-10.9C23.5 5.7 18.3.5 12 .5z" /></svg>GitHub</a>',
+            value: '<a href="https://github.com/theoceankit/sonorus" target="_blank" rel="noopener noreferrer" class="navbar-github-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="15" height="15" aria-hidden="true"><path d="M12 .5C5.7.5.5 5.7.5 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.2.8-.5v-2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.5-2.7 5.5-5.3 5.8.4.4.8 1.1.8 2.2v3.3c0 .3.2.6.8.5 4.6-1.5 7.9-5.8 7.9-10.9C23.5 5.7 18.3.5 12 .5z" /></svg>GitHub</a>',
           },
         ],
       },
@@ -152,20 +152,20 @@ const config = {
             items: [
               { label: 'Get started', to: '/' },
               { label: 'Privacy', to: '/privacy' },
-              { label: 'Download', href: 'https://github.com/theoceankit/sonurus/releases' },
+              { label: 'Download', href: 'https://github.com/theoceankit/sonorus/releases' },
             ],
           },
           {
             title: 'Resources',
             items: [
               { label: 'Known issues', to: '/known-issues' },
-              { label: 'Changelog', href: 'https://github.com/theoceankit/sonurus/releases' },
+              { label: 'Changelog', href: 'https://github.com/theoceankit/sonorus/releases' },
             ],
           },
           {
             title: 'Project',
             items: [
-              { label: 'GitHub', href: 'https://github.com/theoceankit/sonurus' },
+              { label: 'GitHub', href: 'https://github.com/theoceankit/sonorus' },
               { label: 'Contributing', to: '/introduction/contributing' },
             ],
           },

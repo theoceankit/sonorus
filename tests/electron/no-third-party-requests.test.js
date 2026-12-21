@@ -28,7 +28,7 @@ test('the session has no spell checker languages, so no dictionary is downloaded
 // Not fetched by the app: Third-party components in Settings hands this page to the
 // user's browser on a click (electron/links.js), as a link of a note is.
 const OPENED_IN_THE_BROWSER = new Set([
-  'https://github.com/theoceankit/sonurus/blob/main/docs/third-party-components.md',
+  'https://github.com/theoceankit/sonorus/blob/main/docs/third-party-components.md',
 ])
 
 test('no crash reporter and no remote content in the app', () => {

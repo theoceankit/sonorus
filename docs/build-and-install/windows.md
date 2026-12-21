@@ -5,7 +5,7 @@ sidebar_position: 3
 # Windows
 
 Build the installer from source, install the app, and remove it again. Installers from
-[GitHub Releases](https://github.com/theoceankit/sonurus/releases) are built the same way in CI
+[GitHub Releases](https://github.com/theoceankit/sonorus/releases) are built the same way in CI
 ([Releasing](../distribution/releasing.md)); with a downloaded installer, skip to [Install](#install).
 
 ---
@@ -46,7 +46,7 @@ the 260-character limit of older Windows tools.
 In PowerShell:
 
 ```powershell
-git clone https://github.com/theoceankit/sonurus.git C:\src\sonorus
+git clone https://github.com/theoceankit/sonorus.git C:\src\sonorus
 cd C:\src\sonorus
 npm ci
 npm run build:win

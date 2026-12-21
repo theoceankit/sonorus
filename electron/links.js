@@ -24,7 +24,7 @@ async function openLink(address, { openExternal }) {
 // The page of the documentation with the authors and licences of what the app
 // ships, such as the diarization model: Third-party components in Settings opens
 // it. Here and not in the UI, whose sources hold no remote addresses.
-const THIRD_PARTY_COMPONENTS_URL = 'https://github.com/theoceankit/sonurus/blob/main/docs/third-party-components.md'
+const THIRD_PARTY_COMPONENTS_URL = 'https://github.com/theoceankit/sonorus/blob/main/docs/third-party-components.md'
 
 function openThirdPartyComponents({ openExternal }) {
   return openExternal(THIRD_PARTY_COMPONENTS_URL)

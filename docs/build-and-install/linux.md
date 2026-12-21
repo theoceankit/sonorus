@@ -5,7 +5,7 @@ sidebar_position: 1
 # Linux
 
 Build the AppImage from source, install it, and remove it again. Installers from
-[GitHub Releases](https://github.com/theoceankit/sonurus/releases) are built the same way in CI
+[GitHub Releases](https://github.com/theoceankit/sonorus/releases) are built the same way in CI
 ([Releasing](../distribution/releasing.md)); with a downloaded AppImage, skip to [Install](#install).
 
 ---
@@ -29,8 +29,8 @@ No Python installation is needed: the build downloads its own interpreter
 ## Build
 
 ```bash
-git clone https://github.com/theoceankit/sonurus.git
-cd sonurus
+git clone https://github.com/theoceankit/sonorus.git
+cd sonorus
 npm ci
 npm run build:linux
 ```
