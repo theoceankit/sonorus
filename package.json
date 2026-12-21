@@ -2,6 +2,7 @@
   "name": "sonorus",
   "version": "0.3.4",
   "description": "Sonorus - local AI transcription with speaker identification",
+  "license": "MIT",
   "main": "electron/main.js",
   "scripts": {
     "start": "electron .",
