@@ -277,7 +277,11 @@ test('the answer to window-closing counts only from the page', () => {
   const main = fs.readFileSync(path.join(ELECTRON_DIR, 'main.js'), 'utf8')
   const asks = main.match(/askWindowToFinish\([^\n]*/g).filter(line => !line.includes("require('./window-closing')"))
   assert.ok(asks.length >= 1)
-  for (const ask of asks) assert.match(ask, /fromPage/, ask)
+  for (const ask of asks) {
+    assert.match(ask, /fromPage/, ask)
+    // A refused answer is logged like every other refused IPC.
+    assert.match(ask, /\blog\b/, ask)
+  }
   // The close of the window and the quit both ask through it.
   assert.ok((main.match(/finishWindow\(/g) ?? []).length >= 2)
 })
