@@ -89,7 +89,7 @@ const DOC_CARDS = [
         <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
       </svg>
     ),
-    title: 'Known Issues',
+    title: 'Known issues',
     desc: 'Known limitations of the current version and how to work around them.',
     to: '/known-issues',
   },

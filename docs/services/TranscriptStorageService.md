@@ -68,7 +68,7 @@ CREATE TABLE notes (
 
 CREATE TABLE note_version_seq (last INTEGER NOT NULL)                   -- one row
 
-CREATE TABLE highlights (                                               -- see Data Models → Highlight
+CREATE TABLE highlights (                                               -- see Data models → Highlight
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
     transcription_id INTEGER NOT NULL REFERENCES transcriptions(id),
     from_segment_id  INTEGER NOT NULL REFERENCES segments(id),
@@ -85,7 +85,7 @@ CREATE TABLE highlights (                                               -- see D
 
 `unassigned` — `1` for a segment without a speaker: its speaker was deleted (`unassign_speaker()`), or diarization gave it none (`UNKNOWN`). `speaker_id` is then `NULL`; `load()` returns `Segment.unassigned = True`. Assigning a speaker (`set_segments_speaker()`) clears it.
 
-`speaker_edited` — `1` once the user set the segment's speaker, to someone or to no one (`set_segments_speaker()`); an undo gives back the mark the segment had. Deleting and merging speakers leave it. `text_auto` — the text the job wrote, kept from the first change of `text` (`update_segment_text()`), `NULL` while the text is the job's own. Both are `0` and `NULL` for every segment from before schema step 11 ([Data Models → Corrections by hand](../data-models.md#corrections-by-hand)).
+`speaker_edited` — `1` once the user set the segment's speaker, to someone or to no one (`set_segments_speaker()`); an undo gives back the mark the segment had. Deleting and merging speakers leave it. `text_auto` — the text the job wrote, kept from the first change of `text` (`update_segment_text()`), `NULL` while the text is the job's own. Both are `0` and `NULL` for every segment from before schema step 11 ([Data models → Corrections by hand](../data-models.md#corrections-by-hand)).
 
 `status` — transcript status: `'draft'` immediately after the pipeline.
 

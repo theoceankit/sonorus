@@ -2,7 +2,7 @@
 sidebar_position: 98
 ---
 
-# Known Issues
+# Known issues
 
 All open issues in one place.
 

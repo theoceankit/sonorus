@@ -166,7 +166,7 @@ const config = {
             title: 'Project',
             items: [
               { label: 'GitHub', href: 'https://github.com/theoceankit/sonurus' },
-              { label: 'Known Issues', to: '/known-issues' },
+              { label: 'Known issues', to: '/known-issues' },
             ],
           },
         ],

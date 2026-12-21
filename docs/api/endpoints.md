@@ -553,7 +553,7 @@ Full transcript with segments.
 
 `unassigned: true` marks a segment whose speaker was deleted (`DELETE /speakers/{id}`): `speaker_resolved` is `null` and its effective speaker is the pseudo-id `UNASSIGNED`, not `speaker_raw`. Assigning a speaker to it (single or bulk) clears the flag.
 
-`speaker_edited` is true when the user set the segment's speaker, `text_edited` when they changed its text from what the job wrote ([Data Models → Corrections by hand](../data-models.md#corrections-by-hand)). Corrections made before the app kept them read as `false`.
+`speaker_edited` is true when the user set the segment's speaker, `text_edited` when they changed its text from what the job wrote ([Data models → Corrections by hand](../data-models.md#corrections-by-hand)). Corrections made before the app kept them read as `false`.
 
 ### `GET /transcripts/{id}/audio`
 
@@ -1048,7 +1048,7 @@ The file, with its image type and `Cache-Control: private, max-age=31536000, imm
 
 ### `DELETE /speakers/{id}`
 
-Deletes a speaker through `CommitService.delete_speaker()`: every segment assigned to it becomes **unassigned** (`speaker_id = NULL`, `unassigned = 1`), its mentions in notes become plain text with the name it had ([Data Models → Note](../data-models.md#note)), then its embedding, names, color, handle and photo (the file too) are removed. Future recordings no longer match the deleted voice.
+Deletes a speaker through `CommitService.delete_speaker()`: every segment assigned to it becomes **unassigned** (`speaker_id = NULL`, `unassigned = 1`), its mentions in notes become plain text with the name it had ([Data models → Note](../data-models.md#note)), then its embedding, names, color, handle and photo (the file too) are removed. Future recordings no longer match the deleted voice.
 
 ```json
 { "segments": 12, "transcripts": 3 }

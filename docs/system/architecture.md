@@ -66,6 +66,6 @@ After that the user reviews the transcript in the editor. Every speaker correcti
 
 ## Where to read on
 
-- Data: [Data Models](../data-models.md); lifecycles: [State Machines](state-machine.md); rules that must hold: [Domain Invariants](invariants.md).
+- Data: [Data models](../data-models.md); lifecycles: [State Machines](state-machine.md); rules that must hold: [Domain Invariants](invariants.md).
 - Backend: [API endpoints](../api/endpoints.md), [Services](/category/services), [Configuration](../environment/configuration.md).
 - UI: [Electron UI](../ui/electron/overview.md).
