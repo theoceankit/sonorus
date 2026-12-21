@@ -5,7 +5,9 @@ with (electron/backend-args.json), on a temporary data directory and a port of
 its own. An MCP client that keeps a stream open (subscriptions/listen) used to
 hold the backend in "Waiting for connections to close" forever after SIGTERM:
 uvicorn waits for connections before the app's shutdown, and only the app's
-shutdown closes the MCP streams.
+shutdown closes the MCP streams. The app's own WebSockets only send, so they
+used to notice a close only at their next heartbeat: uvicorn waited out its
+graceful shutdown for them and logged each one it cancelled with a traceback.
 """
 import json
 import os
@@ -15,6 +17,7 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import ExitStack
 from pathlib import Path
 
 import httpx
@@ -143,6 +146,20 @@ def open_listen_stream(base: str) -> threading.Event:
     return acknowledged
 
 
+def open_sockets(stack: ExitStack, base: str, paths: list[str]) -> list:
+    """WebSockets of the app's own, each past its first message. Without a
+    recording /ws/recording/levels sends none until its heartbeat."""
+    from websockets.sync.client import connect
+
+    sockets = []
+    for path in paths:
+        ws = stack.enter_context(connect(base.replace("http", "ws", 1) + path, open_timeout=10))
+        if path != "/ws/recording/levels":
+            ws.recv(timeout=10)
+        sockets.append(ws)
+    return sockets
+
+
 def test_the_app_arguments_bound_the_graceful_shutdown():
     args = app_args(8000)
     assert args[args.index("--timeout-graceful-shutdown") + 1] == "5"
@@ -175,3 +192,22 @@ def test_a_backend_started_by_hand_does_not_watch_its_stdin(backend):
     b.proc.stdin.close()
 
     assert not b.exited_within(1.5)
+
+
+def test_sigterm_ends_the_backend_at_once_while_its_websockets_are_open(backend):
+    b = backend()
+    with ExitStack() as stack:
+        open_sockets(stack, b.base, ["/ws/events", "/ws/queue", "/ws/recording/levels"])
+        for ws in open_sockets(stack, b.base, ["/ws/events", "/ws/queue"]):
+            ws.close()  # a window that went away or reconnected
+
+        started = time.monotonic()
+        b.proc.send_signal(signal.SIGTERM)
+
+        assert b.exited_within(10), f"backend still running 10 s after SIGTERM:\n{b.output()}"
+        took = time.monotonic() - started
+    out = b.output()
+    assert "timeout graceful shutdown exceeded" not in out, out
+    assert "Exception in ASGI application" not in out, out
+    assert "Application shutdown complete" in out
+    assert took < 3, f"backend took {took:.1f} s to exit:\n{out}"

@@ -505,6 +505,18 @@ def test_ws_gives_a_window_that_connects_mid_job_its_text_so_far(api):
         assert cleared and cleared[-1]["reset"] and cleared[-1]["fragments"] == []
 
 
+def test_a_closed_queue_socket_stops_listening_at_once(api, monkeypatch):
+    from app.api.routers import transcription as router
+    monkeypatch.setattr(router, "_HEARTBEAT_INTERVAL", 30)
+    tc, queue, _, _ = api
+    with tc.websocket_connect("/ws/queue") as ws:
+        ws.receive_json()
+        assert len(queue._subscribers) == 1
+        ws.close()
+        # Nothing changes and no heartbeat comes: the route hears the close itself.
+        wait_for(lambda: len(queue._subscribers) == 0, timeout=1)
+
+
 # ── Guards elsewhere ──────────────────────────────────────────────────────────
 
 class _Idle:

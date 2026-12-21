@@ -2,8 +2,9 @@
 to follow (app/services/app_events.py). Today: note_changed."""
 import asyncio
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, WebSocket
 
+from app.api.ws_send import send_until_closed
 from app.services.app_events import app_events
 
 router = APIRouter(tags=["events"])
@@ -25,8 +26,7 @@ async def ws_events(websocket: WebSocket):
         except RuntimeError:
             pass  # event loop already closed
 
-    unsubscribe = app_events.subscribe(on_event)
-    try:
+    async def send() -> None:
         await websocket.send_json({"type": "connected"})
         while True:
             try:
@@ -34,7 +34,9 @@ async def ws_events(websocket: WebSocket):
             except asyncio.TimeoutError:
                 event = {"type": "heartbeat"}
             await websocket.send_json(event)
-    except (WebSocketDisconnect, RuntimeError):
-        pass
+
+    unsubscribe = app_events.subscribe(on_event)
+    try:
+        await send_until_closed(websocket, send)
     finally:
         unsubscribe()
