@@ -136,6 +136,15 @@ export function markFocusGivenBack(element: Element) {
   })
 }
 
+// A list, as Radix Select and Menu, gives the focus to the row the mouse moves over, and
+// Radix would take that focus for the keyboard's and show the tooltip at once. Since a
+// key is pressed, focus is the keyboard's again.
+let pointerOver: EventTarget | null = null
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointermove', event => { if (event.pointerType !== 'touch') pointerOver = event.target }, true)
+  window.addEventListener('keydown', () => { pointerOver = null }, true)
+}
+
 // What is left goes to the trigger, so a menu can open from a control with a tooltip.
 interface TooltipProps extends Omit<ComponentPropsWithRef<typeof RadixTooltip.Trigger>, 'asChild' | 'children'> {
   text: string
@@ -163,7 +172,7 @@ function setRef<T>(ref: Ref<T> | undefined, value: T | null) {
 // The distance from the control, the arrow comes on top of it.
 const OFFSET = 4
 
-export function Tooltip({ text, placement = 'above', children, open, whenCut, onPointerLeave, onFocus, ref, ...props }: TooltipProps) {
+export function Tooltip({ text, placement = 'above', children, open, whenCut, onPointerMove, onPointerLeave, onFocus, ref, ...props }: TooltipProps) {
   const group = useContext(GroupContext)
   const trigger = useRef<HTMLElement | null>(null)
   const triggerRef = useCallback((node: HTMLElement | null) => {
@@ -176,6 +185,8 @@ export function Tooltip({ text, placement = 'above', children, open, whenCut, on
   const plate = useRef<HTMLSpanElement>(null)
   const replacing = useRef<Shown | null>(null)
   const overGap = useRef(false)
+  // Whether the name was cut as the pointer came over it.
+  const cutOnEnter = useRef<boolean | null>(null)
 
   useEffect(() => {
     group?.setActive(current => shown ? owner : current === owner ? null : current)
@@ -187,8 +198,10 @@ export function Tooltip({ text, placement = 'above', children, open, whenCut, on
     if (whenCut && shown) trigger.current?.removeAttribute('aria-describedby')
   }, [whenCut, shown])
 
+  const worthShowing = () => !whenCut || Boolean(text && trigger.current && isCut(trigger.current))
+
   const handleOpenChange = (next: boolean) => {
-    if (next && whenCut && !(text && trigger.current && isCut(trigger.current))) return
+    if (next && !worthShowing()) return
     if (!next && overGap.current) {
       overGap.current = false
       return
@@ -201,14 +214,27 @@ export function Tooltip({ text, placement = 'above', children, open, whenCut, on
   // closes on leaving, which then does not count.
   const handlePointerLeave = (event: PointerEvent<HTMLButtonElement>) => {
     onPointerLeave?.(event)
+    cutOnEnter.current = null
     const to = event.relatedTarget
     overGap.current = Boolean(group && shown && to instanceof Element && to.closest(`[data-tooltip-group="${group.id}"]`))
   }
 
-  // Radix opens on focus unless the handler before it prevents that.
+  // Radix opens on focus unless the handler before it prevents that. Focus that came
+  // with the mouse waits as the pointer does: Radix opens it from the move.
   const handleFocus = (event: FocusEvent<HTMLButtonElement>) => {
     onFocus?.(event)
     if (returning && event.currentTarget.contains(returning)) event.preventDefault()
+    else if (pointerOver instanceof Node && event.currentTarget.contains(pointerOver)) event.preventDefault()
+    else if (!worthShowing()) event.preventDefault()
+  }
+
+  // A name that fits is not let to Radix at all: it would count as a tooltip shown, and
+  // the next one, as the cut name of the row the pointer moves to, would come at once.
+  // It is measured once, as the pointer comes over the control.
+  const handlePointerMove = (event: PointerEvent<HTMLButtonElement>) => {
+    onPointerMove?.(event)
+    cutOnEnter.current ??= worthShowing()
+    if (!cutOnEnter.current) event.preventDefault()
   }
 
   // Radix has placed it: it starts where the one it replaces stood. Its height is
@@ -239,7 +265,7 @@ export function Tooltip({ text, placement = 'above', children, open, whenCut, on
       <RadixTooltip.Trigger
         asChild
         ref={triggerRef}
-        onPointerLeave={handlePointerLeave} onFocus={handleFocus} {...props}>{children}</RadixTooltip.Trigger>
+        onPointerMove={handlePointerMove} onPointerLeave={handlePointerLeave} onFocus={handleFocus} {...props}>{children}</RadixTooltip.Trigger>
       <RadixTooltip.Portal>
         <RadixTooltip.Content
           ref={content}

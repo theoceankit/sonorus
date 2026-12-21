@@ -45,6 +45,51 @@ test('keyboard focus shows it at once and names the control', async () => {
   expect(target().getAttribute('aria-describedby')).toBe(screen.getByRole('tooltip').id)
 })
 
+// As a Radix list does: the row the pointer moves over takes the focus.
+describe('focus a list gives to the row under the pointer', () => {
+  const rows = () => render(
+    <OverlayProvider>
+      {['First row', 'Second row'].map(label => (
+        <Tooltip key={label} text={`${label} tip`}>
+          <button type="button" onPointerMove={event => event.currentTarget.focus()}>{label}</button>
+        </Tooltip>
+      ))}
+    </OverlayProvider>,
+  )
+  const row = (name: string) => screen.getByRole('button', { name })
+
+  test('waits as for the pointer', () => {
+    vi.useFakeTimers()
+    rows()
+    fireEvent.pointerMove(row('First row'))
+    expect(document.activeElement).toBe(row('First row'))
+    passed(250)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    passed(100)
+    expect(screen.getByRole('tooltip').textContent).toBe('First row tip')
+  })
+
+  test('an arrow key from there shows the next one at once', () => {
+    vi.useFakeTimers()
+    rows()
+    fireEvent.pointerMove(row('First row'))
+    fireEvent.keyDown(row('First row'), { key: 'ArrowDown' })
+    act(() => row('Second row').focus())
+    expect(screen.getByRole('tooltip').textContent).toBe('Second row tip')
+  })
+
+  test('an arrow key that brings the focus back under the resting pointer shows it at once', () => {
+    vi.useFakeTimers()
+    rows()
+    fireEvent.pointerMove(row('First row'))
+    fireEvent.keyDown(row('First row'), { key: 'ArrowDown' })
+    act(() => row('Second row').focus())
+    fireEvent.keyDown(row('Second row'), { key: 'ArrowUp' })
+    act(() => row('First row').focus())
+    expect(screen.getByRole('tooltip').textContent).toBe('First row tip')
+  })
+})
+
 test('Escape hides it', async () => {
   tip()
   await userEvent.tab()
@@ -204,6 +249,29 @@ describe('the whole of a name cut to fit', () => {
     name('Studio microphone of the meeting room')
     widths(nameIn('Studio microphone of the meeting room'), 300, 120)
     fireEvent.pointerMove(screen.getByRole('button'))
+    passed(250)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    passed(100)
+    expect(screen.getByRole('tooltip').textContent).toBe('Studio microphone of the meeting room')
+  })
+
+  test('a name that fits counts as no tooltip shown: the next cut one waits as well', () => {
+    vi.useFakeTimers()
+    render(
+      <OverlayProvider>
+        {['Mic', 'Studio microphone of the meeting room'].map(full => (
+          <Tooltip key={full} text={full} whenCut><button type="button"><span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{full}</span></button></Tooltip>
+        ))}
+      </OverlayProvider>,
+    )
+    widths(nameIn('Mic'), 30, 120)
+    widths(nameIn('Studio microphone of the meeting room'), 300, 120)
+    const [fits, cut] = screen.getAllByRole('button')
+    fireEvent.pointerMove(fits)
+    fireEvent.pointerMove(fits)
+    passed(350)
+    fireEvent.pointerLeave(fits)
+    fireEvent.pointerMove(cut)
     passed(250)
     expect(screen.queryByRole('tooltip')).toBeNull()
     passed(100)
