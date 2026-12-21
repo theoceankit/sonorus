@@ -24,7 +24,6 @@ const files = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry 
 
 const sources = [
   ...files(THEME),
-  ...files(path.join(SITE, 'src', 'pages')),
   path.join(SITE, 'src', 'css', 'custom.css'),
 ].filter(file => /\.(js|css)$/.test(file))
 

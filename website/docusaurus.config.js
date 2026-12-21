@@ -150,15 +150,15 @@ const config = {
           {
             title: 'Product',
             items: [
-              { label: 'Features', to: '/#capabilities' },
-              { label: 'Privacy', to: '/#privacy' },
-              { label: 'Download', to: '/#download' },
+              { label: 'Get started', to: '/' },
+              { label: 'Privacy', to: '/privacy' },
+              { label: 'Download', href: 'https://github.com/theoceankit/sonurus/releases' },
             ],
           },
           {
             title: 'Resources',
             items: [
-              { label: 'Documentation', to: '/intro' },
+              { label: 'Known issues', to: '/known-issues' },
               { label: 'Changelog', href: 'https://github.com/theoceankit/sonurus/releases' },
             ],
           },
@@ -166,7 +166,7 @@ const config = {
             title: 'Project',
             items: [
               { label: 'GitHub', href: 'https://github.com/theoceankit/sonurus' },
-              { label: 'Known issues', to: '/known-issues' },
+              { label: 'Contributing', to: '/introduction/contributing' },
             ],
           },
         ],
