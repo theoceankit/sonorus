@@ -4,7 +4,7 @@ sidebar_position: 15
 
 # Note Markdown
 
-`app/services/note_markdown.py` turns the note of a recording into Markdown and Markdown back into a note, for tools that read and write notes as text. The note itself stays the editor's document ([Data Models → Note](../data-models.md#note)); Markdown is only how it is shown and taken in.
+`app/services/note_markdown.py` turns the note of a recording into Markdown and Markdown back into a note, for tools that read and write notes as text. The note itself stays the editor's document ([Data models → Note](../data-models.md#note)); Markdown is only how it is shown and taken in.
 
 Pure functions: no database, no network. The caller passes what it knows about speakers as `NoteSpeakers`: the speakers of the base (`id`, `name`, `handle`) and the labels of the speakers of this recording who have no name yet, `{id: "Unknown speaker 2"}`, as the editor shows them.
 

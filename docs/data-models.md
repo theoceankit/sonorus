@@ -2,7 +2,7 @@
 sidebar_position: 3
 ---
 
-# Data Models
+# Data models
 
 Two dataclasses — `Transcript` and `Segment` — are the central data structures of the system. They are created in `TranscriptBuilder`, passed through the entire pipeline, and read during commit and save.
 
