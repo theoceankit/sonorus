@@ -9,12 +9,22 @@ export const FLAT_HEIGHTS = {
   small: Array<number>(BAR_COUNT.small).fill(FLAT_LEVEL),
 }
 
-// How many bars of a small waveform fit its width, each as wide as
-// --size-waveform-bar-small with the gap between them, so a wider clip gets more
-// bars, not wider ones. Before the width is known it is BAR_COUNT.small.
-export function smallBarCount(width: number, bar: number, gap: number) {
-  if (!(width > 0) || !(bar > 0)) return BAR_COUNT.small
+// How many bars fit the width of a waveform, each as wide as its token
+// (--size-waveform-bar-large or -small) with the gap between them, so a wider
+// waveform gets more bars, not wider ones. Before the width is known: fallback,
+// BAR_COUNT of its size.
+export function barCount(width: number, bar: number, gap: number, fallback: number) {
+  if (!(width > 0) || !(bar > 0)) return fallback
   return Math.max(1, Math.floor((width + gap) / (bar + gap)))
+}
+
+// Levels that came for another number of bars, laid over count bars: each takes
+// the level at its middle, counted in whole numbers so that a middle on the edge of
+// two levels does not fall back by rounding. A waveform that changed width keeps its shape this way
+// until the levels of its own bars come.
+export function resampleHeights(heights: readonly number[], count: number): readonly number[] {
+  if (heights.length === count || heights.length === 0) return heights
+  return Array.from({ length: count }, (_, i) => heights[Math.floor(((2 * i + 1) * heights.length) / (2 * count))])
 }
 
 export const flatHeights = (count: number) => Array<number>(count).fill(FLAT_LEVEL)

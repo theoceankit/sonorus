@@ -2,10 +2,11 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { ApiProvider } from '../../api/ApiProvider'
 import { useQueueEventsSync } from '../../api/queries'
-import { QUEUE_JOB, queueSnapshot, WEEKLY_SYNC_ID } from '../../api/fixtures/data'
+import { DESIGN_REVIEW_ID, QUEUE_JOB, queueSnapshot, WEEKLY_SYNC_ID } from '../../api/fixtures/data'
 import { createFixtureClient, type FixtureOptions } from '../../api/fixtures/fixture-client'
 import { UNASSIGNED, type Segment, type Speaker } from '../../api/types'
 import { holdOpenModal } from '../../components/Modal/open-modals'
+import { layOut } from '../../components/Waveform/test-layout'
 import { createPlayback, type Playback, type PlaybackState } from '../../media/playback'
 import { remainingClock } from '../../media/timeline'
 import { OverlayProvider } from '../../OverlayProvider'
@@ -43,8 +44,11 @@ function Wired({ transcriptId }: { transcriptId: number | null }) {
 
 const setup = (transcriptId: number | null, options: FixtureOptions = {}) => {
   const client = createFixtureClient(options)
-  render(<ApiProvider client={client}><OverlayProvider><Wired transcriptId={transcriptId} /></OverlayProvider></ApiProvider>)
-  return screen.getByRole('slider', { name: 'Position' })
+  const { rerender } = render(<ApiProvider client={client}><OverlayProvider><Wired transcriptId={transcriptId} /></OverlayProvider></ApiProvider>)
+  const track = screen.getByRole('slider', { name: 'Position' })
+  return Object.assign(track, {
+    open: (next: number) => rerender(<ApiProvider client={client}><OverlayProvider><Wired transcriptId={next} /></OverlayProvider></ApiProvider>),
+  })
 }
 
 test('no recording open: disabled', () => {
@@ -110,13 +114,49 @@ test('metadata not there yet: disabled until the audio is ready', async () => {
 
 const heightsOf = (track: HTMLElement) => [...track.firstElementChild!.children].map(bar => (bar as HTMLElement).style.height)
 
-test('the waveform is flat, then takes the levels of the whole length of the recording', async () => {
-  const getWaveform = vi.fn(async (_id: number, { bars }: { bars: number }) => Array.from({ length: bars }, (_, i) => (i % 2) / 2))
+const alternating = vi.fn(async (_id: number, { bars }: { bars: number }) => Array.from({ length: bars }, (_, i) => (i % 2) / 2))
+const barsAsked = (getWaveform: typeof alternating) => getWaveform.mock.calls.map(([, { bars }]) => bars)
+// A waveform 998 wide has room for 200 bars of 3 px with 2 px between them, one 498 wide for 100.
+const WIDE = 998
+const NARROW = 498
+
+test('the waveform is flat, then takes the levels of the whole length of the recording, as many as fit', async () => {
+  layOut(WIDE)
+  const getWaveform = vi.fn(alternating)
   const track = setup(WEEKLY_SYNC_ID, { overrides: { getWaveform } })
   expect(new Set(heightsOf(track)).size).toBe(1)
   await waitFor(() => expect(heightsOf(track)[1]).toBe('50%'))
+  expect(heightsOf(track)).toHaveLength(200)
   const transcript = await createFixtureClient().getTranscript(WEEKLY_SYNC_ID)
-  expect(getWaveform).toHaveBeenCalledWith(WEEKLY_SYNC_ID, { bars: 120, start: 0, end: transcript.segments.at(-1)!.end })
+  // Asked only once the width is known: never for the bars there would be without it.
+  expect(getWaveform.mock.calls).toEqual([[WEEKLY_SYNC_ID, { bars: 200, start: 0, end: transcript.segments.at(-1)!.end }]])
+})
+
+test('a narrower waveform keeps the levels it has, laid over its bars, and asks once for its own when it stops changing', async () => {
+  const layout = layOut(WIDE)
+  const getWaveform = vi.fn(alternating)
+  const track = setup(WEEKLY_SYNC_ID, { overrides: { getWaveform } })
+  await waitFor(() => expect(heightsOf(track)[1]).toBe('50%'))
+  layout.resize(800)
+  layout.resize(600)
+  layout.resize(NARROW)
+  // Not flat meanwhile: 200 levels over 100 bars, each taking the level at its middle.
+  expect(heightsOf(track)).toHaveLength(100)
+  expect(new Set(heightsOf(track))).toEqual(new Set(['50%']))
+  await waitFor(() => expect(heightsOf(track)[0]).toBe('0%'))
+  await new Promise(resolve => setTimeout(resolve, 300))
+  expect(barsAsked(getWaveform)).toEqual([200, 100])
+})
+
+test('another recording does not show the levels of the one before', async () => {
+  layOut(WIDE)
+  const getWaveform = vi.fn((id: number, stretch: { bars: number }) => (id === WEEKLY_SYNC_ID ? alternating(id, stretch) : new Promise<number[]>(() => {})))
+  const track = setup(WEEKLY_SYNC_ID, { overrides: { getWaveform } })
+  await waitFor(() => expect(heightsOf(track)[1]).toBe('50%'))
+  track.open(DESIGN_REVIEW_ID)
+  await waitFor(() => expect(getWaveform).toHaveBeenCalledWith(DESIGN_REVIEW_ID, expect.anything()))
+  expect(new Set(heightsOf(track)).size).toBe(1)
+  expect(heightsOf(track)[1]).not.toBe('50%')
 })
 
 test('levels that fail to come leave the waveform flat', async () => {
@@ -283,6 +323,25 @@ test('the job in the centre fills the waveform of its audio as it runs, with the
     expect(filled).toBeLessThan(bars.length * 0.56)
   })
   expect(screen.getByRole('slider', { name: 'Position' }).getAttribute('aria-disabled')).toBe('true')
+})
+
+test('the running job asks for the levels of as many bars as fit', async () => {
+  const layout = layOut(WIDE)
+  const running = queueSnapshot({
+    running_job_id: QUEUE_JOB.id,
+    step: 'Transcribing audio…',
+    progress: { fraction: 0.5, elapsed: 30, remaining: 30 },
+    jobs: [{ ...QUEUE_JOB, status: 'running' }],
+  })
+  const client = createFixtureClient({ overrides: { getQueue: async () => running } })
+  const getJobWaveform = vi.spyOn(client, 'getJobWaveform')
+  render(
+    <ApiProvider client={client}><OverlayProvider><EditorPlayer transcriptId={null} playback={createPlayback()} jobId={QUEUE_JOB.id} /></OverlayProvider></ApiProvider>,
+  )
+  await waitFor(() => expect(getJobWaveform).toHaveBeenCalledWith(QUEUE_JOB.id, 200))
+  layout.resize(NARROW)
+  await waitFor(() => expect(getJobWaveform).toHaveBeenLastCalledWith(QUEUE_JOB.id, 100))
+  expect(getJobWaveform.mock.calls.map(([, bars]) => bars)).toEqual([200, 100])
 })
 
 test('a job that is not running leaves the player of the recording as it is', async () => {

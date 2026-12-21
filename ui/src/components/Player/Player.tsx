@@ -8,7 +8,8 @@ import { Inline } from '../Inline/Inline'
 import { Menu, MenuOption, MenuOptions } from '../Menu/Menu'
 import { Playhead } from '../Playhead/Playhead'
 import { Tooltip, TooltipGroup } from '../Tooltip/Tooltip'
-import { BAR_COUNT as BAR_COUNTS } from '../Waveform/bars'
+import { BAR_COUNT, flatHeights, resampleHeights } from '../Waveform/bars'
+import { useBarCount } from '../Waveform/useBarCount'
 import { Waveform } from '../Waveform/Waveform'
 import { POPUP_OFFSET, VolumeControl } from './VolumeControl'
 import styles from './Player.module.css'
@@ -17,7 +18,6 @@ const PLAYER_SPEEDS = [0.5, 1, 1.2, 1.5, 2]
 
 const SKIP_SECONDS = 15
 const KEY_SECONDS = 5
-export const BAR_COUNT = BAR_COUNTS.large
 
 export interface PlayerState {
   currentTime: number
@@ -40,8 +40,9 @@ export interface PlayerProps {
   // The speaker of a row or bar of talk time under the pointer elsewhere: only
   // their bars keep a colour.
   highlightedSpeaker?: string | null
-  // The levels of the audio, one per bar over the length of the waveform. Flat
-  // until they are there.
+  // The levels of the audio over the length of the waveform, flat until they are
+  // there. The bars keep one width whatever their number; onBarCount says how many
+  // fit, and levels for another number are laid over them meanwhile.
   heights?: readonly number[] | null
   // The audio of a running job: how far it is worked through, drawn on the waveform
   // (see Waveform). Playback is off meanwhile and the player is dimmed as any
@@ -49,6 +50,8 @@ export interface PlayerProps {
   processed?: number | null
   // For a story: the cursor over the waveform at this time, pressed or not.
   initialCursor?: { at: number; dragging?: boolean }
+  // How many bars the waveform has room for, to ask for the levels of that many.
+  onBarCount?: (count: number) => void
 }
 
 function ControlButton({ label, ...props }: IconButtonProps) {
@@ -56,7 +59,7 @@ function ControlButton({ label, ...props }: IconButtonProps) {
 }
 
 export function Player({
-  state, turns, disabled, notice, onToggle, onSeek, onRateChange, onVolumeChange, highlightedSpeaker, heights, processed, initialCursor,
+  state, turns, disabled, notice, onToggle, onSeek, onRateChange, onVolumeChange, highlightedSpeaker, heights, processed, initialCursor, onBarCount,
 }: PlayerProps) {
   const { currentTime, rate, volume } = state
   const { elapsed, playing } = playerClock(state)
@@ -66,12 +69,15 @@ export function Player({
   const track = useRef<HTMLDivElement>(null)
   const [cursor, setCursor] = useState<number | null>(initialCursor?.at ?? null)
   const [dragging, setDragging] = useState(initialCursor?.dragging ?? false)
+  const [waveform, setWaveform] = useState<HTMLDivElement | null>(null)
+  const count = useBarCount(waveform, '--size-waveform-bar-large', BAR_COUNT.large, onBarCount)
 
-  const bars = useMemo(() => barTurns(turns, BAR_COUNT, duration).map(turn => turn?.color ?? null), [turns, duration])
+  const bars = useMemo(() => barTurns(turns, count, duration).map(turn => turn?.color ?? null), [turns, count, duration])
   const ownBars = useMemo(
-    () => (highlightedSpeaker ? speakerBars(turns, highlightedSpeaker, BAR_COUNT, duration) : null),
-    [turns, highlightedSpeaker, duration],
+    () => (highlightedSpeaker ? speakerBars(turns, highlightedSpeaker, count, duration) : null),
+    [turns, highlightedSpeaker, count, duration],
   )
+  const shownHeights = useMemo(() => (heights?.length ? resampleHeights(heights, count) : flatHeights(count)), [heights, count])
 
   const timeAt = (event: PointerEvent) => {
     const { left, width } = track.current!.getBoundingClientRect()
@@ -171,11 +177,12 @@ export function Player({
           onKeyDown={handleKeyDown}
         >
           <Waveform
+            ref={setWaveform}
             progress={share(currentTime)}
             bars={bars}
             highlight={hovered && [share(hovered.start), share(hovered.end)]}
             speakerBars={ownBars}
-            heights={heights ?? undefined}
+            heights={shownHeights}
             processed={processed}
           />
           {!disabled && !dragging && <Playhead position={share(currentTime)} />}

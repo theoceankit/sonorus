@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useApi } from '../../api/ApiProvider'
 import { useBackendConnected, useJobWaveform, useQueue, useSpeakers, useTranscript, useWaveform } from '../../api/queries'
 import { effectiveSpeaker, UNASSIGNED, type JobProgressState, type Segment, type Speaker } from '../../api/types'
-import { BAR_COUNT, Player } from '../../components/Player/Player'
+import { Player } from '../../components/Player/Player'
 import { createKeyStore, useKey, type KeyStore } from '../../media/active-segment'
 import { useAudioPlayback, usePlayback, type Playback } from '../../media/playback'
 import { useSpaceToggle } from '../../media/space-toggle'
@@ -24,6 +24,28 @@ export function playerTurns(segments: readonly Segment[], speakers: readonly Spe
       ? { start, end, speaker, name: found.name, color: speakerColor(found.color_index) }
       : { start, end, speaker, name: speaker === UNASSIGNED ? 'Unassigned' : 'Unknown speaker', color: GRAY }
   })
+}
+
+// How long the width of the waveform has to stay before the levels of its bars are
+// asked for: dragging the edge of the window, or a panel opening, asks once at the end.
+export const BAR_COUNT_SETTLE_MS = 200
+
+// The number of bars the player has room for, once it has said so, and then each
+// new number once it has stayed BAR_COUNT_SETTLE_MS: null until then, so no levels
+// are asked for bars there will not be.
+function useSettledBarCount() {
+  const [count, setCount] = useState<number | null>(null)
+  const [settled, setSettled] = useState<number | null>(null)
+  useEffect(() => {
+    if (count === null) return
+    if (settled === null) {
+      setSettled(count)
+      return
+    }
+    const timer = setTimeout(() => setSettled(count), BAR_COUNT_SETTLE_MS)
+    return () => clearTimeout(timer)
+  }, [count, settled])
+  return [settled, setCount] as const
 }
 
 // The audio of the open recording. Speed and volume stay when another one opens.
@@ -58,7 +80,8 @@ function JobPlayer({ jobId, progress, playback }: { jobId: string; progress: Job
   // Moves on between snapshots at the job's pace, so the fill does not stop and jump.
   const fraction = useSmoothFraction(progress) ?? 0
   const state = usePlayback(playback)
-  const waveform = useJobWaveform(jobId, BAR_COUNT).data
+  const [bars, setBarCount] = useSettledBarCount()
+  const waveform = useJobWaveform(jobId, bars ?? 0).data
   // The recording may have been playing when its job started: nothing plays meanwhile.
   const playing = !state.paused
   useEffect(() => {
@@ -71,6 +94,7 @@ function JobPlayer({ jobId, progress, playback }: { jobId: string; progress: Job
       disabled
       heights={waveform?.levels}
       processed={fraction}
+      onBarCount={setBarCount}
     />
   )
 }
@@ -90,8 +114,9 @@ function RecordingPlayer({ transcriptId, playback, highlight }: Omit<EditorPlaye
   )
   // Over the same length as the bars' speakers, also for audio that does not
   // know its length.
-  const levels = useWaveform(transcript ? transcriptId : null, {
-    bars: BAR_COUNT, start: 0, end: timelineDuration(state.duration, turns),
+  const [bars, setBarCount] = useSettledBarCount()
+  const levels = useWaveform(transcript && bars !== null ? transcriptId : null, {
+    bars: bars ?? 0, start: 0, end: timelineDuration(state.duration, turns),
   }).data
 
   return (
@@ -102,6 +127,7 @@ function RecordingPlayer({ transcriptId, playback, highlight }: Omit<EditorPlaye
       notice={transcriptId !== null && transcript && ((state.status === 'error' && connected) || !api.getAudioUrl(transcript)) ? 'Audio file not found' : undefined}
       highlightedSpeaker={highlightedSpeaker}
       heights={levels}
+      onBarCount={setBarCount}
       onToggle={playback.toggle}
       onSeek={playback.seek}
       onRateChange={playback.setRate}

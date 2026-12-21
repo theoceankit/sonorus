@@ -251,6 +251,10 @@
   --size-waveform-small: 18px;
   /* Silence still shows a bar, so a speaker's colour is never lost. */
   --size-waveform-bar-min: 3px;
+  /* A bar of the player's waveform and the gap to the next: a wider window gets
+     more bars, not wider ones. About as on the board and in a window 1280 wide. */
+  --size-waveform-bar-large: 4px;
+  --size-waveform-gap-large: 3px;
   /* A bar of a clip's waveform; a wider clip gets more bars, not wider ones. */
   --size-waveform-bar-small: 3px;
   --size-playhead: 38px;

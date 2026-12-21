@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { barTurns, speakerBars, type Turn } from '../../media/timeline'
 import type { SpeakerColor } from '../../styles/speaker-colors'
-import { BOARD_HEIGHTS } from './bars'
+import { barCount, BOARD_HEIGHTS, resampleHeights } from './bars'
 import { Waveform } from './Waveform'
 import styles from './Waveform.stories.module.css'
 
@@ -14,8 +14,12 @@ const turn = (start: number, end: number, color: SpeakerColor): Turn => ({ start
 
 // The speakers of the board: Anna, Mark, Anna, an unknown one, Mark, Anna, Lena, Sofia, Anna.
 const TURNS = [turn(0, 5, 5), turn(5, 10, 1), turn(10, 16, 5), turn(16, 25, 6), turn(27, 31, 4), turn(31, 38, 3), turn(38, 44, 1), turn(44, 47, 2), turn(47, 53, 5)]
-const BARS = barTurns(TURNS, 120, 53).map(found => found?.color ?? null)
-const LARGE = BOARD_HEIGHTS.large
+// A large waveform has as many bars as fit its width (the player counts them):
+// here as many as fit the width of its story, with the levels of the board over them.
+const fitting = (width: number) => barCount(width, 4, 3, 120)
+const COUNT = fitting(784)
+const BARS = barTurns(TURNS, COUNT, 53).map(found => found?.color ?? null)
+const LARGE = resampleHeights(BOARD_HEIGHTS.large, COUNT)
 const SMALL = BOARD_HEIGHTS.small
 // Levels as the backend gives them for a recording with silences: the quiet
 // bars keep the smallest height, so the speaker's colour still shows.
@@ -41,9 +45,9 @@ export const LargeNoSpeakers: Story = { ...Large, args: { progress: 0.66, height
 export const HoveredTurn: Story = { ...Large, args: { progress: 0.2, bars: BARS, heights: LARGE, highlight: [31 / 53, 38 / 53] } }
 
 // A speaker under the pointer in the inspector: Mark, and the unknown one.
-export const SpeakerHighlighted: Story = { ...Large, args: { progress: 0.66, bars: BARS, speakerBars: speakerBars(TURNS, '1', 120, 53), heights: LARGE } }
+export const SpeakerHighlighted: Story = { ...Large, args: { progress: 0.66, bars: BARS, speakerBars: speakerBars(TURNS, '1', COUNT, 53), heights: LARGE } }
 
-export const UnknownSpeakerHighlighted: Story = { ...Large, args: { progress: 0.66, bars: BARS, speakerBars: speakerBars(TURNS, '6', 120, 53), heights: LARGE } }
+export const UnknownSpeakerHighlighted: Story = { ...Large, args: { progress: 0.66, bars: BARS, speakerBars: speakerBars(TURNS, '6', COUNT, 53), heights: LARGE } }
 
 // The levels of the audio are not there yet, or could not be had.
 export const SmallLevelsNotReady: Story = { args: { size: 'small', progress: 0.35 } }
@@ -54,12 +58,20 @@ export const LargeWithSilence: Story = { ...Large, args: { progress: 0.66, bars:
 
 export const SpeakerHighlightedWithSilence: Story = {
   ...Large,
-  args: { progress: 0.66, bars: BARS, speakerBars: speakerBars(TURNS, '1', 120, 53), heights: WITH_SILENCE },
+  args: { progress: 0.66, bars: BARS, speakerBars: speakerBars(TURNS, '1', COUNT, 53), heights: WITH_SILENCE },
 }
 
+const NARROW = fitting(484)
 export const Narrow: Story = {
-  args: { progress: 0.66, bars: BARS, heights: LARGE },
+  args: { progress: 0.66, bars: barTurns(TURNS, NARROW, 53).map(found => found?.color ?? null), heights: resampleHeights(BOARD_HEIGHTS.large, NARROW) },
   decorators: [Story => <div className={styles.narrow}><Story /></div>],
 }
+
+// The same bars across a window 1920 wide: more of them, as wide and as far apart.
+const WIDE = fitting(1498)
+export const Wide: Story = {
+  args: { progress: 0.66, bars: barTurns(TURNS, WIDE, 53).map(found => found?.color ?? null), heights: resampleHeights(BOARD_HEIGHTS.large, WIDE) },
+  decorators: [Story => <div className={styles.wide}><Story /></div>],
+}
 // The audio of a running job, two fifths of the job done.
-export const Processing: Story = { args: { progress: 0, heights: LARGE, processed: 0.4 } }
+export const Processing: Story = { ...Large, args: { progress: 0, heights: LARGE, processed: 0.4 } }
