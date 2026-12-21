@@ -1,20 +1,60 @@
-# Sonorus
+<p align="center">
+  <img src="docs/assets/readme/header.webp" alt="Sonorus: local meeting transcripts that remember every speaker. No bot in the call, open to your AI agent over MCP." width="720">
+</p>
 
-A local desktop application for transcribing audio with persistent speaker identification across sessions.
+<p align="center">
+  <a href="https://github.com/theoceankit/sonurus/releases"><b>Download</b></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="docs/introduction/intro.md"><b>Documentation</b></a>
+</p>
 
-Transcribes audio files using WhisperX, automatically matches speakers against a memory of known voices, lets the user review and correct speaker assignments, and updates speaker profiles after each session.
+Sonorus is a free, open-source app that records and transcribes meetings on your computer. Record a call in any app, whether it's Zoom, Google Meet, Microsoft Teams or something else, and no bot joins the meeting. Name the people you meet with once, and they are recognized by voice in every meeting after.
 
----
+Connect Claude Code, Codex or any other MCP client to search and summarize your meetings.
 
-## Stack
+<p align="center">
+  <img src="docs/assets/readme/hero.webp" alt="The Sonorus editor with a meeting transcript and the minutes Claude Code wrote into its note over MCP" width="100%">
+</p>
 
-| Component | Role |
-|---|---|
-| [WhisperX](https://github.com/m-bain/whisperX) | ASR + word-level timestamp alignment |
-| [PyAnnote](https://github.com/pyannote/pyannote-audio) | Speaker diarization + embedding extraction |
-| FastAPI + uvicorn | REST + WebSocket backend |
-| Electron + React | Desktop UI |
-| SQLite | Speaker memory and transcript storage |
+## What it does
+
+<img src="docs/assets/readme/voices.webp" alt="Two turns of a transcript, and the card that says an unknown voice sounds like Zeus" width="420" align="right">
+
+### Knows who is speaking
+
+Sonorus keeps a voice profile for every person you name. In the next recording it names them on its own, and for a voice it is not sure about it suggests who it sounds like.
+
+<br clear="right">
+<br>
+
+<img src="docs/assets/readme/calls.webp" alt="The recording control with microphone and system sound levels, and the text of the call as it is spoken" width="420" align="right">
+
+### Records any call, no bot in the meeting
+
+Record your microphone and the sound of the call from any app: Zoom, Meet, Teams, a phone call on the speaker. The text appears while you talk.
+
+<br clear="right">
+<br>
+
+<img src="docs/assets/readme/agents.webp" alt="Claude Code searches the meetings over MCP for a decision, in front of the minutes it wrote into a note" width="420" align="right">
+
+### Works with your AI agent
+
+Turn on the MCP server and your agent can search your calls, read transcripts and write summaries and action items into the note of a recording.
+
+<br clear="right">
+<br>
+
+<img src="docs/assets/readme/calendar.webp" alt="A notification that a call started, and the calendar event the recording is named after, with its participants" width="420" align="right">
+
+### Starts with your calls, names them from your calendar
+
+When a call starts, Sonorus offers to record it, and it can stop on its own when the call ends. Add your calendar and each recording gets the name of the meeting going on, linked to the event and its invitees.
+
+<br clear="right">
+<br>
+
+**Private by design.** Audio, transcripts and voice profiles stay on your computer. Nothing you record leaves the machine; the app goes online only to download the models you choose.
 
 ---
 
@@ -119,6 +159,18 @@ To run the backend alone (API work), start it as below. It reads no `.env` and n
 ```
 
 It keeps its data in `$SONORUS_DATA_DIR`, or the current directory if that is unset.
+
+---
+
+## Stack
+
+| Component | Role |
+|---|---|
+| [WhisperX](https://github.com/m-bain/whisperX) | ASR + word-level timestamp alignment |
+| [PyAnnote](https://github.com/pyannote/pyannote-audio) | Speaker diarization + embedding extraction |
+| FastAPI + uvicorn | REST + WebSocket backend |
+| Electron + React | Desktop UI |
+| SQLite | Speaker memory and transcript storage |
 
 ---
 
