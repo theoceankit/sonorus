@@ -8,7 +8,7 @@ sidebar_position: 1
 
 ## End-user installation (packaged app)
 
-Download the installer from [GitHub Releases](https://github.com/theoceankit/sonurus/releases), or
+Download the installer from [GitHub Releases](https://github.com/theoceankit/sonorus/releases), or
 build it yourself. Building, installing, first launch, data locations and uninstalling are described
 per operating system in **Build and install**:
 

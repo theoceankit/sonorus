@@ -1,6 +1,6 @@
 ---
 sidebar_position: 1
-slug: /intro
+slug: /
 ---
 
 # Get started
@@ -11,7 +11,7 @@ slug: /intro
 
 Your recordings, transcripts and notes stay on your machine. There is no account, no subscription and no cloud: Sonorus goes online only to download the speech recognition models you choose, and sends nothing you record anywhere. The [Privacy](../privacy.md) page explains when it goes online and why.
 
-Sonorus is open source: its code is on [GitHub](https://github.com/theoceankit/sonurus), so you can check for yourself what it does with your data.
+Sonorus is open source: its code is on [GitHub](https://github.com/theoceankit/sonorus), so you can check for yourself what it does with your data.
 
 ## Why Sonorus?
 
@@ -52,7 +52,7 @@ Read more on the [Privacy](../privacy.md) page.
 
 ## Install
 
-Download the latest version for your system from [GitHub Releases](https://github.com/theoceankit/sonurus/releases/latest):
+Download the latest version for your system from [GitHub Releases](https://github.com/theoceankit/sonorus/releases/latest):
 
 - **macOS** (Apple Silicon): `.dmg` file
 - **Windows** 10 or 11: `.exe` file
@@ -68,6 +68,6 @@ Please let everyone in the call know you're recording: it's a matter of respect,
 
 ## Found a bug or have an idea?
 
-If something doesn't work or you're missing something, [open an issue on GitHub](https://github.com/theoceankit/sonurus/issues). For a bug, say which version of Sonorus and which system you use, what you did and what happened. Ideas and feature requests are welcome there too.
+If something doesn't work or you're missing something, [open an issue on GitHub](https://github.com/theoceankit/sonorus/issues). For a bug, say which version of Sonorus and which system you use, what you did and what happened. Ideas and feature requests are welcome there too.
 
 Recordings often hold private conversations, so please don't attach them to an issue.

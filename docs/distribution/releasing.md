@@ -85,7 +85,7 @@ Build jobs time out after 60 minutes.
 
 After all jobs complete, a **draft release** appears at:
 ```
-https://github.com/theoceankit/sonurus/releases
+https://github.com/theoceankit/sonorus/releases
 ```
 
 The draft includes auto-generated release notes from commits. Edit the description and click **Publish release** when ready.
@@ -122,6 +122,14 @@ npm run build:linux
 ```
 
 Output in `dist/`. For macOS builds on an arm64 machine, add `--arm64` to get only the native arch.
+
+---
+
+## Docs site
+
+The docs site is Docusaurus in `website/`, with the texts of `docs/`. It is docs only: Get started (`docs/introduction/intro.md`) is the root page, and there is no landing page. It is published on GitHub Pages at `https://theoceankit.github.io/sonorus/`, so `baseUrl` is `/sonorus/` and the local server serves under it too (`http://localhost:3000/sonorus/`).
+
+The **Docs** workflow (`.github/workflows/docs.yml`) builds the site and deploys it. It runs only when started by hand (**Actions → Docs → Run workflow**), from the branch it is started on, normally `main`. The build fails on a broken link. Pages must be set to **Source: GitHub Actions** in the repository settings once.
 
 ---
 

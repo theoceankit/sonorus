@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/theoceankit/sonurus/releases"><b>Download</b></a>
+  <a href="https://github.com/theoceankit/sonorus/releases"><b>Download</b></a>
   &nbsp;&nbsp;&nbsp;
   <a href="docs/introduction/intro.md"><b>Documentation</b></a>
 </p>
@@ -61,7 +61,7 @@ When a call starts, Sonorus offers to record it, and it can stop on its own when
 ## Install
 
 Installers for Linux, macOS (Apple Silicon) and Windows are on the
-[Releases](https://github.com/theoceankit/sonurus/releases) page. They include Python and every
+[Releases](https://github.com/theoceankit/sonorus/releases) page. They include Python and every
 library the app needs; transcription models are downloaded in **Settings → Models**. Per-platform
 instructions: `docs/build-and-install/`.
 
@@ -204,7 +204,7 @@ Tests do not require ML models or audio files. See [CONTRIBUTING.md](CONTRIBUTIN
 
 ## Documentation
 
-Full documentation is in `docs/`; the Docusaurus site that renders it is in `website/`. To run locally:
+Full documentation is in `docs/`; the Docusaurus site that renders it is in `website/`. To run locally (it opens at `http://localhost:3000/sonorus/`):
 
 ```bash
 cd website && npm ci && npm start
