@@ -204,7 +204,7 @@ Tests do not require ML models or audio files. See [CONTRIBUTING.md](CONTRIBUTIN
 
 ## Documentation
 
-Full documentation is in `docs/`; the Docusaurus site that renders it is in `website/`. To run locally:
+Full documentation is in `docs/`; the Docusaurus site that renders it is in `website/`. To run locally (it opens at `http://localhost:3000/sonurus/`):
 
 ```bash
 cd website && npm ci && npm start

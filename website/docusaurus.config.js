@@ -62,10 +62,10 @@ const config = {
     }),
   ],
 
-  // The site is not deployed yet. For GitHub Pages, set baseUrl to
-  // '/sonurus/' (internal links are baseUrl-relative and keep working).
+  // Published on GitHub Pages (.github/workflows/docs.yml). Internal links are
+  // baseUrl-relative, so the dev server serves under /sonurus/ too.
   url: 'https://theoceankit.github.io',
-  baseUrl: '/',
+  baseUrl: '/sonurus/',
 
   organizationName: 'theoceankit',
   projectName: 'sonurus',

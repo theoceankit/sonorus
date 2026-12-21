@@ -125,6 +125,14 @@ Output in `dist/`. For macOS builds on an arm64 machine, add `--arm64` to get on
 
 ---
 
+## Docs site
+
+The docs site is Docusaurus in `website/`, with the texts of `docs/`. It is docs only: Get started (`docs/introduction/intro.md`) is the root page, and there is no landing page. It is published on GitHub Pages at `https://theoceankit.github.io/sonurus/`, so `baseUrl` is `/sonurus/` and the local server serves under it too (`http://localhost:3000/sonurus/`).
+
+The **Docs** workflow (`.github/workflows/docs.yml`) builds the site and deploys it. It runs only when started by hand (**Actions → Docs → Run workflow**), from the branch it is started on, normally `main`. The build fails on a broken link. Pages must be set to **Source: GitHub Actions** in the repository settings once.
+
+---
+
 ## Notes
 
 - Builds carry no certificate: macOS builds are signed ad hoc, Windows builds are unsigned — see [Packaging → Code signing](./packaging.md#code-signing)

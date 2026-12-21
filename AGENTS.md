@@ -47,7 +47,7 @@ npm run gen:api
 # Backend alone. Data dir = $SONORUS_DATA_DIR or the current directory. Never add --reload.
 .venv/bin/uvicorn app.api.main:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
 
-# Docs site: texts in docs/, Docusaurus in website/ (docs-only: docs/introduction/intro.md is the root page)
+# Docs site: texts in docs/, Docusaurus in website/ (docs-only, served under /sonurus/: docs/introduction/intro.md → /sonurus/)
 cd website && npm ci && npx docusaurus start   # dev server on :3000
 cd website && npx docusaurus build             # fails on broken links; must stay warning-free
 
