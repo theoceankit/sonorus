@@ -12,13 +12,16 @@
 
 .large {
   justify-content: space-between;
+  gap: var(--size-waveform-gap-large);
   width: 100%;
   height: var(--size-waveform-large);
 }
 
-/* Four pixels at the width of the board, 784, and narrower with the waveform. */
+/* One width at any width of the window: a wider waveform has more bars (the player
+   counts them with useBarCount()), and what is left over, less than a bar and its
+   gap, goes between them. */
 .large .bar {
-  width: calc(100% / 196);
+  width: var(--size-waveform-bar-large);
 }
 
 .small {
@@ -28,7 +31,7 @@
 }
 
 /* Every bar as wide as in the board's clip: a wider waveform has more bars
-   (smallBarCount() in bars.ts), and what is left over goes between them. */
+   (useBarCount()), and what is left over goes between them. */
 .small .bar {
   flex: none;
   width: var(--size-waveform-bar-small);

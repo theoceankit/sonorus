@@ -1,8 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, test, vi } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import type { Turn } from '../../media/timeline'
 import { OverlayProvider } from '../../OverlayProvider'
+import { layOut } from '../Waveform/test-layout'
 import { Player, type PlayerProps } from './Player'
 import playerSource from './Player.tsx?raw'
 import volumeSource from './VolumeControl.tsx?raw'
@@ -10,6 +11,11 @@ import volumeSource from './VolumeControl.tsx?raw'
 const turn = (start: number, end: number, speaker: string, color: Turn['color'] = 1): Turn => ({ start, end, speaker, name: speaker, color })
 const TURNS = [turn(0, 20, 'Anna', 5), turn(25, 40, 'Mark', 1), turn(40, 100, 'Lena', 4)]
 const STATE = { currentTime: 30, duration: 100, paused: true, rate: 1, volume: 1 }
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 function setup(props: Partial<PlayerProps> = {}) {
   const handlers = { onToggle: vi.fn(), onSeek: vi.fn(), onRateChange: vi.fn(), onVolumeChange: vi.fn() }
@@ -236,4 +242,60 @@ test('a highlighted speaker changes the colours, not the heights', () => {
   const levels = Array.from({ length: 120 }, (_, i) => (i % 3) / 3)
   const { track } = setup({ heights: levels, highlightedSpeaker: 'Mark' })
   expect(heights(track)).toEqual(levels.map(level => `${level * 100}%`))
+})
+
+// A waveform 998 wide has room for 200 bars of 3 px with 2 px between them.
+const WIDE = 998
+
+test('the waveform has as many bars as fit its width, and says how many', () => {
+  const layout = layOut(WIDE)
+  const onBarCount = vi.fn()
+  const { track } = setup({ onBarCount })
+  expect(track.firstElementChild!.children).toHaveLength(200)
+  expect(onBarCount).toHaveBeenLastCalledWith(200)
+  layout.resize(498)
+  expect(track.firstElementChild!.children).toHaveLength(100)
+  expect(onBarCount).toHaveBeenLastCalledWith(100)
+})
+
+test('speakers lie on the bars by time, whatever their number', () => {
+  layOut(WIDE)
+  const { track } = setup()
+  const bars = ([...track.firstElementChild!.children] as HTMLElement[]).map(bar => bar.style.background)
+  // Anna 0–20 s of 100: the first fifth of the bars, a pause, then Mark from 25 s.
+  expect(bars[39]).toContain('speaker-5')
+  expect(bars[42]).toBe('var(--color-border-default)')
+  expect(bars[50]).toContain('speaker-1')
+  expect(bars[199]).toContain('speaker-4')
+})
+
+test('a highlighted speaker keeps their bars, whatever their number', () => {
+  layOut(WIDE)
+  const { track } = setup({ highlightedSpeaker: 'Mark' })
+  const bars = ([...track.firstElementChild!.children] as HTMLElement[]).map(bar => bar.style.background)
+  // Mark 25–40 s of 100: bars 50 to 79.
+  expect(bars.flatMap((bar, i) => (bar === 'var(--color-speaker-1-mid)' ? [i] : []))).toEqual(Array.from({ length: 30 }, (_, i) => 50 + i))
+})
+
+test('levels for another number of bars are laid over the bars there are, not flat', () => {
+  layOut(WIDE)
+  const levels = Array.from({ length: 100 }, (_, i) => (i % 2) / 2)
+  const { track } = setup({ heights: levels })
+  expect(heights(track)).toHaveLength(200)
+  expect(heights(track).slice(0, 4)).toEqual(['0%', '0%', '50%', '50%'])
+})
+
+test('flat bars fill the width too until the levels come', () => {
+  layOut(WIDE)
+  const { track } = setup()
+  expect(heights(track)).toHaveLength(200)
+  expect(new Set(heights(track)).size).toBe(1)
+})
+
+test('a running job fills the bars by its share, whatever their number', () => {
+  layOut(WIDE)
+  const { track } = setup({ disabled: true, processed: 0.25, heights: Array<number>(120).fill(0.5) })
+  const filled = [...track.firstElementChild!.children].filter(bar => (bar as HTMLElement).style.background.includes('accent-fg'))
+  // The 50 bars reached and the one worked on now.
+  expect(filled).toHaveLength(51)
 })

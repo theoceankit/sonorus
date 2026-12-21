@@ -1,8 +1,14 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, test, vi } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
+import { layOut } from '../Waveform/test-layout'
 import { ClipPlayer } from './ClipPlayer'
 import clipPlayerCss from './ClipPlayer.module.css?raw'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 test('shows the duration, and play or pause', () => {
   const { rerender } = render(<ClipPlayer progress={0} duration="0:04" />)
@@ -52,6 +58,16 @@ test('tells how many bars its waveform has room for, and draws that many flat on
   // jsdom has no layout: the count stays the default.
   expect(onBarCount).toHaveBeenLastCalledWith(26)
   expect(screen.getByText('0:04').previousElementSibling!.children).toHaveLength(26)
+})
+
+test('a wider waveform has more bars of the same width, and says how many', () => {
+  const layout = layOut(136)
+  const onBarCount = vi.fn()
+  render(<ClipPlayer progress={0} duration="0:04" onBarCount={onBarCount} />)
+  expect(onBarCount).toHaveBeenLastCalledWith(27)
+  layout.resize(380)
+  expect(onBarCount).toHaveBeenLastCalledWith(76)
+  expect(screen.getByText('0:04').previousElementSibling!.children).toHaveLength(76)
 })
 
 test('the waveform takes the room left, not the width of its bars', () => {

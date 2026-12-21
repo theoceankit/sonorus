@@ -11,3 +11,8 @@
   composes: board;
   width: 884px;
 }
+
+.wide {
+  composes: board;
+  width: 1896px;
+}

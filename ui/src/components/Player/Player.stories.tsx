@@ -43,7 +43,7 @@ const meta: Meta<typeof Player> = {
   component: Player,
   args: { state: PLAYING, turns: TURNS, heights: BOARD_HEIGHTS.large },
   render: args => <Stateful {...args} />,
-  decorators: [(Story, { parameters }) => <div className={parameters.narrow ? styles.narrow : styles.board}><Story /></div>],
+  decorators: [(Story, { parameters }) => <div className={parameters.narrow ? styles.narrow : parameters.wide ? styles.wide : styles.board}><Story /></div>],
 }
 export default meta
 
@@ -105,8 +105,20 @@ export const LastHour: Story = {
 // Played to the end, or past the last turn of audio with no length: nothing left.
 export const AtTheEnd: Story = { args: { state: { ...PAUSED, currentTime: PAUSED.duration } } }
 
+// The bars keep their width at any width of the player: a narrower or wider one has
+// fewer or more of them, and the levels of the board are laid over them.
 export const Narrow: Story = { parameters: { narrow: true } }
+
+// A player across a window 1920 wide.
+export const Wide: Story = { parameters: { wide: true } }
+
+export const WideSpeakerHighlighted: Story = { args: { state: PAUSED, highlightedSpeaker: 'Mark Ellis' }, parameters: { wide: true } }
+
+export const WideHover: Story = { args: { state: PAUSED, initialCursor: { at: 12 } }, parameters: { wide: true } }
+
 // The audio of a running job: playback off, the waveform filled as the job goes.
 export const Processing: Story = {
   args: { state: { ...PAUSED, currentTime: 0 }, disabled: true, processed: 0.4 },
 }
+
+export const WideProcessing: Story = { ...Processing, parameters: { wide: true } }

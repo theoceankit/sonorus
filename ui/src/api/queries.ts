@@ -107,12 +107,22 @@ export function useSpeakerCandidates(id: number | null) {
 // recording never change.
 export function useWaveform(id: number | null, stretch: WaveformStretch) {
   const api = useApi()
+  const key = queryKeys.waveform(id ?? -1, stretch)
   return useQuery({
-    queryKey: queryKeys.waveform(id ?? -1, stretch),
+    queryKey: key,
     queryFn: () => api.getWaveform(id!, stretch),
-    enabled: id !== null && stretch.end > stretch.start,
+    enabled: id !== null && stretch.bars > 0 && stretch.end > stretch.start,
     staleTime: Infinity,
+    // A waveform that changed width keeps the levels of the same stretch, for its old
+    // bars, until those of its new ones come; never those of another recording or stretch.
+    placeholderData: (previous, previousQuery) => (previousQuery && sameStretch(previousQuery.queryKey, key) ? previous : undefined),
   })
+}
+
+// Two waveform keys that differ in the number of bars at most.
+function sameStretch(a: QueryKey, b: QueryKey) {
+  const [kind, id, , start, end] = a
+  return kind === b[0] && id === b[1] && start === b[3] && end === b[4]
 }
 
 export function useSpeakers() {
@@ -298,8 +308,10 @@ export function useJobWaveform(jobId: string | null, bars: number) {
   return useQuery({
     queryKey: queryKeys.jobWaveform(jobId ?? '', bars),
     queryFn: () => api.getJobWaveform(jobId!, bars),
-    enabled: jobId !== null,
+    enabled: jobId !== null && bars > 0,
     staleTime: Infinity,
+    // The levels of the same job for the bars there were, until those of the new ones come.
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === jobId ? previous : undefined),
   })
 }
 

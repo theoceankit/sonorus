@@ -1,9 +1,10 @@
-import { useLayoutEffect, useState, type ComponentPropsWithRef } from 'react'
+import { useState, type ComponentPropsWithRef } from 'react'
 import { cx } from '../../styles/cx'
 import { Icon } from '../Icon/Icon'
 import { IconButton } from '../IconButton/IconButton'
 import { Waveform } from '../Waveform/Waveform'
-import { flatHeights, smallBarCount } from '../Waveform/bars'
+import { BAR_COUNT, flatHeights } from '../Waveform/bars'
+import { useBarCount } from '../Waveform/useBarCount'
 import styles from './ClipPlayer.module.css'
 
 type ClipPlayerProps = Omit<ComponentPropsWithRef<'div'>, 'children'> & {
@@ -25,28 +26,9 @@ type ClipPlayerProps = Omit<ComponentPropsWithRef<'div'>, 'children'> & {
   onBarCount?: (count: number) => void
 }
 
-// The bars that fit the waveform, measured before paint and again on resize.
-function useBarCount(waveform: HTMLElement | null, onBarCount?: (count: number) => void) {
-  const [count, setCount] = useState(() => smallBarCount(0, 0, 0))
-  useLayoutEffect(() => {
-    if (!waveform) return
-    const measure = () => {
-      const style = getComputedStyle(waveform)
-      const bar = parseFloat(style.getPropertyValue('--size-waveform-bar-small'))
-      setCount(smallBarCount(waveform.clientWidth, bar, parseFloat(style.columnGap) || 0))
-    }
-    measure()
-    const resized = new ResizeObserver(measure)
-    resized.observe(waveform)
-    return () => resized.disconnect()
-  }, [waveform])
-  useLayoutEffect(() => { onBarCount?.(count) }, [count, onBarCount])
-  return count
-}
-
 export function ClipPlayer({ playing, progress, duration, disabled, heights, onToggle, textExpanded, onToggleText, onBarCount, className, ...props }: ClipPlayerProps) {
   const [waveform, setWaveform] = useState<HTMLDivElement | null>(null)
-  const count = useBarCount(waveform, onBarCount)
+  const count = useBarCount(waveform, '--size-waveform-bar-small', BAR_COUNT.small, onBarCount)
   return (
     <div className={cx(styles.clipPlayer, className)} {...props}>
       <button type="button" className={styles.play} aria-label={playing ? 'Pause clip' : 'Play clip'} disabled={disabled} onClick={onToggle}>
