@@ -2,18 +2,23 @@
 // what is still waiting, such as a note typed a moment ago. destroy() and quitting
 // give the page no unload of its own, so main asks it and waits for its answer, or
 // a short while for a page that never answers. Only an answer from the page itself
-// counts: fromPage is the check of every IPC handler (ipc-sender.js).
+// counts: fromPage is the check of every IPC handler (ipc-sender.js), and an answer
+// of anyone else leaves the same line in the log. The page's own answer to an earlier
+// ask, one main stopped waiting for, is no refusal and passes without a word.
+const { refusalLine } = require('./ipc-sender')
+
 const FINISH_TIMEOUT_MS = 1500
 
 let lastAsk = 0
 
-function askWindowToFinish(win, { ipc, fromPage, timeoutMs = FINISH_TIMEOUT_MS }) {
+function askWindowToFinish(win, { ipc, fromPage, log, timeoutMs = FINISH_TIMEOUT_MS }) {
   if (!win || win.isDestroyed()) return Promise.resolve()
   const id = ++lastAsk
   return new Promise(resolve => {
     let timer
     const done = (event, answered) => {
-      if (answered === id && fromPage(event)) finish()
+      if (!fromPage(event)) log(refusalLine('window-closing-done', event))
+      else if (answered === id) finish()
     }
     function finish() {
       clearTimeout(timer)

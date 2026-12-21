@@ -35,16 +35,19 @@ function fromPage(event, win, entry) {
   return isUiAddress(frame.url, entry)
 }
 
+// The log line of a refused message: its channel and the start of the sender's
+// address (an address can be a whole page, data:; the start of it says enough).
+function refusalLine(channel, event) {
+  const address = event.senderFrame?.url || 'no frame'
+  const shown = address.length > LOGGED_ADDRESS ? `${address.slice(0, LOGGED_ADDRESS)}…` : address
+  return `IPC ${channel} refused: not the app's page (${shown})`
+}
+
 // ipcMain.handle and ipcMain.on that pass on only what fromPage() lets through. A
 // refused invoke rejects in the sender; a refused message is dropped. Both leave a
 // line in the log.
 function guardIpc(ipc, { fromPage, log }) {
-  const refused = (channel, event) => {
-    // An address can be a whole page (data:); the start of it says enough.
-    const address = event.senderFrame?.url || 'no frame'
-    const shown = address.length > LOGGED_ADDRESS ? `${address.slice(0, LOGGED_ADDRESS)}…` : address
-    log(`IPC ${channel} refused: not the app's page (${shown})`)
-  }
+  const refused = (channel, event) => log(refusalLine(channel, event))
   return {
     handle(channel, handler) {
       ipc.handle(channel, (event, ...args) => {
@@ -67,4 +70,4 @@ function guardIpc(ipc, { fromPage, log }) {
   }
 }
 
-module.exports = { fromPage, guardIpc, isUiAddress }
+module.exports = { fromPage, guardIpc, isUiAddress, refusalLine }

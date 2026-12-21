@@ -126,7 +126,7 @@ ipc.handle('backend-ready', () => startup.ready)
 // Before the window goes, the page saves what waits. Before the backend answered it
 // has shown nothing that could wait, and has no one listening yet.
 const finishWindow = win => (startup.isReady()
-  ? askWindowToFinish(win, { ipc: ipcMain, fromPage: fromUi(win) })
+  ? askWindowToFinish(win, { ipc: ipcMain, fromPage: fromUi(win), log })
   : Promise.resolve())
 
 function createWindow() {

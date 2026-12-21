@@ -135,46 +135,82 @@ test('the log line keeps only the start of a long address', () => {
 })
 
 // main.js loaded against a stand-in electron: what it registers on ipcMain, and how
-// each handler answers a sender that is not the page.
-function loadMain() {
+// each handler answers a sender that is not the page. The stand-in writes down every
+// call main makes on it, so a test can tell whether a message had any effect. With
+// openWindow, main also opens its window (createWindow, as startup.js would), on
+// the dev server's address and on Linux, where the strip of the window buttons is
+// dimmed; nothing else of the start runs (no tray, no backend).
+function loadMain({ openWindow = false } = {}) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'sonorus-ipc-'))
   const handlers = new Map()
   const listeners = new Map()
+  const calls = []
   const ipcMain = {
     handle: (channel, fn) => handlers.set(channel, fn),
     on: (channel, fn) => listeners.set(channel, fn),
     once: (channel, fn) => listeners.set(channel, fn),
     removeListener: () => {},
   }
-  // Anything main touches at load that this test does not care about.
-  const anything = new Proxy(function () {}, {
-    get: (_t, key) => (key === 'then' ? undefined : anything),
-    apply: () => anything,
-    construct: () => anything,
+  // Anything main touches that this test does not stand in for: each call is noted.
+  const stub = name => new Proxy(function () {}, {
+    get: (_t, key) => (key === 'then' ? undefined : stub(`${name}.${String(key)}`)),
+    apply: () => { calls.push(name); return stub(`${name}()`) },
+    construct: () => { calls.push(`new ${name}`); return stub(`${name}#`) },
   })
-  const app = new Proxy({
+  // An object of the stand-in: what it has is read freely, anything else is a stub.
+  const standIn = (name, own) => new Proxy(own, {
+    get: (t, key) => (key in t ? t[key] : stub(`${name}.${String(key)}`)),
+  })
+  const windows = []
+  class BrowserWindow {
+    constructor() {
+      const mainFrame = { url: DEV.url + '/', parent: null }
+      const webContents = standIn('webContents', { mainFrame })
+      const win = standIn('win', { webContents, isDestroyed: () => false })
+      windows.push(win)
+      return win
+    }
+  }
+  const app = standIn('app', {
     isPackaged: false,
     getPath: () => userData,
     getVersion: () => '0.0.0',
     whenReady: () => new Promise(() => {}),
     requestSingleInstanceLock: () => true,
     commandLine: { hasSwitch: () => true },
-  }, { get: (t, key) => (key in t ? t[key] : anything) })
-  const electron = new Proxy({ app, ipcMain }, { get: (t, key) => (key in t ? t[key] : anything) })
+  })
+  const electron = standIn('electron', { app, ipcMain, BrowserWindow })
 
+  let createWindow = null
   const load = Module._load
   Module._load = function (request, parent, isMain) {
     if (request === 'electron') return electron
-    return load.call(this, request, parent, isMain)
+    const loaded = load.call(this, request, parent, isMain)
+    if (request === './startup') {
+      return { ...loaded, createStartup: options => { createWindow = options.createWindow; return loaded.createStartup(options) } }
+    }
+    return loaded
   }
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')
+  const devUrl = process.env.SONORUS_UI_DEV_URL
   const mainPath = path.join(ELECTRON_DIR, 'main.js')
   try {
+    Object.defineProperty(process, 'platform', { ...platform, value: 'linux' })
+    process.env.SONORUS_UI_DEV_URL = DEV.url
     delete require.cache[mainPath]
     require(mainPath)
+    if (openWindow) createWindow()
   } finally {
     Module._load = load
+    Object.defineProperty(process, 'platform', platform)
+    if (devUrl === undefined) delete process.env.SONORUS_UI_DEV_URL
+    else process.env.SONORUS_UI_DEV_URL = devUrl
   }
-  return { handlers, listeners }
+  const logPath = path.join(userData, 'sonorus.log')
+  const logLines = () => (fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8').split('\n').filter(Boolean) : [])
+  const win = windows[0]
+  const own = win && { sender: win.webContents, senderFrame: win.webContents.mainFrame }
+  return { handlers, listeners, calls, logLines, own }
 }
 
 const preload = fs.readFileSync(path.join(ELECTRON_DIR, 'preload.js'), 'utf8')
@@ -195,14 +231,37 @@ test('every handler of main refuses a sender that is not the page', async () => 
   }
 })
 
-test('every message main listens to is ignored from a sender that is not the page', () => {
-  const { listeners } = loadMain()
+// Timers main may start on a message, such as the dim of the window buttons.
+const settle = () => new Promise(resolve => setTimeout(resolve, 100))
+
+test('every message main listens to has no effect from a sender that is not the page', async () => {
+  const { listeners, calls, logLines } = loadMain({ openWindow: true })
   const stranger = { sender: {}, senderFrame: { url: 'https://example.com/', parent: null } }
   // window-closing-done is listened to only while main waits for it (window-closing.js).
-  for (const channel of sent.filter(c => c !== 'window-closing-done')) {
+  const channels = sent.filter(c => c !== 'window-closing-done')
+  assert.ok(channels.length >= 1)
+  for (const channel of channels) {
     assert.ok(listeners.has(channel), `${channel} is not listened to`)
-    assert.doesNotThrow(() => listeners.get(channel)(stranger, true, 0))
+    const before = calls.length
+    const logged = logLines().length
+    listeners.get(channel)(stranger, true, Date.now())
+    await settle()
+    assert.deepEqual(calls.slice(before), [], `${channel} acted on a stranger`)
+    const lines = logLines().slice(logged)
+    assert.equal(lines.length, 1, `${channel}: ${lines.join(' | ')}`)
+    assert.match(lines[0], new RegExp(`IPC ${channel} refused: not the app's page \\(https://example\\.com/\\)`))
   }
+})
+
+test('the test of listeners sees an effect: the page dims the window buttons', async () => {
+  // Without this, "no effect" above could only mean that nothing was watched.
+  const { listeners, calls, logLines, own } = loadMain({ openWindow: true })
+  const before = calls.length
+  const logged = logLines().length
+  listeners.get('window-dimmed')(own, true, Date.now())
+  await settle()
+  assert.ok(calls.slice(before).includes('win.setTitleBarOverlay'), calls.slice(before).join(', '))
+  assert.deepEqual(logLines().slice(logged), [])
 })
 
 test('main registers nothing on ipcMain except through the guard', () => {
@@ -218,7 +277,11 @@ test('the answer to window-closing counts only from the page', () => {
   const main = fs.readFileSync(path.join(ELECTRON_DIR, 'main.js'), 'utf8')
   const asks = main.match(/askWindowToFinish\([^\n]*/g).filter(line => !line.includes("require('./window-closing')"))
   assert.ok(asks.length >= 1)
-  for (const ask of asks) assert.match(ask, /fromPage/, ask)
+  for (const ask of asks) {
+    assert.match(ask, /fromPage/, ask)
+    // A refused answer is logged like every other refused IPC.
+    assert.match(ask, /\blog\b/, ask)
+  }
   // The close of the window and the quit both ask through it.
   assert.ok((main.match(/finishWindow\(/g) ?? []).length >= 2)
 })
