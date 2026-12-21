@@ -45,6 +45,51 @@ test('keyboard focus shows it at once and names the control', async () => {
   expect(target().getAttribute('aria-describedby')).toBe(screen.getByRole('tooltip').id)
 })
 
+// As a Radix list does: the row the pointer moves over takes the focus.
+describe('focus a list gives to the row under the pointer', () => {
+  const rows = () => render(
+    <OverlayProvider>
+      {['First row', 'Second row'].map(label => (
+        <Tooltip key={label} text={`${label} tip`}>
+          <button type="button" onPointerMove={event => event.currentTarget.focus()}>{label}</button>
+        </Tooltip>
+      ))}
+    </OverlayProvider>,
+  )
+  const row = (name: string) => screen.getByRole('button', { name })
+
+  test('waits as for the pointer', () => {
+    vi.useFakeTimers()
+    rows()
+    fireEvent.pointerMove(row('First row'))
+    expect(document.activeElement).toBe(row('First row'))
+    passed(250)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    passed(100)
+    expect(screen.getByRole('tooltip').textContent).toBe('First row tip')
+  })
+
+  test('an arrow key from there shows the next one at once', () => {
+    vi.useFakeTimers()
+    rows()
+    fireEvent.pointerMove(row('First row'))
+    fireEvent.keyDown(row('First row'), { key: 'ArrowDown' })
+    act(() => row('Second row').focus())
+    expect(screen.getByRole('tooltip').textContent).toBe('Second row tip')
+  })
+
+  test('an arrow key that brings the focus back under the resting pointer shows it at once', () => {
+    vi.useFakeTimers()
+    rows()
+    fireEvent.pointerMove(row('First row'))
+    fireEvent.keyDown(row('First row'), { key: 'ArrowDown' })
+    act(() => row('Second row').focus())
+    fireEvent.keyDown(row('Second row'), { key: 'ArrowUp' })
+    act(() => row('First row').focus())
+    expect(screen.getByRole('tooltip').textContent).toBe('First row tip')
+  })
+})
+
 test('Escape hides it', async () => {
   tip()
   await userEvent.tab()
@@ -172,6 +217,50 @@ test('keyboard focus passes the tooltip of a group to the next control', async (
   expect(button('Forward').getAttribute('aria-describedby')).toBe(screen.getByRole('tooltip').id)
 })
 
+describe('a second line', () => {
+  const withDetail = (detail: string) => render(
+    <OverlayProvider>
+      <Tooltip text="Team call.m4a" detail={detail}><Button>Rename Team call.m4a</Button></Tooltip>
+    </OverlayProvider>,
+  )
+
+  test('shows under the text, breaking a path only after its separators', async () => {
+    withDetail('/home/me/Calls/Team call.m4a')
+    await userEvent.tab()
+    const shown = document.querySelector('[data-radix-popper-content-wrapper]')!
+    const lines = [...shown.querySelectorAll(':is(.text, .detail)')].map(line => line.textContent)
+    expect(lines.map(line => line?.replace(/\u00a0/g, ' '))).toEqual(['Team call.m4a', '/home/me/Calls/Team call.m4a'])
+    const detail = shown.querySelector('.detail')!
+    expect(detail.innerHTML).toBe('/<wbr>home/<wbr>me/<wbr>Calls/<wbr>Team&nbsp;call.m4a')
+  })
+
+  test('a path does not break at its spaces or hyphens', async () => {
+    withDetail('/home/me/Day two-b/Team call.m4a')
+    await userEvent.tab()
+    expect(document.querySelector('.detail')!.textContent).toBe('/home/me/Day\u00a0two\u2011b/Team\u00a0call.m4a')
+    // A screen reader hears the path as it is.
+    expect(document.getElementById(screen.getByRole('button').getAttribute('aria-describedby')!)?.textContent).toBe('/home/me/Day two-b/Team call.m4a')
+  })
+
+  test('it lets the pointer through to the row it covers and goes as the pointer leaves the control', () => {
+    vi.useFakeTimers()
+    withDetail('/home/me/Calls/Team call.m4a')
+    fireEvent.pointerMove(screen.getByRole('button'))
+    passed(350)
+    expect(document.querySelector('[data-radix-popper-content-wrapper] > .passThrough')).toBeTruthy()
+    fireEvent.pointerLeave(screen.getByRole('button'), { clientX: 10, clientY: -20 })
+    passed(10)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  test('the control is described by the second line only: its name is already the first', async () => {
+    withDetail('C:\\Calls\\Team call.m4a')
+    await userEvent.tab()
+    const described = screen.getByRole('button').getAttribute('aria-describedby')
+    expect(document.getElementById(described!)?.textContent).toBe('C:\\Calls\\Team call.m4a')
+  })
+})
+
 describe('the whole of a name cut to fit', () => {
   // jsdom has no layout: the width of the text and of its place are given.
   const widths = (element: HTMLElement, text: number, place: number) => {
@@ -204,6 +293,29 @@ describe('the whole of a name cut to fit', () => {
     name('Studio microphone of the meeting room')
     widths(nameIn('Studio microphone of the meeting room'), 300, 120)
     fireEvent.pointerMove(screen.getByRole('button'))
+    passed(250)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    passed(100)
+    expect(screen.getByRole('tooltip').textContent).toBe('Studio microphone of the meeting room')
+  })
+
+  test('a name that fits counts as no tooltip shown: the next cut one waits as well', () => {
+    vi.useFakeTimers()
+    render(
+      <OverlayProvider>
+        {['Mic', 'Studio microphone of the meeting room'].map(full => (
+          <Tooltip key={full} text={full} whenCut><button type="button"><span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{full}</span></button></Tooltip>
+        ))}
+      </OverlayProvider>,
+    )
+    widths(nameIn('Mic'), 30, 120)
+    widths(nameIn('Studio microphone of the meeting room'), 300, 120)
+    const [fits, cut] = screen.getAllByRole('button')
+    fireEvent.pointerMove(fits)
+    fireEvent.pointerMove(fits)
+    passed(350)
+    fireEvent.pointerLeave(fits)
+    fireEvent.pointerMove(cut)
     passed(250)
     expect(screen.queryByRole('tooltip')).toBeNull()
     passed(100)

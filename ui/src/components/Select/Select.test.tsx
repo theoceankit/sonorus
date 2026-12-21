@@ -1,4 +1,4 @@
-import { render as renderBare, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render as renderBare, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -169,6 +169,18 @@ describe('a long name, as of a microphone, cut to fit', () => {
     await userEvent.keyboard('{ArrowDown}')
     expect(document.activeElement?.textContent).toBe(LONG)
     expect(screen.getByRole('tooltip').textContent).toBe(LONG)
+  })
+
+  // The row the mouse moves over takes the focus, which is still the pointer's.
+  test('an option under the mouse shows the whole name after the wait of the pointer', async () => {
+    render(<Select label="Microphone" value="default" options={MICS} onValueChange={() => {}} />)
+    await userEvent.tab()
+    await userEvent.keyboard('{Enter}')
+    const studio = screen.getByRole('option', { name: LONG })
+    fireEvent.pointerMove(studio, { pointerType: 'mouse' })
+    expect(document.activeElement).toBe(studio)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    await waitFor(() => expect(screen.getByRole('tooltip').textContent).toBe(LONG))
   })
 
   test('focus given back to the field as the list closes shows no tooltip', async () => {

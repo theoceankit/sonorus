@@ -108,7 +108,7 @@ function FileRow({ file, disabled, onRename, onRemove }: FileRowProps) {
           />
         </span>
       ) : (
-        <Tooltip text={`${shown}${extension}`} whenCut>
+        <Tooltip text={`${shown}${extension}`} detail={file.path}>
           <button type="button" className={styles.fileName} aria-label={`Rename ${file.name}`} disabled={disabled} onClick={() => setEditing(true)}>
             <span className={styles.stem}>{shown}</span>
             <span className={styles.extension}>{extension}</span>

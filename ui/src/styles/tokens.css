@@ -223,6 +223,8 @@
   --size-menu-narrow: 96px;
   /* The Options page of Export: a switch, a label and a select in a row. */
   --size-export-options: 304px;
+  /* A tooltip with a second line, as the path of a file, which breaks into more lines. */
+  --size-tooltip-detail: 320px;
   --size-speaker-menu: 288px;
   --size-speaker-list: 240px;
 

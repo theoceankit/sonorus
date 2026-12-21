@@ -57,6 +57,17 @@ const renaming = (name: string): Story => ({
 })
 export const RenamingTitle = renaming(FILES[1].name)
 export const RenamingLongTitle = renaming(FILES[2].name)
+// Two files of one name from different folders, and one deep in folders: the tooltip of
+// a name shows the whole path under it.
+export const SameNames: Story = {
+  args: {
+    files: [
+      { name: 'Team call.m4a', path: '/Users/me/Calls/October/Team call.m4a' },
+      { name: 'Team call.m4a', path: '/Users/me/Calls/November/Team call.m4a' },
+      { name: 'Retro.wav', path: '/Users/me/Documents/Company/Offsite 2026/Planning sessions/Recordings, day two/Retro.wav' },
+    ],
+  },
+}
 // Until GET /models answers the model waits and Import is off.
 export const CheckingModels: Story = { args: { files: FILES, choice: choiceWith(undefined) } }
 export const NoWhisperModel: Story = { args: { files: FILES, choice: choiceWith([]) } }
