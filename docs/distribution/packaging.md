@@ -23,7 +23,7 @@ Sonorus.app (or .exe / .AppImage)
         ├── app/                   ← Python source (FastAPI app)
         ├── models/speaker-diarization-community-1/
         │                          ← the diarization model, with LICENSE, NOTICE and SHA256SUMS
-        └── bin/ffmpeg             ← ffmpeg binary (ffmpeg-static)
+        └── bin/ffmpeg             ← ffmpeg binary (ffmpeg-static, GPL), with ffmpeg.LICENSE and ffmpeg.README
 ```
 
 The installer is self-contained: the app installs nothing on first launch and needs no internet to
@@ -80,7 +80,10 @@ Assembles `backend-dist/` for the current platform:
 6. Precompiles all Python code with `compileall --invalidation-mode unchecked-hash`. Such `.pyc` files
    are never revalidated against source timestamps, so they are used as is inside the read-only
    AppImage / `.app` and after the NSIS installer copies the files.
-7. Copies the `ffmpeg` binary.
+7. Copies the `ffmpeg` binary of `ffmpeg-static` with the licence and README of its build, as
+   `bin/ffmpeg.LICENSE` and `bin/ffmpeg.README`. The build is GPL, which lets us pass it on only with its
+   licence, so a binary without either file stops the build (`copyFfmpeg()`, checked by
+   `tests/build/ffmpeg-license.test.js`); `ffmpeg-static` itself only warns when it cannot download them.
 8. Copies the platform's GPU manifest (`locks/gpu-<platform>-<arch>.json`) to
    `backend-dist/gpu-manifest.json` — Linux and Windows only, see [GPU manifests](#gpu-manifests).
 

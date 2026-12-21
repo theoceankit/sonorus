@@ -147,6 +147,24 @@ function copyDiarizationModel(dest, src = path.join(ROOT, DIARIZATION_MODEL)) {
   }
 }
 
+// ffmpeg from ffmpeg-static is a GPL build, which may be passed on only with its
+// licence. ffmpeg-static keeps the licence and the README of the build next to
+// the binary, named after it (ffmpeg.exe.LICENSE on Windows), and only warns when
+// it cannot download them. Copies all three into binDir, the licence and README
+// as ffmpeg.LICENSE and ffmpeg.README; throws, copying nothing, when one is missing.
+// Returns the path of the copied binary.
+function copyFfmpeg(src, binDir, platform = process.platform) {
+  for (const ext of ['LICENSE', 'README']) {
+    if (!fs.existsSync(`${src}.${ext}`)) throw new Error(`ffmpeg: ${path.basename(src)}.${ext} is missing next to ${src}`)
+  }
+  fs.mkdirSync(binDir, { recursive: true })
+  const dst = path.join(binDir, platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg')
+  fs.copyFileSync(src, dst)
+  fs.chmodSync(dst, 0o755)
+  for (const ext of ['LICENSE', 'README']) fs.copyFileSync(`${src}.${ext}`, path.join(binDir, `ffmpeg.${ext}`))
+  return dst
+}
+
 // Removes what the backend never runs from an installed site-packages: every
 // test suite (directories named tests/test), torch's C++ headers and the test
 // programs torch ships in torch/bin (torch_shm_manager stays). Name patterns
@@ -278,11 +296,7 @@ async function main() {
 
   // ── ffmpeg binary ─────────────────────────────────────────────────────────
   console.log('Copying ffmpeg…')
-  const binDir   = path.join(DEST, 'bin')
-  const ffmpegDst = path.join(binDir, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg')
-  fs.mkdirSync(binDir, { recursive: true })
-  fs.copyFileSync(ffmpegSrc, ffmpegDst)
-  fs.chmodSync(ffmpegDst, 0o755)
+  copyFfmpeg(ffmpegSrc, path.join(DEST, 'bin'))
 
   // ── GPU manifest ─────────────────────────────────────────────────────────
   copyGpuManifest(key, DEST)
@@ -292,7 +306,7 @@ async function main() {
 
 module.exports = {
   BUILD_TARGETS, GPU_TARGETS, VC_RUNTIME_DLLS,
-  copyDiarizationModel, copyGpuManifest, copyVcRuntime, gpuManifestPath, readModelSums, lockPath, pruneSitePackages, pythonLayout,
+  copyDiarizationModel, copyFfmpeg, copyGpuManifest, copyVcRuntime, gpuManifestPath, readModelSums, lockPath, pruneSitePackages, pythonLayout,
 }
 
 if (require.main === module) {
