@@ -148,6 +148,9 @@ if (typeof window !== 'undefined') {
 // What is left goes to the trigger, so a menu can open from a control with a tooltip.
 interface TooltipProps extends Omit<ComponentPropsWithRef<typeof RadixTooltip.Trigger>, 'asChild' | 'children'> {
   text: string
+  // A second line under the text, as the path of a file: a path breaks only after its
+  // separators. The control is described by it alone, its name being the text already.
+  detail?: string
   // None has no arrow and shows above, as on the Penpot board. Without room on the
   // chosen side the tooltip takes the other one.
   placement?: TooltipPlacement
@@ -172,7 +175,7 @@ function setRef<T>(ref: Ref<T> | undefined, value: T | null) {
 // The distance from the control, the arrow comes on top of it.
 const OFFSET = 4
 
-export function Tooltip({ text, placement = 'above', children, open, whenCut, onPointerMove, onPointerLeave, onFocus, ref, ...props }: TooltipProps) {
+export function Tooltip({ text, detail, placement = 'above', children, open, whenCut, onPointerMove, onPointerLeave, onFocus, ref, ...props }: TooltipProps) {
   const group = useContext(GroupContext)
   const trigger = useRef<HTMLElement | null>(null)
   const triggerRef = useCallback((node: HTMLElement | null) => {
@@ -258,9 +261,9 @@ export function Tooltip({ text, placement = 'above', children, open, whenCut, on
       open={open ?? (group || whenCut ? shown : undefined)}
       onOpenChange={handleOpenChange}
       delayDuration={group?.active ? 0 : undefined}
-      // A name cut to fit may cover the row above it: it lets the pointer through to
-      // that row and goes as the pointer leaves the name.
-      disableHoverableContent={group || whenCut ? true : undefined}
+      // A name cut to fit, or one with its path, may cover the row above it: it lets the
+      // pointer through to that row and goes as the pointer leaves the name.
+      disableHoverableContent={group || whenCut || detail ? true : undefined}
     >
       <RadixTooltip.Trigger
         asChild
@@ -271,7 +274,8 @@ export function Tooltip({ text, placement = 'above', children, open, whenCut, on
           ref={content}
           side={placement === 'below' ? 'bottom' : 'top'}
           sideOffset={OFFSET}
-          className={cx(styles.tooltip, whenCut && styles.passThrough)}
+          className={cx(styles.tooltip, (whenCut || detail) && styles.passThrough, detail && styles.withDetail)}
+          aria-label={detail}
           {...{ onPlaced: handlePlaced } as object}
           onAnimationEnd={event => {
             // Settled, it does not come in again as Radix's opening.
@@ -280,11 +284,21 @@ export function Tooltip({ text, placement = 'above', children, open, whenCut, on
         >
           <span ref={plate} className={styles.plate} aria-hidden />
           <span className={styles.text}>{text}</span>
+          {detail && <span className={styles.detail}>{breakAfterSeparators(detail)}</span>}
           {placement !== 'none' && <RadixTooltip.Arrow className={styles.arrow} />}
         </RadixTooltip.Content>
       </RadixTooltip.Portal>
     </RadixTooltip.Root>
   )
+}
+
+// A path breaks after a separator and nowhere else, unless one folder alone is wider:
+// its spaces and hyphens do not break.
+function breakAfterSeparators(path: string) {
+  return path
+    .split(/(?<=[\\/])/)
+    .map(part => part.replaceAll(' ', '\u00a0').replaceAll('-', '\u2011'))
+    .flatMap((part, index) => index ? [<wbr key={index} />, part] : [part])
 }
 
 // The block keeps its place and grows or shrinks about its middle, moving only as

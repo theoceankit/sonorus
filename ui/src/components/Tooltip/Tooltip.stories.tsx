@@ -57,6 +57,22 @@ export const CutToFit: Story = {
   ),
 }
 
+// A second line, as the path of a file, here below: muted, and a long path breaks after its
+// separators within the width of the token.
+export const WithDetail: Story = {
+  render: () => (
+    <Inline gap={8} padding={8} align="start">
+      <Tooltip text="Team call.m4a" detail="/Users/me/Calls/Team call.m4a" placement="below" open><Button>Short path</Button></Tooltip>
+      <Tooltip
+        text="A very long name of a recording made at the offsite planning session.wav"
+        detail="/Users/me/Documents/Company/Offsite 2026/Planning sessions/Recordings, day two/A very long name of a recording made at the offsite planning session.wav"
+        placement="below"
+        open
+      ><Button>Long path</Button></Tooltip>
+    </Inline>
+  ),
+}
+
 // At the top edge there is no room above, so it shows below.
 export const NoRoomAbove: Story = {
   render: () => <Tooltip text="Reassign speaker" open><IconButton icon="speakers" label="Reassign speaker" /></Tooltip>,

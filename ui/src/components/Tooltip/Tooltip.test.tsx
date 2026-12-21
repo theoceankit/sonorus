@@ -217,6 +217,50 @@ test('keyboard focus passes the tooltip of a group to the next control', async (
   expect(button('Forward').getAttribute('aria-describedby')).toBe(screen.getByRole('tooltip').id)
 })
 
+describe('a second line', () => {
+  const withDetail = (detail: string) => render(
+    <OverlayProvider>
+      <Tooltip text="Team call.m4a" detail={detail}><Button>Rename Team call.m4a</Button></Tooltip>
+    </OverlayProvider>,
+  )
+
+  test('shows under the text, breaking a path only after its separators', async () => {
+    withDetail('/home/me/Calls/Team call.m4a')
+    await userEvent.tab()
+    const shown = document.querySelector('[data-radix-popper-content-wrapper]')!
+    const lines = [...shown.querySelectorAll(':is(.text, .detail)')].map(line => line.textContent)
+    expect(lines.map(line => line?.replace(/\u00a0/g, ' '))).toEqual(['Team call.m4a', '/home/me/Calls/Team call.m4a'])
+    const detail = shown.querySelector('.detail')!
+    expect(detail.innerHTML).toBe('/<wbr>home/<wbr>me/<wbr>Calls/<wbr>Team&nbsp;call.m4a')
+  })
+
+  test('a path does not break at its spaces or hyphens', async () => {
+    withDetail('/home/me/Day two-b/Team call.m4a')
+    await userEvent.tab()
+    expect(document.querySelector('.detail')!.textContent).toBe('/home/me/Day\u00a0two\u2011b/Team\u00a0call.m4a')
+    // A screen reader hears the path as it is.
+    expect(document.getElementById(screen.getByRole('button').getAttribute('aria-describedby')!)?.textContent).toBe('/home/me/Day two-b/Team call.m4a')
+  })
+
+  test('it lets the pointer through to the row it covers and goes as the pointer leaves the control', () => {
+    vi.useFakeTimers()
+    withDetail('/home/me/Calls/Team call.m4a')
+    fireEvent.pointerMove(screen.getByRole('button'))
+    passed(350)
+    expect(document.querySelector('[data-radix-popper-content-wrapper] > .passThrough')).toBeTruthy()
+    fireEvent.pointerLeave(screen.getByRole('button'), { clientX: 10, clientY: -20 })
+    passed(10)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  test('the control is described by the second line only: its name is already the first', async () => {
+    withDetail('C:\\Calls\\Team call.m4a')
+    await userEvent.tab()
+    const described = screen.getByRole('button').getAttribute('aria-describedby')
+    expect(document.getElementById(described!)?.textContent).toBe('C:\\Calls\\Team call.m4a')
+  })
+})
+
 describe('the whole of a name cut to fit', () => {
   // jsdom has no layout: the width of the text and of its place are given.
   const widths = (element: HTMLElement, text: number, place: number) => {

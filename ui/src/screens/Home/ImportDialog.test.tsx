@@ -254,6 +254,26 @@ describe('title, model and language', () => {
     await waitFor(async () => expect((await jobs(client)).map(job => job.title)).toEqual(['a', 'Weekly sync']))
   })
 
+  // Two files of one name from different folders are told apart by their paths.
+  test('the name of a file shows its title and the whole path of the file in a tooltip, cut or not', async () => {
+    await setup({}, { chosen: ['/in/call.m4a', '/old/call.m4a'] })
+    await openImport()
+    await chooseFiles()
+    await userEvent.click(screen.getAllByRole('button', { name: 'Rename call.m4a' })[0])
+    await userEvent.type(screen.getByRole('textbox', { name: 'Title of call.m4a' }), '{Control>}a{/Control}Retro{Enter}')
+    const [first, second] = screen.getAllByRole('button', { name: 'Rename call.m4a' })
+    const lines = () => [...document.querySelectorAll('[data-radix-popper-content-wrapper] :is(.text, .detail)')].map(line => line.textContent?.replace(/\u00a0/g, ' '))
+    const description = (button: HTMLElement) => document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent
+    // Reached from the keyboard, as Tab does.
+    await userEvent.keyboard('{Shift}')
+    act(() => first.focus())
+    expect(lines()).toEqual(['Retro.m4a', '/in/call.m4a'])
+    expect(description(first)).toBe('/in/call.m4a')
+    act(() => second.focus())
+    expect(lines()).toEqual(['call.m4a', '/old/call.m4a'])
+    expect(description(second)).toBe('/old/call.m4a')
+  })
+
   test('Escape keeps the name it had, and a blank name gives the file its own again', async () => {
     await setup({}, { chosen: ['/in/a.mp3'] })
     await openImport()

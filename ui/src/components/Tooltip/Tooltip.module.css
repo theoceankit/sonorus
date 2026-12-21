@@ -30,6 +30,24 @@
   display: block;
 }
 
+/* A second line, as the path of a file, which may take more than one line: the tooltip
+   is no wider than the token, and the first line is cut to fit. */
+.withDetail {
+  max-width: var(--size-tooltip-detail);
+}
+
+.withDetail .text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.detail {
+  display: block;
+  color: var(--color-text-on-inverse-muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* A name cut to fit: the pointer goes through it, and through the box Radix places it in,
    to the row it covers. */
 .passThrough,
