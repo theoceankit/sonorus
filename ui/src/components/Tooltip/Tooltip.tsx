@@ -1,7 +1,7 @@
 import * as RadixTooltip from '@radix-ui/react-tooltip'
 import {
   cloneElement, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState,
-  type ComponentPropsWithRef, type FocusEvent, type PointerEvent, type ReactElement, type Ref,
+  type ComponentPropsWithRef, type FocusEvent, type PointerEvent, type ReactElement, type Ref, type RefObject, type SyntheticEvent,
 } from 'react'
 import { cx } from '../../styles/cx'
 import styles from './Tooltip.module.css'
@@ -175,7 +175,118 @@ function setRef<T>(ref: Ref<T> | undefined, value: T | null) {
 // The distance from the control, the arrow comes on top of it.
 const OFFSET = 4
 
-export function Tooltip({ text, detail, placement = 'above', children, open, whenCut, onPointerMove, onPointerLeave, onFocus, ref, ...props }: TooltipProps) {
+export function Tooltip(props: TooltipProps) {
+  return props.whenCut ? <CutName {...props} /> : <TooltipBody {...props} />
+}
+
+type Handler = (event: SyntheticEvent) => void
+type Handlers = Record<string, Handler | undefined>
+
+// Props of a Slot over those of its child, as Radix merges them: both handlers run,
+// the child's first, and the classes and styles add up.
+function mergeProps(slot: Record<string, unknown>, child: Record<string, unknown>) {
+  const merged: Record<string, unknown> = { ...slot, ...child }
+  for (const key of Object.keys(slot)) {
+    const [mine, theirs] = [slot[key], child[key]]
+    if (/^on[A-Z]/.test(key) && typeof mine === 'function' && typeof theirs === 'function') {
+      merged[key] = (...args: unknown[]) => { (theirs as (...a: unknown[]) => void)(...args); (mine as (...a: unknown[]) => void)(...args) }
+    } else if (key === 'className' && mine && theirs) merged[key] = `${mine} ${theirs}`
+    else if (key === 'style' && mine && theirs) merged[key] = { ...(mine as object), ...(theirs as object) }
+  }
+  return merged
+}
+
+// Stands in for the trigger Radix would wrap: Radix gives it its ref and handlers, and it
+// hands the ref on to the control, so the control itself is the trigger and the anchor.
+interface ForwardProps {
+  ref?: Ref<HTMLElement>
+  target: RefObject<HTMLElement | null>
+  handlers: RefObject<Handlers>
+}
+function Forward(props: ForwardProps) {
+  const { ref, target, handlers, ...radix } = props as ForwardProps & Handlers
+  handlers.current = radix
+  useLayoutEffect(() => {
+    setRef(ref, target.current)
+    return () => setRef(ref, null)
+  }, [ref, target])
+  return null
+}
+
+// A name cut to fit is in every row of a long list, as the turns of a transcript, and
+// a Radix tooltip costs its mounting for each. It is mounted when the pointer or the
+// focus first comes to the control. The control stays the same element, in the same
+// place of the tree, so its focus, hover and the refs to it are kept.
+function CutName({ children, ref, open, text, detail, placement, whenCut, ...props }: TooltipProps) {
+  const [armed, setArmed] = useState(false)
+  const element = useRef<HTMLElement | null>(null)
+  const radix = useRef<Handlers>({})
+  // The pointer move or focus that mounted it, for Radix to have once it is there.
+  const pending = useRef<SyntheticEvent | null>(null)
+  const mounted = armed || open !== undefined
+
+  // The control's own ref too, as a menu gives one to its item.
+  const childRef = (children.props as { ref?: Ref<HTMLElement> }).ref
+  const elementRef = useCallback((node: HTMLElement | null) => {
+    element.current = node
+    setRef(ref, node)
+    setRef(childRef, node)
+  }, [ref, childRef])
+
+  useEffect(() => {
+    const event = pending.current
+    pending.current = null
+    if (!event || !armed) return
+    // The pointer may have left while it mounted.
+    if (event.type === 'pointermove' && !(pointerOver instanceof Node && element.current?.contains(pointerOver))) return
+    radix.current[event.type === 'focus' ? 'onFocus' : 'onPointerMove']?.(event)
+  }, [armed])
+
+  const arm = (event: SyntheticEvent) => {
+    pending.current = event
+    setArmed(true)
+  }
+  const own: Handlers = {
+    onPointerMove: event => {
+      if (mounted) radix.current.onPointerMove?.(event)
+      else if ((event as PointerEvent).pointerType !== 'touch') arm(event)
+    },
+    onPointerLeave: event => {
+      if (mounted) radix.current.onPointerLeave?.(event)
+      else pending.current = null
+    },
+    onFocus: event => {
+      if (mounted) radix.current.onFocus?.(event)
+      // Focus given back, or given by a list to the row under the pointer, shows nothing at once.
+      else if (!focusNotShown(event.currentTarget)) arm(event)
+    },
+  }
+  for (const name of ['onPointerDown', 'onBlur', 'onClick'] as const) own[name] = event => radix.current[name]?.(event)
+  const merged = mergeProps(mergeProps(own, props), children.props as Record<string, unknown>)
+  const control = cloneElement(children, { ...merged, ref: elementRef } as object)
+
+  return (
+    <>
+      {control}
+      {mounted && (
+        <TooltipBody text={text} detail={detail} placement={placement} open={open} whenCut={whenCut} forward={{ target: element, handlers: radix }}>
+          {children}
+        </TooltipBody>
+      )}
+    </>
+  )
+}
+
+// Focus that does not show the tooltip at once, whatever the control.
+function focusNotShown(control: EventTarget) {
+  if (!(control instanceof Node)) return false
+  return Boolean((returning && control.contains(returning)) || (pointerOver instanceof Node && control.contains(pointerOver)))
+}
+
+function TooltipBody({ text, detail, placement = 'above', children, open, whenCut, onPointerMove, onPointerLeave, onFocus, ref, forward, ...props }: TooltipProps & {
+  // The control is rendered by CutName; Radix gets a stand-in that forwards to it.
+  forward?: { target: RefObject<HTMLElement | null>; handlers: RefObject<Handlers> }
+}) {
   const group = useContext(GroupContext)
   const trigger = useRef<HTMLElement | null>(null)
   const triggerRef = useCallback((node: HTMLElement | null) => {
@@ -194,12 +305,6 @@ export function Tooltip({ text, detail, placement = 'above', children, open, whe
   useEffect(() => {
     group?.setActive(current => shown ? owner : current === owner ? null : current)
   }, [group?.setActive, shown, owner])
-
-  // The control is already named by the whole name, and Radix describes it by the
-  // tooltip once more while it is open: a screen reader would say the name twice.
-  useLayoutEffect(() => {
-    if (whenCut && shown) trigger.current?.removeAttribute('aria-describedby')
-  }, [whenCut, shown])
 
   const worthShowing = () => !whenCut || Boolean(text && trigger.current && isCut(trigger.current))
 
@@ -226,8 +331,8 @@ export function Tooltip({ text, detail, placement = 'above', children, open, whe
   // with the mouse waits as the pointer does: Radix opens it from the move.
   const handleFocus = (event: FocusEvent<HTMLButtonElement>) => {
     onFocus?.(event)
-    if (returning && event.currentTarget.contains(returning)) event.preventDefault()
-    else if (pointerOver instanceof Node && event.currentTarget.contains(pointerOver)) event.preventDefault()
+    // The control, also when the focus comes to Radix only once it has mounted.
+    if (trigger.current && focusNotShown(trigger.current)) event.preventDefault()
     else if (!worthShowing()) event.preventDefault()
   }
 
@@ -268,7 +373,12 @@ export function Tooltip({ text, detail, placement = 'above', children, open, whe
       <RadixTooltip.Trigger
         asChild
         ref={triggerRef}
-        onPointerMove={handlePointerMove} onPointerLeave={handlePointerLeave} onFocus={handleFocus} {...props}>{children}</RadixTooltip.Trigger>
+        onPointerMove={handlePointerMove} onPointerLeave={handlePointerLeave} onFocus={handleFocus} {...props}>
+        {/* The control is the trigger. It is named by the whole name already, so the
+            stand-in does not let Radix describe it by the tooltip: a screen reader
+            would say the name twice. */}
+        {forward ? <Forward target={forward.target} handlers={forward.handlers} /> : children}
+      </RadixTooltip.Trigger>
       <RadixTooltip.Portal>
         <RadixTooltip.Content
           ref={content}
