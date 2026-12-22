@@ -12,7 +12,8 @@ import pytest
 import pipeline_workers
 from app.services import pipeline_process
 from app.services.pipeline_process import (
-    PipelineCancelled, PipelineInterrupted, _pipeline_worker, run_pipeline_process,
+    UNREPORTED_ERROR_EXIT_CODE, PipelineCancelled, PipelineInterrupted, _pipeline_worker, run_pipeline_process,
+    stopped_from_outside,
 )
 from app.services.job_errors import JobFailed
 from app.services.transcription_service import AlignmentModelMissingError
@@ -119,6 +120,54 @@ def test_child_terminated_from_outside_is_an_interruption_not_an_error():
 def test_child_dying_without_a_result_is_an_error():
     with pytest.raises(RuntimeError, match="exited unexpectedly.*3"):
         _run(pipeline_workers.crashing_worker)
+
+
+def test_a_child_that_ends_without_a_word_is_judged_by_its_own_exit_code():
+    """Its pipe closes a moment before the process is gone. The backend must not
+    stop it meanwhile and take its own SIGTERM for one from outside."""
+    with pytest.raises(RuntimeError, match="exited unexpectedly.*3"):
+        _run(pipeline_workers.silent_worker)
+
+
+def test_a_child_that_has_to_be_stopped_is_an_error_not_an_interruption(monkeypatch):
+    monkeypatch.setattr(pipeline_process, "_EXIT_TIMEOUT", 0.2)
+    with pytest.raises(RuntimeError, match="stopped responding"):
+        _run(pipeline_workers.hung_worker)
+
+
+def test_an_unreported_exception_in_the_child_is_an_error(capfd):
+    """Not exit code 1, Python's usual one: on Windows that is End task."""
+    with pytest.raises(RuntimeError, match=f"exited unexpectedly.*{UNREPORTED_ERROR_EXIT_CODE}"):
+        _run(pipeline_workers.raising_worker)
+    assert "ValueError: not reported" in capfd.readouterr().err
+
+
+@pytest.mark.parametrize("code, started, expected", [
+    (0x40010004, True, True),    # sign-out, restart, shutdown
+    (0x40010004, False, True),
+    (0xFFFFFFFF, True, True),    # Stop-Process
+    (0xFFFFFFFF, False, True),
+    (1, True, True),             # Task Manager, taskkill /F
+    (1, False, False),           # Python that did not start
+    (3221225477, True, False),   # access violation
+    (3221226505, True, False),   # abort
+    (UNREPORTED_ERROR_EXIT_CODE, True, False),
+    (3, True, False),
+    (0, True, False),
+])
+def test_what_stopped_from_outside_means_on_windows(code, started, expected):
+    assert stopped_from_outside(code, started, windows=True) is expected
+
+
+@pytest.mark.parametrize("code, expected", [(-15, True), (-2, True), (-9, False), (-11, False), (1, False), (0x40010004, False)])
+def test_what_stopped_from_outside_means_elsewhere(code, expected):
+    assert stopped_from_outside(code, True, windows=False) is expected
+
+
+def test_end_task_on_windows_is_an_interruption(monkeypatch):
+    monkeypatch.setattr(pipeline_process, "_WINDOWS", True)
+    with pytest.raises(PipelineInterrupted):
+        _run(pipeline_workers.exit_1_worker)
 
 
 # ── The real worker, called in-process with a fake connection ─────────────────

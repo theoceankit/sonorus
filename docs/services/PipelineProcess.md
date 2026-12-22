@@ -42,13 +42,14 @@ Messages from the child (over a `Pipe`):
 
 | Message | Result in the backend |
 |---|---|
+| `("started",)` | the child runs: the first message of all, it only matters for the exit codes below |
 | `("progress", step)` | `on_progress(step)`: a step starts (`app/services/job_steps.py`) |
 | `("share", value)` | `on_progress.share(value)`: 0…1 of the step done |
 | `("text", [{start, end, text}])` | `on_progress.text(fragments)`: Whisper's text of a chunk, as it is decoded ([Transcription Service](TranscriptionService.md)) |
 | `("done", analysis)` | returned |
 | `("failed", error_code, message, language)` | `JobFailed(error_code, message, language)`: a failure with a code, which the queue stores as the job's `error_code` |
 | `("error", type_name, message)` | `RuntimeError(message)` |
-| none, child killed by SIGTERM / SIGINT / SIGHUP | `PipelineInterrupted` (a `PipelineCancelled`): stopped from outside, not a failure |
+| none, child [stopped from outside](#stopped-from-outside) | `PipelineInterrupted` (a `PipelineCancelled`), not a failure |
 | none, child exited otherwise (e.g. the OOM killer's SIGKILL) | `RuntimeError("Transcription process exited unexpectedly (code N)")` |
 
 The child tells a coded failure from any other with `job_error_code()` (`app/services/job_errors.py`), which imports nothing heavy: it still works when the ML imports were what failed. The codes and how running out of memory is recognized: [Transcription Queue → Worker](TranscriptionQueue.md#worker). A death without a message, such as the OOM killer's SIGKILL, has no code.
@@ -60,7 +61,20 @@ The child starts in `_child_main()`:
 - On POSIX it calls `os.setsid()`, and it ignores SIGINT. Ctrl+C in a terminal or a signal to the backend's process group goes through the backend's shutdown, which stops the child and keeps its job in the queue — a child dying first would otherwise fail the job.
 - A **lifeline** pipe: the backend holds the write end and never writes. If the backend dies without stopping the child (SIGKILL, crash), the pipe closes and the child exits at once instead of holding the GPU until the job ends.
 
-A signal sent to every process (session logout, system shutdown) still reaches the child; that death is `PipelineInterrupted` and the job goes back to `waiting`.
+### Stopped from outside
+
+A session logout, a system shutdown or a task manager can still end the child. That death is `PipelineInterrupted` and the job goes back to `waiting`. `stopped_from_outside()` tells it from a failure by the exit code:
+
+| System | Exit code | Who |
+|---|---|---|
+| Linux, macOS | SIGTERM, SIGINT, SIGHUP | logout, shutdown, a task manager |
+| Windows | `0x40010004` | sign-out, restart, shutdown |
+| Windows | `0xFFFFFFFF` | PowerShell's `Stop-Process` |
+| Windows | `1`, once the child has started | Task Manager's **End task**, `taskkill /F` |
+
+Python itself exits with `1` when it fails to start, so before `("started",)` that code is a failure. After it the child never uses `1` on its own: an exception it could not report is printed and ends it with `70`. Crashes have codes of their own (`0xC0000005` for an access violation).
+
+The pipe of a dying child closes a moment before the process is gone. The backend waits up to 5 s for it to exit by itself, so the code it reads is the child's own; a child that has to be stopped after that is a failure.
 
 ML modules are imported inside the worker, not at module level: the spawned child imports this module first, and warnings are silenced before those libraries load and again after (Lightning resets its logger levels on import).
 
