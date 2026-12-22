@@ -26,7 +26,7 @@ from app.logger import get_logger
 
 log = get_logger("DB")
 
-LATEST = 12
+LATEST = 13
 
 # Made once, before a database of an earlier release is first brought up to
 # the chain; never overwritten.
@@ -545,6 +545,24 @@ def _step_12(conn) -> None:
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_notes_job ON notes(job_id)")
 
 
+def _step_13(conn) -> None:
+    """Folders of recordings (TranscriptStorageService.create_folder). A recording
+    is in one, or in none: folder_id NULL, as every recording before this step.
+    name_key is the name as it is compared, in one case and one Unicode form
+    (SQLite's NOCASE knows ASCII letters only). Ids are never given again: the
+    UI keeps the ids of the unfolded folders."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS folders (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            name       TEXT NOT NULL,
+            name_key   TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL
+        )
+    """)
+    if "folder_id" not in _columns(conn, "transcriptions"):
+        conn.execute("ALTER TABLE transcriptions ADD COLUMN folder_id INTEGER REFERENCES folders(id)")
+
+
 def _drop_old_counters(conn) -> None:
     conn.execute("DROP TABLE _ts_schema_version")
     conn.execute("DELETE FROM _meta WHERE key IN ('schema_version', 'm001_uuid_speakers')")
@@ -563,4 +581,5 @@ STEPS = {
     10: _step_10,
     11: _step_11,
     12: _step_12,
+    13: _step_13,
 }

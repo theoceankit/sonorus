@@ -39,6 +39,8 @@ class TranscriptListItem(BaseModel):
     opened: bool
     # The place in Pinned, the smallest on top; null when not pinned.
     pinned: int | None = None
+    # The folder it is in (GET /folders); null for none.
+    folder_id: int | None = None
     # The recording has a note; the delete dialog says it goes too.
     has_note: bool
     # How many segments the user corrected (speaker_edited or text_edited):
@@ -154,6 +156,31 @@ class TranscriptsPinnedRequest(TranscriptIdsRequest):
 class PinOrderRequest(BaseModel):
     """Every pinned recording, top first."""
     ids: list[int] = Field(max_length=10000)
+
+
+class TranscriptsFolderRequest(TranscriptIdsRequest):
+    """folder_id null: out of the folder each is in."""
+    folder_id: int | None
+
+
+class Folder(BaseModel):
+    """A folder of recordings."""
+    id: int
+    name: str
+
+
+class FolderRenameRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+
+    @field_validator('name', mode='before')
+    @classmethod
+    def strip_name(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+
+class FolderCreateRequest(FolderRenameRequest):
+    """transcript_ids: the recordings moved into the new folder."""
+    transcript_ids: list[int] = Field(default=[], max_length=10000)
 
 
 class TranscriptUpdateRequest(BaseModel):
@@ -297,6 +324,7 @@ RefusalCode = Literal[
     "transcript_busy", "transcript_already_diarized", "transcript_without_language", "job_settings_fixed",
     "mic_permission_denied", "mic_permission_unanswered",
     "pin_order_stale", "merge_needs_two", "merge_speakers_differ", "job_has_recording",
+    "folder_name_taken",
 ]
 
 HandleFormat = Literal["first.last", "f.last", "first.l"]
