@@ -1,8 +1,11 @@
 name: Docs
 
 # Builds the docs site (website/, texts from docs/) and publishes it on GitHub
-# Pages. Started by hand only: the site changes when someone decides to publish it.
+# Pages. Runs when a release is published, from that release's tag, so the site
+# describes the version people download; can also be started by hand.
 on:
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:

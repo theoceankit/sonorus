@@ -129,7 +129,9 @@ Output in `dist/`. For macOS builds on an arm64 machine, add `--arm64` to get on
 
 The docs site is Docusaurus in `website/`, with the texts of `docs/`. It is docs only: Get started (`docs/introduction/intro.md`) is the root page, and there is no landing page. It is published on GitHub Pages at `https://theoceankit.github.io/sonorus/`, so `baseUrl` is `/sonorus/` and the local server serves under it too (`http://localhost:3000/sonorus/`).
 
-The **Docs** workflow (`.github/workflows/docs.yml`) builds the site and deploys it. It runs only when started by hand (**Actions → Docs → Run workflow**), from the branch it is started on, normally `main`. The build fails on a broken link. Pages must be set to **Source: GitHub Actions** in the repository settings once.
+The **Docs** workflow (`.github/workflows/docs.yml`) builds the site and deploys it. It runs when a release is published (the draft from the Build workflow turned into a release) and builds the docs of that release's tag, so the site matches the version people download. It can also be started by hand (**Actions → Docs → Run workflow**), from the branch it is started on, normally `main`, to publish a docs fix between releases. The build fails on a broken link.
+
+Set up once in the repository settings: Pages with **Source: GitHub Actions**, and in **Environments → github-pages → Deployment branches and tags** the branch `main` and the tag rule `v*`, or the deployment of a release is refused.
 
 ---
 
