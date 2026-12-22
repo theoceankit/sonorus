@@ -161,6 +161,9 @@ and reads what they hold, so the file lists exactly what ships:
   the diarization model's `NOTICE`, the Inter font, NLTK's Punkt data, Electron and, on Windows, the
   C++ runtime DLLs. On macOS it also copies Electron's `LICENSES.chromium.html` into
   `licenses/electron/`; on Linux and Windows electron-builder keeps it next to the program.
+  The licences of Electron and Chromium come with the Electron binary in `node_modules/electron/dist`,
+  which `npm ci` does not download: the script asks the `electron` package for its binary first, and
+  the package downloads it when it is missing.
 
 A package without a licence the script can name and quote stops the build. The few wheels and npm
 packages that name their licence but ship no licence file are listed in `PYTHON_EXCEPTIONS` and
