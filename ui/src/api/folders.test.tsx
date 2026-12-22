@@ -90,6 +90,25 @@ describe('the hooks', () => {
     expect(inFolder(await client.listTranscripts(), 1).map(row => row.id)).toEqual([2, 5, 4])
   })
 
+  test('orders given in quick succession are sent one after another, and the last one stays', async () => {
+    const { client, result } = await setup({ folders: [{ id: 1, name: 'Acme', recordings: [2, 4, 5] }] })
+    const [first, last] = [[5, 4, 2], [4, 5, 2]]
+    const reorder = client.reorderFolder
+    let answer = () => {}
+    const send = vi.spyOn(client, 'reorderFolder').mockImplementationOnce(async (id, ids) => {
+      await new Promise<void>(resolve => { answer = resolve })
+      return reorder(id, ids)
+    })
+    act(() => result.current.reorder.mutate({ folderId: 1, transcriptIds: first }))
+    await waitFor(() => expect(send).toHaveBeenCalledOnce())
+    act(() => result.current.reorder.mutate({ folderId: 1, transcriptIds: last }))
+    await waitFor(() => expect(inFolder(result.current.list!, 1).map(row => row.id)).toEqual(last))
+    expect(send).toHaveBeenCalledOnce()
+    answer()
+    await waitFor(() => expect(result.current.reorder.isSuccess).toBe(true))
+    expect(inFolder(await client.listTranscripts(), 1).map(row => row.id)).toEqual(last)
+  })
+
   test('a new folder comes with its recordings', async () => {
     const { result, folderOf, names } = await setup()
     await act(() => result.current.create.mutateAsync({ name: 'Board', transcriptIds: [4] }))
