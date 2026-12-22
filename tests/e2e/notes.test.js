@@ -279,3 +279,53 @@ test('the arrow of a tooltip overlaps its plate', async t => {
     if (side === 'top') await tooltip.waitFor({ state: 'detached' })
   }
 })
+
+// A new file waiting in the queue has a note too, written to its job: it opens on the
+// Notes tab, the note is there after the app starts again, and removing the job says
+// its notes go with it.
+test('a file waiting in the queue has a note, kept until its job is removed', async t => {
+  const fs = require('fs')
+  const path = require('path')
+  const { stubOpenFiles } = require('./harness')
+  const app = await startApp()
+  t.after(app.stop)
+  let page = app.page
+
+  const file = path.join(app.dataDir, 'import', 'Team call.wav')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.copyFileSync(path.join(app.dataDir, 'recordings', 'design-review.wav'), file)
+  await stubOpenFiles(app.app, [file])
+  await page.getByRole('button', { name: 'New recording' }).click()
+  await page.getByRole('dialog', { name: 'New recording' }).getByRole('button', { name: 'Import files' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Import files' })
+  await dialog.getByRole('button', { name: 'Choose files' }).click()
+  await dialog.getByRole('list', { name: 'Files to import' }).getByText('Team call.wav').waitFor()
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  const [job] = (await api('GET', '/queue')).jobs
+
+  const queue = () => page.getByRole('region', { name: 'This week' })
+  const inspector = () => page.getByRole('region', { name: 'Inspector' })
+  const openJob = async () => {
+    await queue().getByRole('button', { name: 'Paused Team call' }).click()
+    await page.getByRole('main', { name: 'Transcript' }).getByRole('heading', { level: 1, name: 'Team call' }).waitFor()
+    await assertEventually(async () => await inspector().getByRole('tab', { name: 'Notes' }).getAttribute('aria-selected') === 'true', 'the job opens on Notes')
+  }
+  await openJob()
+  await inspector().getByRole('textbox', { name: 'Notes' }).click()
+  await page.keyboard.type('Questions for the call')
+  await assertEventually(async () => JSON.stringify((await api('GET', `/queue/jobs/${job.id}/note`)).content ?? {}).includes('Questions for the call'), 'the note is saved to the job')
+  assert.equal((await api('GET', '/queue')).jobs[0].has_note, true)
+
+  page = await app.relaunch()
+  await openJob()
+  await inspector().getByText('Questions for the call', { exact: true }).waitFor()
+
+  await queue().getByRole('button', { name: 'More' }).click()
+  await page.getByRole('menuitem', { name: 'Remove from queue' }).click()
+  const confirm = page.getByRole('alertdialog')
+  await confirm.getByText("The job, its notes and the app's copy of the file will be deleted. Your original file is kept.").waitFor()
+  await confirm.getByRole('button', { name: 'Remove' }).click()
+  await queue().getByRole('button', { name: /Team call/ }).waitFor({ state: 'detached' })
+  await assert.rejects(api('GET', `/queue/jobs/${job.id}/note`), /: 404 /, 'the note went with the job')
+})

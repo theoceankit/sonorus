@@ -1169,6 +1169,22 @@ describe('the page of a live recording', () => {
     expect(row().getAttribute('aria-current')).toBe('true')
   })
 
+  test('its note is written to its job, with the time since it started', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { client } = await start()
+    const inspector = screen.getByRole('region', { name: 'Inspector' })
+    await waitFor(() => expect(within(inspector).getByRole('tab', { name: 'Notes' }).getAttribute('aria-selected')).toBe('true'))
+    const box = await within(inspector).findByRole('textbox', { name: 'Notes' })
+    await act(async () => { await vi.advanceTimersByTimeAsync(65_000) })
+    const time = within(inspector).getByRole('button', { name: 'Insert player time' })
+    expect(time.hasAttribute('disabled')).toBe(false)
+    await userEvent.click(time)
+    const editor = (box as HTMLElement & { editor: { getJSON: () => unknown } }).editor
+    expect(JSON.stringify(editor.getJSON())).toMatch(/"seconds":6[5-7]/)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+    await waitFor(async () => expect((await client.getJobNote(control.jobId!)).content).not.toBeNull())
+  })
+
   test('stopped, it is the job in the queue, then its transcript once the job is done', async () => {
     const { panel, rerender } = await start()
     const jobId = control.jobId!

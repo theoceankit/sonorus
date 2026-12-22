@@ -5,7 +5,8 @@ import type { JSONContent } from '@tiptap/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { ApiProvider } from '../../api/ApiProvider'
 import { ApiError } from '../../api/client'
-import { DESIGN_REVIEW_ID, SPEAKER_IDS, WEEKLY_SYNC_ID } from '../../api/fixtures/data'
+import { DESIGN_REVIEW_ID, QUEUE_JOB, SPEAKER_IDS, WEEKLY_SYNC_ID, queueSnapshot } from '../../api/fixtures/data'
+import { useQueueEventsSync } from '../../api/queries'
 import { createFixtureClient, type FixtureOptions } from '../../api/fixtures/fixture-client'
 import { dismissAllToasts } from '../../components/Toast/toast-store'
 import { OverlayProvider } from '../../OverlayProvider'
@@ -738,5 +739,73 @@ describe('a note changed elsewhere', () => {
     client.writeNoteElsewhere(DESIGN_REVIEW_ID, doc('Mine', 'Missed'), { unheard: true })
     act(() => { client.setConnected(true) })
     await waitFor(() => expect(paragraphs(editor)).toBe('Mine|Missed'))
+  })
+})
+
+describe('the note of a new file in the queue', () => {
+  type Done = { jobId: string; transcriptId: number } | null
+  const SWAP = 'Swap transcript and notes'
+  const text = (words: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: words }] }] })
+  async function start({ settings }: { settings?: Partial<ElectronSettings> } = {}) {
+    atWidth(1200)
+    const client = createFixtureClient()
+    client.playEvents({ steps: [{ afterMs: 0, event: queueSnapshot({ jobs: [{ ...QUEUE_JOB, id: 'q', title: 'Queued call' }] }) }] })
+    await vi.waitFor(async () => expect((await client.getQueue()).jobs).toHaveLength(1))
+    const electron = createMockElectronAPI()
+    if (settings) await electron.writeSettings({ ...(await electron.readSettings()), ...settings })
+    window.electronAPI = electron
+    function Synced({ jobDone }: { jobDone: Done }) {
+      useQueueEventsSync()
+      return <EditorScreen initialSelectedId={WEEKLY_SYNC_ID} jobDone={jobDone} />
+    }
+    const tree = (jobDone: Done) => <ApiProvider client={client}><OverlayProvider><Synced jobDone={jobDone} /></OverlayProvider></ApiProvider>
+    const view = render(tree(null))
+    const queue = await screen.findByRole('region', { name: 'This week' })
+    await userEvent.click(within(queue).getByRole('button', { name: /Queued call$/ }))
+    await waitFor(() => expect(within(center()).getByText('Queued call')).toBeTruthy())
+    return { client, rerender: (jobDone: Done) => view.rerender(tree(jobDone)) }
+  }
+
+  test('opens on Notes, whose note is saved to the job; the clock has no time to give', async () => {
+    const { client } = await start()
+    await waitFor(() => expect(tab('Notes').getAttribute('aria-selected')).toBe('true'))
+    const editor = await editorIn(inspector())
+    act(() => { editor.commands.insertContent('Agenda') })
+    await waitFor(async () => expect((await client.getJobNote('q')).content).toEqual(text('Agenda')), { timeout: 3000 })
+    await waitFor(async () => expect((await client.getQueue()).jobs[0].has_note).toBe(true))
+    expect(within(inspector()).getByRole('button', { name: 'Insert player time' }).hasAttribute('disabled')).toBe(true)
+    await userEvent.click(tab('Speakers'))
+    expect(within(inspector()).getByText('Speakers will be here once the recording is transcribed')).toBeTruthy()
+  })
+
+  test('swaps with the job: the note in the centre under the title, the job in the Transcript tab', async () => {
+    await start()
+    const editor = await editorIn(inspector())
+    act(() => { editor.commands.insertContent('Not saved yet') })
+    await userEvent.click(within(inspector()).getByRole('button', { name: SWAP }))
+    const inCentre = await editorIn(center())
+    expect(inCentre.getText()).toBe('Not saved yet')
+    expect(within(center()).getByText('Queued call')).toBeTruthy()
+    expect(tab('Transcript').getAttribute('aria-selected')).toBe('true')
+    // The job without its header: the title is over the note.
+    expect(within(inspector()).queryByRole('heading', { level: 1 })).toBeNull()
+    await userEvent.click(within(inspector()).getByRole('button', { name: SWAP }))
+    expect((await editorIn(inspector())).getText()).toBe('Not saved yet')
+    expect(within(center()).getByRole('heading', { level: 1, name: 'Queued call' })).toBeTruthy()
+  })
+
+  test('once the job is done, its recording opens with the note, and what was typed since is saved to it', async () => {
+    const { client, rerender } = await start()
+    const editor = await editorIn(inspector())
+    act(() => { editor.commands.insertContent('Agenda') })
+    await waitFor(async () => expect((await client.getJobNote('q')).version).not.toBeNull(), { timeout: 3000 })
+    act(() => { editor.commands.insertContent(' and more') })
+    client.playEvents({ steps: [{ afterMs: 0, event: { type: 'job_done', job_id: 'q', title: 'Queued call', transcript_id: DESIGN_REVIEW_ID } }] })
+    await waitFor(async () => expect((await client.getNote(DESIGN_REVIEW_ID)).content).toEqual(text('Agenda')))
+    rerender({ jobId: 'q', transcriptId: DESIGN_REVIEW_ID })
+    await waitFor(() => expect(within(center()).getByRole('heading', { level: 1, name: 'Design review' })).toBeTruthy())
+    expect(tab('Notes').getAttribute('aria-selected')).toBe('true')
+    expect((await editorIn(inspector())).getText()).toBe('Agenda and more')
+    await waitFor(async () => expect((await client.getNote(DESIGN_REVIEW_ID)).content).toEqual(text('Agenda and more')), { timeout: 3000 })
   })
 })

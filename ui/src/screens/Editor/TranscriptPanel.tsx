@@ -48,7 +48,7 @@ import { cx } from '../../styles/cx'
 import { IconButton } from '../../components/IconButton/IconButton'
 import { InspectorActions } from '../../components/Inspector/inspector-actions'
 import { Tooltip, TooltipGroup } from '../../components/Tooltip/Tooltip'
-import { SWAP_LABEL } from '../../components/NotesPanel/swap'
+import { SwapInTabRow } from './SwapInTabRow'
 import styles from './TranscriptPanel.module.css'
 
 export interface SpeakerMenuTarget {
@@ -480,20 +480,5 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
         />
       )}
     </div>
-  )
-}
-
-// Swap transcript and notes, in the row of the tabs of the right panel, as the note
-// puts its buttons there in the Notes tab.
-function SwapInTabRow({ onSwap }: { onSwap?: () => void }) {
-  const tabRow = useContext(InspectorActions)
-  if (!tabRow || !onSwap) return null
-  return createPortal(
-    <TooltipGroup group={tabRow.tooltips}>
-      <Tooltip text={SWAP_LABEL} placement="below">
-        <IconButton icon="swap" size="small" label={SWAP_LABEL} onClick={onSwap} />
-      </Tooltip>
-    </TooltipGroup>,
-    tabRow.element,
   )
 }

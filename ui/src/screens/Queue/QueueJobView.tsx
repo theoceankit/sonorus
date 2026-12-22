@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode, type UIEvent } from 'react'
 import { ScrollBar } from '../../components/ScrollBar/ScrollBar'
 import { TranscriptHeader } from '../../components/TranscriptHeader/TranscriptHeader'
+import { SwapInTabRow } from '../Editor/SwapInTabRow'
 import { JobStatus, type JobStatusProps } from './JobStatus'
 import { JobStep } from './JobStep'
 import { useStickToBottom } from './stick-to-bottom'
@@ -19,24 +20,30 @@ export interface QueueJobViewProps {
   // made of itself while it recorded. The view scrolls as a
   // transcript does: once the header has gone, a compact bar stands in for it.
   children?: ReactNode
+  // Side: in the right panel, with the note in the centre and its title over it; the
+  // status and the text without the header, and Swap transcript and notes in the row of
+  // the tabs (onSwap).
+  placement?: 'centre' | 'side'
+  onSwap?: () => void
 }
 
 // The centre for a new file in the queue: the screen of a recording before it has a
 // transcript, its header and the job's status under it as a recording with a job has.
-export function QueueJobView({ title, date, language, job, menu, children }: QueueJobViewProps) {
+export function QueueJobView({ title, date, language, job, menu, children, placement = 'centre', onSwap }: QueueJobViewProps) {
+  const side = placement === 'side'
   const [scroll, setScroll] = useState<HTMLElement | null>(null)
   const top = useRef<HTMLDivElement>(null)
   const [stuck, setStuck] = useState(false)
   useStickToBottom(scroll)
   const onScroll = (event: UIEvent<HTMLDivElement>) => {
-    setStuck(event.currentTarget.scrollTop > (top.current?.offsetHeight ?? 0))
+    if (!side) setStuck(event.currentTarget.scrollTop > (top.current?.offsetHeight ?? 0))
   }
   const running = job.status === 'running'
   return (
     <div className={styles.queueJobView}>
       <div ref={setScroll} className={styles.scroll} onScroll={onScroll}>
         <div ref={top}>
-          <TranscriptHeader title={title} date={date} language={language} jobMenu={menu} inQueue />
+          {!side && <TranscriptHeader title={title} date={date} language={language} jobMenu={menu} inQueue />}
           <JobStatus {...job} />
         </div>
         {children != null && <div className={styles.text}>{children}</div>}
@@ -52,6 +59,7 @@ export function QueueJobView({ title, date, language, job, menu, children }: Que
         />
       )}
       <ScrollBar area={scroll} />
+      {side && <SwapInTabRow onSwap={onSwap} />}
     </div>
   )
 }

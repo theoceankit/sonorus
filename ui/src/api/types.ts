@@ -10,6 +10,9 @@ export type Note = Schemas['NoteResponse']
 export type NoteDocument = NonNullable<Note['content']>
 export type NoteSaved = Schemas['NoteSaved']
 export type NoteWriter = Schemas['NoteWriterResponse']
+// Whose note: a recording (its id) or a new file in the queue before it is one (its
+// job's id, a live recording's from its start). Job ids are UUIDs, never numbers.
+export type NoteOwner = number | string
 // A run of words the user marked, in pieces by segment, and its comment (null without one).
 export type Highlight = Schemas['HighlightResponse']
 export type HighlightPoint = Schemas['HighlightPoint']

@@ -116,6 +116,13 @@ export function createBackendClient(options: BackendClientOptions = {}): ApiClie
     deleteNote: (id, version) => send(http.DELETE('/transcripts/{transcript_id}/note', {
       params: { path: { transcript_id: id }, query: { ...(version !== null && { version }), writer_kind: EDITOR.kind } },
     })),
+    getJobNote: job_id => send(http.GET('/queue/jobs/{job_id}/note', { params: { path: { job_id } } })),
+    saveJobNote: (job_id, content, version) => send(http.PUT('/queue/jobs/{job_id}/note', {
+      params: { path: { job_id } }, body: { content, version, writer: EDITOR },
+    })),
+    deleteJobNote: (job_id, version) => send(http.DELETE('/queue/jobs/{job_id}/note', {
+      params: { path: { job_id }, query: { ...(version !== null && { version }), writer_kind: EDITOR.kind } },
+    })),
     updateSegmentText: (id, start, text) => send(http.PATCH('/transcripts/{transcript_id}/segments/{start}/text', { ...segment(id, start), body: { text } })),
     deleteSegment: (id, start) => send(http.DELETE('/transcripts/{transcript_id}/segments/{start}', segment(id, start))),
     listHighlights: id => send(http.GET('/transcripts/{transcript_id}/highlights', transcript(id))),

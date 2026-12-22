@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { ApiError } from '../../api/client'
-import type { NoteDocument } from '../../api/types'
+import type { NoteDocument, NoteOwner } from '../../api/types'
 import { createNoteAutosave, type NoteAutosaveOptions } from './note-autosave'
 
 const p = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
@@ -10,10 +10,10 @@ const conflict = () => new ApiError(409, 'The note changed since this version: r
 
 // The backend's notes with their versions, and what the editor holds (the cache).
 function backend() {
-  const notes = new Map<number, { content: NoteDocument; version: number }>()
+  const notes = new Map<NoteOwner, { content: NoteDocument; version: number }>()
   let last = 0
-  const cache = new Map<number, NoteDocument>()
-  const write = vi.fn(async (id: number, content: NoteDocument | null, version: number | null): Promise<number | null> => {
+  const cache = new Map<NoteOwner, NoteDocument>()
+  const write = vi.fn(async (id: NoteOwner, content: NoteDocument | null, version: number | null): Promise<number | null> => {
     if ((notes.get(id)?.version ?? null) !== version) throw conflict()
     if (content === null) {
       notes.delete(id)
@@ -22,12 +22,12 @@ function backend() {
     notes.set(id, { content, version: ++last })
     return last
   })
-  const read = vi.fn(async (id: number) => {
+  const read = vi.fn(async (id: NoteOwner) => {
     const note = notes.get(id)
     return { content: note?.content ?? null, version: note?.version ?? null }
   })
   // Another writer: an agent through MCP.
-  const elsewhere = (id: number, content: NoteDocument | null) => {
+  const elsewhere = (id: NoteOwner, content: NoteDocument | null) => {
     if (content === null) notes.delete(id)
     else notes.set(id, { content, version: ++last })
     return notes.get(id)?.version ?? null
@@ -38,16 +38,16 @@ function backend() {
 function setup(options: Partial<NoteAutosaveOptions> = {}, server = backend()) {
   const onFailure = vi.fn()
   const onConflict = vi.fn()
-  const apply = vi.fn((id: number, content: NoteDocument) => { server.cache.set(id, content) })
+  const apply = vi.fn((id: NoteOwner, content: NoteDocument) => { server.cache.set(id, content) })
   const saver = createNoteAutosave({
     write: server.write, read: server.read, local: id => server.cache.get(id), apply, onFailure, onConflict, ...options,
   })
   // The editor: what it types is in the cache at once, and saved after the delay.
-  const type = (id: number, content: NoteDocument) => {
+  const type = (id: NoteOwner, content: NoteDocument) => {
     server.cache.set(id, content)
     saver.change(id, content)
   }
-  const open = (id: number) => {
+  const open = (id: NoteOwner) => {
     const note = server.notes.get(id)
     server.cache.set(id, note?.content ?? EMPTY)
     saver.loaded(id, { content: note?.content ?? null, version: note?.version ?? null })
@@ -122,7 +122,7 @@ describe('saving a note', () => {
   test('one request at a time: a change during a save goes after it, newest only', async () => {
     const server = backend()
     let finish!: () => void
-    const write = vi.fn(async (id: number, content: NoteDocument | null, version: number | null) => {
+    const write = vi.fn(async (id: NoteOwner, content: NoteDocument | null, version: number | null) => {
       await new Promise<void>(resolve => { finish = resolve })
       return server.write(id, content, version)
     })
@@ -211,7 +211,7 @@ describe('a note changed elsewhere', () => {
   test('typing during the read is not lost', async () => {
     const server = backend()
     let answer!: () => void
-    const read = vi.fn(async (id: number) => {
+    const read = vi.fn(async (id: NoteOwner) => {
       await new Promise<void>(resolve => { answer = resolve })
       return server.read(id)
     })
@@ -308,7 +308,7 @@ describe('when saving fails', () => {
 
   test('a change made while a save fails is kept over the failed one', async () => {
     let fail!: (error: Error) => void
-    const write = vi.fn((_id: number, _doc: NoteDocument | null, _version: number | null) => new Promise<number | null>((_resolve, reject) => { fail = reject }))
+    const write = vi.fn((_id: NoteOwner, _doc: NoteDocument | null, _version: number | null) => new Promise<number | null>((_resolve, reject) => { fail = reject }))
     const { saver, open, type } = setup({ write })
     open(1)
     type(1, doc('a'))
@@ -343,6 +343,54 @@ describe('when saving fails', () => {
     type(1, doc('a'))
     await saver.flush()
     expect(onFailure).not.toHaveBeenCalled()
+    expect(saver.pending()).toBe(false)
+  })
+})
+
+describe('a job whose transcript takes its note', () => {
+  const JOB = 'job-1'
+
+  test('what is typed and not saved yet goes to the recording, from the version the job had', async () => {
+    const { saver, write, open, type, notes } = setup()
+    open(JOB)
+    type(JOB, doc('a'))
+    await saver.flush()
+    type(JOB, doc('ab'))
+    // The backend's save: the recording has the note, with its version.
+    notes.set(7, notes.get(JOB)!)
+    saver.rekey(JOB, 7)
+    await saver.flush()
+    expect(write.mock.calls).toEqual([[JOB, doc('a'), null], [7, doc('ab'), 1]])
+    expect(saver.pending()).toBe(false)
+  })
+
+  test('a save to the job on its way gives the recording its version', async () => {
+    const server = backend()
+    let finish!: () => void
+    const write = vi.fn(async (id: NoteOwner, content: NoteDocument | null, version: number | null) => {
+      if (id === JOB) await new Promise<void>(resolve => { finish = resolve })
+      return server.write(id, content, version)
+    })
+    const { saver, open, type } = setup({ write }, server)
+    open(JOB)
+    type(JOB, doc('a'))
+    const first = saver.flush()
+    await vi.advanceTimersByTimeAsync(0)
+    saver.rekey(JOB, 7)
+    finish()
+    await first
+    server.notes.set(7, server.notes.get(JOB)!)
+    type(7, doc('ab'))
+    await saver.flush()
+    // At once, without a refusal of an old version first.
+    expect(write.mock.calls.filter(([id]) => id === 7)).toEqual([[7, doc('ab'), 1]])
+  })
+
+  test('nothing kept of the job: nothing to move', async () => {
+    const { saver, write } = setup()
+    saver.rekey(JOB, 7)
+    await saver.flush()
+    expect(write).not.toHaveBeenCalled()
     expect(saver.pending()).toBe(false)
   })
 })

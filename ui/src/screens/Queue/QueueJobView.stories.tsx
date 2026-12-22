@@ -42,6 +42,9 @@ export const Running: Story = {
   },
 }
 // Detected from the audio: no language in the header.
+// In the right panel, the note in the centre under the title: no header here, and Swap
+// in the row of the tabs (not in this frame).
+export const InRightPanel: Story = { args: { ...view('Design review', { status: 'waiting', statusText: 'Waiting in the queue' }), placement: 'side' } }
 export const NoLanguage: Story = { args: { ...Waiting.args, language: '' } }
 export const Failed: Story = { args: view('Old customer call', { status: 'failed', statusText: 'Transcription failed', error: ERROR }) }
 export const ModelMissing: Story = {

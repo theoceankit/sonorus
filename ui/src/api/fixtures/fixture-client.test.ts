@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { ApiError } from '../client'
 import { effectiveSpeaker, UNASSIGNED, type QueueUpdate, type Segment } from '../types'
 import { BOARDS } from './boards'
-import { DESIGN_REVIEW_ID, GONE_AUDIO_IDS, QUEUE_JOB, queueSnapshot, SPEAKER_IDS, WEEKLY_SYNC_ID } from './data'
+import { DESIGN_REVIEW_ID, GONE_AUDIO_IDS, PLANNING_CALL_ID, QUEUE_JOB, queueSnapshot, SPEAKER_IDS, WEEKLY_SYNC_ID } from './data'
 import { EVENT_SCRIPTS } from './event-scripts'
 import type { ApiClient } from '../client'
 import { BROKEN_MIC, BROKEN_SOURCE, createFixtureClient, NO_MODELS } from './fixture-client'
@@ -209,6 +209,44 @@ describe('changes', () => {
       { type: 'note_changed', transcript_id: DESIGN_REVIEW_ID, job_id: null, version: null, writer: { kind: 'editor', name: null } },
     ])
     stop()
+  })
+
+  test('a new file in the queue has a note of its own, announced with its job id', async () => {
+    const client = createFixtureClient()
+    const events: unknown[] = []
+    const stop = client.subscribeAppEvents(event => events.push(event))
+    const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hi' }] }] }
+    const job = await client.addQueueJob({ audioPath: '/in/a.mp3', whisperModel: null, language: null })
+    expect(await client.getJobNote(job.id)).toEqual({ content: null, updated_at: null, version: null, writer: null })
+    const { version } = await client.saveJobNote(job.id, doc, null)
+    expect((await client.getQueue()).jobs[0].has_note).toBe(true)
+    await expect(client.saveJobNote(job.id, doc, null)).rejects.toMatchObject({ status: 409, code: 'note_version_conflict' })
+    await client.deleteJobNote(job.id, version)
+    expect((await client.getQueue()).jobs[0].has_note).toBe(false)
+    expect(events.filter(e => (e as { type: string }).type === 'note_changed')).toEqual([
+      { type: 'note_changed', transcript_id: null, job_id: job.id, version, writer: { kind: 'editor', name: null } },
+      { type: 'note_changed', transcript_id: null, job_id: job.id, version: null, writer: { kind: 'editor', name: null } },
+    ])
+    await expect(client.getJobNote('no-such-job')).rejects.toMatchObject({ status: 404 })
+    stop()
+  })
+
+  test('the note of a job goes with it, or to its recording once it is done', async () => {
+    vi.useFakeTimers()
+    const client = createFixtureClient()
+    const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Agenda' }] }] }
+    const gone = await client.addQueueJob({ audioPath: '/in/a.mp3', whisperModel: null, language: null })
+    await client.saveJobNote(gone.id, doc, null)
+    await client.deleteQueueJob(gone.id)
+    await expect(client.getJobNote(gone.id)).rejects.toMatchObject({ status: 404 })
+    client.playEvents(EVENT_SCRIPTS.transcribing)
+    await vi.advanceTimersByTimeAsync(10)
+    expect((await client.getQueue()).jobs.map(j => j.id)).toContain(QUEUE_JOB.id)
+    await client.saveJobNote(QUEUE_JOB.id, doc, null)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect((await client.getNote(PLANNING_CALL_ID)).content).toEqual(doc)
+    expect((await client.listTranscripts()).find(t => t.id === PLANNING_CALL_ID)?.has_note).toBe(true)
+    vi.useRealTimers()
   })
 
   test('the weekly sync comes with a note', async () => {

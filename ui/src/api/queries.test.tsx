@@ -248,6 +248,22 @@ describe('the note of a recording', () => {
     await expect(result.current.write(WEEKLY_SYNC_ID, doc, 1)).rejects.toMatchObject({ status: 409 })
   })
 
+  test('a job in the queue: its note through its own route, the queue follows', async () => {
+    const client = createFixtureClient()
+    const job = await client.addQueueJob({ audioPath: '/in/a.mp3', whisperModel: null, language: null })
+    const getJobNote = vi.spyOn(client, 'getJobNote')
+    const { result } = renderHook(() => ({ queue: useQueue(), note: useNote(job.id), write: useWriteNote() }), { wrapper: wrapperFor(client) })
+    await waitFor(() => expect(result.current.note.data).toMatchObject({ content: null, version: null }))
+    expect(getJobNote).toHaveBeenCalledWith(job.id)
+    await waitFor(() => expect(result.current.queue.data?.jobs).toHaveLength(1))
+    let version: number | null = null
+    await act(async () => { version = await result.current.write(job.id, doc, null) })
+    expect(await client.getJobNote(job.id)).toMatchObject({ content: doc, version })
+    await waitFor(() => expect(result.current.queue.data?.jobs[0].has_note).toBe(true))
+    await act(async () => { await result.current.write(job.id, null, version) })
+    await waitFor(() => expect(result.current.queue.data?.jobs[0].has_note).toBe(false))
+  })
+
   test('nothing is asked for without a recording', async () => {
     const client = createFixtureClient()
     const getNote = vi.spyOn(client, 'getNote')

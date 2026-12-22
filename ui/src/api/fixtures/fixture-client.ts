@@ -181,6 +181,40 @@ export function createFixtureClient({
       : [],
   )
   let lastNoteVersion = notes.size
+  // Notes of new files in the queue, by job id, until the job is done or deleted.
+  const jobNotes = new Map<string, StoredNote>()
+  const noteOfJob = (jobId: string) => {
+    const job = queue.jobs.find(j => j.id === jobId)
+    if (job?.kind !== undefined && job.kind !== 'transcribe') {
+      throw new ApiError(409, "This job is over a finished recording: write that recording's note", 'job_has_recording')
+    }
+    if (!job && queue.recording?.job_id !== jobId && !jobNotes.has(jobId)) throw new ApiError(404, 'Job not found')
+  }
+  const hasJobNote = (jobId: string, has: boolean) => {
+    if (queue.jobs.some(j => j.id === jobId && j.has_note !== has)) {
+      emit({ ...queue, jobs: queue.jobs.map(j => (j.id === jobId ? { ...j, has_note: has } : j)) })
+    }
+  }
+  const writeJobNote = (jobId: string, content: NoteDocument | null, expected: number | null | undefined) => {
+    noteOfJob(jobId)
+    const current = jobNotes.get(jobId)?.version ?? null
+    if (expected !== undefined && expected !== current) {
+      throw new ApiError(409, 'The note changed since this version: read it again', 'note_version_conflict')
+    }
+    const writer = EDITOR_WRITER
+    if (content === null) {
+      if (jobNotes.delete(jobId)) {
+        hasJobNote(jobId, false)
+        tellApp({ type: 'note_changed', transcript_id: null, job_id: jobId, version: null, writer })
+      }
+      return null
+    }
+    const saved = { version: ++lastNoteVersion, updated_at: FIXTURE_NOW.toISOString() }
+    jobNotes.set(jobId, { content: structuredClone(content), ...saved, writer })
+    hasJobNote(jobId, true)
+    tellApp({ type: 'note_changed', transcript_id: null, job_id: jobId, version: saved.version, writer })
+    return saved
+  }
   const appListeners = new Set<(event: AppEvent) => void>()
   const tellApp = (event: AppEvent) => appListeners.forEach(listener => listener(structuredClone(event)))
   // As PUT and DELETE of the backend: expected undefined is not checked, null is no note.
@@ -893,6 +927,14 @@ export function createFixtureClient({
     deleteNote: (id, version) => answer(() => {
       writeNote(id, null, version ?? undefined, EDITOR_WRITER)
     }),
+    getJobNote: jobId => answer(() => {
+      noteOfJob(jobId)
+      return jobNotes.get(jobId) ?? { content: null, updated_at: null, version: null, writer: null }
+    }),
+    saveJobNote: (jobId, content, version) => answer(() => writeJobNote(jobId, content, version)!),
+    deleteJobNote: (jobId, version) => answer(() => {
+      writeJobNote(jobId, null, version ?? undefined)
+    }),
     subscribeAppEvents: listener => {
       appListeners.add(listener)
       // As the backend: connected first, later, never during the subscribe.
@@ -1130,6 +1172,7 @@ export function createFixtureClient({
     }),
     deleteQueueJob: jobId => answer(() => {
       if (!queue.jobs.some(j => j.id === jobId)) throw new ApiError(404, 'Job not found')
+      jobNotes.delete(jobId)
       const running = queue.running_job_id === jobId
       emit({
         ...queue,
@@ -1139,6 +1182,7 @@ export function createFixtureClient({
     }),
     deleteQueueJobs: jobIds => answer(() => {
       const gone = new Set(jobIds.filter(id => queue.jobs.some(j => j.id === id)))
+      for (const id of gone) jobNotes.delete(id)
       const running = queue.running_job_id !== null && gone.has(queue.running_job_id)
       emit({
         ...queue,
@@ -1298,6 +1342,17 @@ export function createFixtureClient({
           if (step.event.type === 'job_done' && script.result) {
             data.transcripts = [structuredClone(script.result.item), ...data.transcripts]
             data.details.push(structuredClone(script.result.transcript))
+          }
+          // As the backend's save: the job's note becomes the recording's, as it is, and
+          // its note_changed names both.
+          if (step.event.type === 'job_done') {
+            const { job_id: jobId, transcript_id: transcriptId } = step.event
+            const taken = jobNotes.get(jobId)
+            if (taken) {
+              notes.set(transcriptId, taken)
+              data.transcripts = data.transcripts.map(t => (t.id === transcriptId ? { ...t, has_note: true } : t))
+              tellApp({ type: 'note_changed', transcript_id: transcriptId, job_id: jobId, version: taken.version, writer: taken.writer })
+            }
           }
           emit(step.event)
           play(index + 1)

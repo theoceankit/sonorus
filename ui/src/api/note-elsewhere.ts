@@ -1,9 +1,10 @@
-import type { NoteDocument, NoteWriter } from './types'
+import type { NoteDocument, NoteOwner, NoteWriter } from './types'
 
 // A note changed elsewhere (an agent through MCP), merged with what was typed here:
 // the document the open editor is to show.
 export interface NoteFromElsewhere {
-  transcriptId: number
+  // A recording's id, or a job's before its recording.
+  owner: NoteOwner
   doc: NoteDocument
   // Who made the change, where known.
   writer: NoteWriter | null

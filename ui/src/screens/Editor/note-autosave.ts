@@ -1,5 +1,5 @@
 import { ApiError } from '../../api/client'
-import type { NoteDocument, NoteWriter } from '../../api/types'
+import type { NoteDocument, NoteOwner, NoteWriter } from '../../api/types'
 import { isEmptyNote, rewriteMentions, type MentionChange } from '../../components/NoteEditor/note-content'
 import { mergeNotes, sameNote } from '../../components/NoteEditor/note-merge'
 
@@ -14,37 +14,42 @@ export interface StoredNote {
   writer?: NoteWriter | null
 }
 
+// Each note is kept by its owner: a recording's id, or a job's before its recording
+// (NoteOwner).
 export interface NoteAutosave {
-  // The editor's document of a recording, to be saved after the delay.
-  change: (transcriptId: number, doc: NoteDocument) => void
+  // The editor's document of a note, to be saved after the delay.
+  change: (owner: NoteOwner, doc: NoteDocument) => void
   // Saves whatever waits, and reads what changed elsewhere, now; resolves once done or failed.
   flush: () => Promise<void>
   // Something is not saved yet.
   pending: () => boolean
   // The note as the editor opened it: what its changes are made from. The first one
   // given for a recording counts; after that the saver keeps up with its own writes.
-  loaded: (transcriptId: number, note: StoredNote) => void
+  loaded: (owner: NoteOwner, note: StoredNote) => void
   // The note changed on the backend (note_changed; version null: deleted). False when
   // the saver does not keep that note.
-  heard: (transcriptId: number, version: number | null) => boolean
+  heard: (owner: NoteOwner, version: number | null) => boolean
   // The connection to the backend is back: what changed meanwhile was not heard.
   recheck: () => void
   // A speaker merged or deleted: the backend rewrote its mentions in every note
   // without a new version, so the versions kept are rewritten too.
   followMentions: (change: MentionChange) => void
+  // The job's transcript has taken its note, as it is: what the saver keeps of the job's
+  // note, saved or not, is the recording's from now on.
+  rekey: (from: NoteOwner, to: NoteOwner) => void
 }
 
 export interface NoteAutosaveOptions {
   // Saves the note from version (null: there was none), or deletes it with null.
   // Resolves with the new version (null when deleted); a 409 note_version_conflict
   // when the note is no longer at version.
-  write: (transcriptId: number, doc: NoteDocument | null, version: number | null) => Promise<number | null>
-  read: (transcriptId: number) => Promise<StoredNote>
+  write: (owner: NoteOwner, doc: NoteDocument | null, version: number | null) => Promise<number | null>
+  read: (owner: NoteOwner) => Promise<StoredNote>
   // What the editor has now, saved or not; undefined when it has nothing.
-  local: (transcriptId: number) => NoteDocument | null | undefined
+  local: (owner: NoteOwner) => NoteDocument | null | undefined
   // The note merged with a change from elsewhere, for the editor to show; writer is
   // who made that change.
-  apply: (transcriptId: number, doc: NoteDocument, writer: NoteWriter | null) => void
+  apply: (owner: NoteOwner, doc: NoteDocument, writer: NoteWriter | null) => void
   // A merge kept both versions of a block.
   onConflict: () => void
   // The first failure of a run of them; the document waits for the next try.
@@ -62,18 +67,21 @@ const isConflict = (error: unknown) => error instanceof ApiError && error.status
 export function createNoteAutosave({
   write, read, local, apply, onConflict, onFailure, delayMs = NOTE_SAVE_DELAY_MS,
 }: NoteAutosaveOptions): NoteAutosave {
-  const waiting = new Map<number, NoteDocument>()
+  const waiting = new Map<NoteOwner, NoteDocument>()
   // The note as the backend last had it, by what this saver read or wrote.
-  const bases = new Map<number, StoredNote>()
+  const bases = new Map<NoteOwner, StoredNote>()
   // Notes to read again before writing them.
-  const stale = new Set<number>()
+  const stale = new Set<NoteOwner>()
+  // Jobs whose transcript took their note (rekey): a write to the job on its way then
+  // gives the recording its version.
+  const moved = new Map<NoteOwner, NoteOwner>()
   let timer: ReturnType<typeof setTimeout> | undefined
   let chain = Promise.resolve()
   let failing = false
 
   // Reads the note and merges it with what the editor has. What comes after the read
   // is taken at once, so typing during it is in the merge.
-  const sync = async (id: number) => {
+  const sync = async (id: NoteOwner) => {
     const remote = await read(id)
     const known = bases.get(id)
     // Nothing new there; what was typed, if anything, is still waiting.
@@ -90,7 +98,7 @@ export function createNoteAutosave({
     else waiting.set(id, doc)
   }
 
-  const save = async (id: number) => {
+  const save = async (id: NoteOwner) => {
     const doc = waiting.get(id)!
     waiting.delete(id)
     const base = bases.get(id)!
@@ -98,9 +106,10 @@ export function createNoteAutosave({
     try {
       const empty = isEmptyNote(doc)
       const version = await write(id, empty ? null : doc, base.version)
-      bases.set(id, { content: empty ? null : doc, version })
+      bases.set(moved.get(id) ?? id, { content: empty ? null : doc, version })
     } catch (error) {
-      if (!waiting.has(id)) waiting.set(id, doc)
+      const now = moved.get(id) ?? id
+      if (!waiting.has(now)) waiting.set(now, doc)
       throw error
     }
   }
@@ -172,6 +181,20 @@ export function createNoteAutosave({
       for (const [id, base] of bases) {
         if (base.content) bases.set(id, { ...base, content: rewriteMentions(base.content, change) })
       }
+    },
+    rekey: (from, to) => {
+      const base = bases.get(from)
+      const doc = waiting.get(from)
+      const wasStale = stale.has(from)
+      // A request on its way for the job's note still lands in it: the backend keeps the
+      // job's id with the note. What comes after goes to the recording.
+      moved.set(from, to)
+      bases.delete(from)
+      waiting.delete(from)
+      stale.delete(from)
+      if (base && !bases.has(to)) bases.set(to, base)
+      if (doc) waiting.set(to, doc)
+      if (wasStale) stale.add(to)
     },
   }
 }

@@ -11,6 +11,9 @@ interface QueueJobPanelProps {
   jobId: string
   // The job left the queue: it was deleted, or it finished.
   onGone: () => void
+  // In the right panel, with the note in the centre (QueueJobView).
+  placement?: 'centre' | 'side'
+  onSwap?: () => void
 }
 
 // The centre for a new file picked in the queue, dated as its recording will be: a live
@@ -18,7 +21,7 @@ interface QueueJobPanelProps {
 // snapshots, so a retried job turns from failed to waiting here too. A live recording's
 // job shows the text its light pass made: alone while the job waits or failed, and
 // dimmed after the full pass's text while that runs.
-export function QueueJobPanel({ jobId, onGone }: QueueJobPanelProps) {
+export function QueueJobPanel({ jobId, onGone, placement, onSwap }: QueueJobPanelProps) {
   const { data: snapshot } = useQueue()
   const recordings = useTranscripts().data
   const job = snapshot?.jobs.find(j => j.id === jobId) ?? null
@@ -40,6 +43,8 @@ export function QueueJobPanel({ jobId, onGone }: QueueJobPanelProps) {
           language={languageLabel(job.language)}
           job={controls.status}
           menu={controls.menu}
+          placement={placement}
+          onSwap={onSwap}
         >
           {running
             ? <PartialTranscript pieces={text} tail={liveText} pending={snapshot.step === TRANSCRIBING_STEP} />
