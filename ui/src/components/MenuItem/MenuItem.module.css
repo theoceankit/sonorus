@@ -50,6 +50,16 @@
   font: var(--font-caption);
 }
 
+/* Its menu is open: the row stays as under the pointer while the pointer is in there. */
+.menuItem[data-state='open']::before {
+  background: var(--color-fill-hover);
+}
+
+.submenu {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
 .check {
   flex: none;
   color: var(--color-accent-fg);

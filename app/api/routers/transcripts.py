@@ -9,7 +9,7 @@ from starlette.background import BackgroundTask
 import app.config as config
 from app.logger import get_logger
 from app.services.transcript_storage_service import (
-    ANY_VERSION, HighlightRefused, NoteVersionConflict, PinOrderStale, TranscriptStorageService,
+    ANY_VERSION, FolderNotFound, HighlightRefused, NoteVersionConflict, PinOrderStale, TranscriptStorageService,
 )
 from app.services.speaker_memory_service import PALETTE_SIZE, SpeakerMemoryService
 from app.services.commit_service import CommitService
@@ -22,7 +22,7 @@ from app.models.segment import UNASSIGNED
 from app.api.refusals import Refusal
 from app.api.schemas import (
     QueueJob, RecordingEvent, RecordingEventRequest, TranscribeAgainManyRequest, TranscribeAgainRequest, TranscriptListItem, TranscriptResponse, SegmentResponse, TranscriptUpdateRequest,
-    TranscriptIdsRequest, TranscriptsOpenedRequest, TranscriptsPinnedRequest, PinOrderRequest,
+    TranscriptIdsRequest, TranscriptsOpenedRequest, TranscriptsFolderRequest, TranscriptsPinnedRequest, PinOrderRequest,
     SegmentTextRequest, HighlightAdded, HighlightCommentRequest, HighlightRangeRequest, HighlightResponse,
     SpeakerCandidate, UnknownSpeakerCandidates, VoiceClip, SpeakerAssignmentRequest,
     SpeakerAssignmentResponse, SpeakerAssignmentUndoRequest, WaveformResponse, RefusalResponse,
@@ -149,6 +149,8 @@ def list_transcripts(storage: TranscriptStorageService = Depends(get_storage_ser
             status=row["status"],
             opened=row["opened"],
             pinned=row["pinned"],
+            folder_id=row["folder_id"],
+            folder_position=row["folder_position"],
             has_note=row["has_note"],
             edited_segments=row["edited_segments"],
             event_title=row.get("event_title"),
@@ -460,6 +462,19 @@ def set_pin_order(
         storage.set_pin_order(body.ids)
     except PinOrderStale as exc:
         raise Refusal("pin_order_stale", str(exc), status_code=409) from exc
+
+
+@router.post("/folder", status_code=204)
+def set_transcripts_folder(
+    body: TranscriptsFolderRequest,
+    storage: TranscriptStorageService = Depends(get_storage_service),
+):
+    """Move several transcripts into a folder, or out of theirs with folder_id
+    null. Ids that are not there are skipped; a folder that is not is a 404."""
+    try:
+        storage.set_folder_many(list(dict.fromkeys(body.ids)), body.folder_id)
+    except FolderNotFound as exc:
+        raise HTTPException(status_code=404, detail="Folder not found") from exc
 
 
 @router.delete("/{transcript_id}/opened", status_code=204)

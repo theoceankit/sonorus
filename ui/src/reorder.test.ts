@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { dropPlace, dropZone, moveId, reorderIds, stepTarget } from './reorder'
+import { dropPlace, dropZone, moveId, placeIds, reorderIds, stepTarget } from './reorder'
 
 describe('order', () => {
   test('reorderIds: before / after the target', () => {
@@ -62,6 +62,12 @@ describe('order', () => {
     expect(moveId(ids, 'b', 1, among)).toEqual(['a', 'x', 'y', 'c', 'b'])
     expect(moveId(ids, 'a', -1, among)).toBeNull()
     expect(moveId(ids, 'x', 1, among)).toBeNull()
+  })
+
+  test('placeIds: several, new ones too, together by the target, which may be one of them', () => {
+    expect(placeIds([1, 2, 3], [8, 9], 2, 'before')).toEqual([1, 8, 9, 2, 3])
+    expect(placeIds([1, 2, 3], [9, 1], 2, 'after')).toEqual([2, 9, 1, 3])
+    expect(placeIds([1, 2, 3], [2, 9], 2, 'after')).toEqual([1, 2, 9, 3])
   })
 
   test('stepTarget: the neighbour and the side, null at the ends', () => {

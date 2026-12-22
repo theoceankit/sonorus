@@ -540,6 +540,8 @@ Returns all transcripts for the sidebar, newest recording first.
     "status": "draft",
     "opened": false,
     "pinned": null,
+    "folder_id": null,
+    "folder_position": null,
     "has_note": false,
     "edited_segments": 0,
     "event_title": null,
@@ -552,7 +554,7 @@ Returns all transcripts for the sidebar, newest recording first.
 ]
 ```
 
-`created_at` is the date of the recording, which `section` and the order go by: when a live recording started, otherwise when its transcript was saved. `started_at` and `ended_at` are when a live recording started (its first track) and was stopped, local time with its UTC offset (`"2026-12-09T15:30:00+01:00"`); `null` for an import and for recordings made before they were kept. `speakers` is a list of speaker UUIDs (may include unrecognized ones without a display name). `opened` is false until the user opens the transcript (`POST /transcripts/{id}/opened`), and again after Mark as unread (`DELETE /transcripts/{id}/opened`); transcripts that existed before the flag count as opened. `pinned` is the recording's place in Pinned, the smallest on top, and `null` for one not pinned (`POST /transcripts/pinned`); the numbers say only the order. `has_note` is true when the recording has a note (`GET /transcripts/{id}/note`). `edited_segments` counts the segments the user corrected, their speaker or text (`speaker_edited` or `text_edited` in `GET /transcripts/{id}`); Transcribe again says they go. `event_title` is the title of the calendar event the recording is linked to, `null` without one (`event` in `GET /transcripts/{id}`). `diarized` is false for a recording transcribed without speakers, and `has_speech` false for one without segments; `language` is the recording's, as in `GET /transcripts/{id}`. With them, Identify speakers can be offered, and the models it needs checked, without loading the recording.
+`created_at` is the date of the recording, which `section` and the order go by: when a live recording started, otherwise when its transcript was saved. `started_at` and `ended_at` are when a live recording started (its first track) and was stopped, local time with its UTC offset (`"2026-12-09T15:30:00+01:00"`); `null` for an import and for recordings made before they were kept. `speakers` is a list of speaker UUIDs (may include unrecognized ones without a display name). `opened` is false until the user opens the transcript (`POST /transcripts/{id}/opened`), and again after Mark as unread (`DELETE /transcripts/{id}/opened`); transcripts that existed before the flag count as opened. `pinned` is the recording's place in Pinned, the smallest on top, and `null` for one not pinned (`POST /transcripts/pinned`); the numbers say only the order. `folder_id` is the [folder](#folders) the recording is in, `null` for none, and `folder_position` its place there, the smallest on top, `null` for one the user has not placed (those stand first, by date). `has_note` is true when the recording has a note (`GET /transcripts/{id}/note`). `edited_segments` counts the segments the user corrected, their speaker or text (`speaker_edited` or `text_edited` in `GET /transcripts/{id}`); Transcribe again says they go. `event_title` is the title of the calendar event the recording is linked to, `null` without one (`event` in `GET /transcripts/{id}`). `diarized` is false for a recording transcribed without speakers, and `has_speech` false for one without segments; `language` is the recording's, as in `GET /transcripts/{id}`. With them, Identify speakers can be offered, and the models it needs checked, without loading the recording.
 
 ### `GET /transcripts/{id}`
 
@@ -709,6 +711,14 @@ Pins several transcripts (`true`) or takes their pins away (`false`), as Pin and
 ```
 
 Sets the order of Pinned, top first, as dragging a pinned recording in the sidebar does. `ids` lists every pinned transcript once. Returns `204`, or `409` with `code` `pin_order_stale` when the list is not exactly the transcripts pinned now (one was deleted, pinned or unpinned since it was read); nothing changes then.
+
+### `POST /transcripts/folder`
+
+```json
+{ "ids": [3, 7], "folder_id": 2 }
+```
+
+Moves transcripts into a [folder](#folders), out of the one each is in; `folder_id` `null` takes them out of theirs. Ids that are not there are skipped. Returns `204`, or `404` when the folder is gone. Only the folder changes: a pinned transcript stays pinned.
 
 ### `GET /transcripts/{id}/note`
 
@@ -929,6 +939,42 @@ Deletes the highlight and its comment. Returns `204`, `404` for an unknown highl
 While the recording is in the queue the four routes that change highlights refuse with `409 transcript_busy`, as edits of its text do: a job replaces its segments.
 
 ---
+
+## Folders
+
+A recording is in one folder or in none: `folder_id` of [`GET /transcripts`](#get-transcripts). Folders do not nest.
+
+### `GET /folders`
+
+```json
+[{ "id": 2, "name": "Acme" }]
+```
+
+Every folder, empty ones too, in the order they were made; the UI sorts them by name.
+
+### `POST /folders`
+
+```json
+{ "name": "Acme", "transcript_ids": [3, 7] }
+```
+
+Makes a folder and moves the transcripts into it, both or neither; ids that are not there are skipped, and without `transcript_ids` the folder is empty. The name is trimmed, 1 to 200 characters. Returns `201` with the folder, or `409` with `code` `folder_name_taken` when another folder has the name, whatever its case.
+
+### `PATCH /folders/{id}`
+
+Body `{ "name": "Acme Inc" }`. Renames the folder and returns it; the name is checked as in `POST /folders`. `404` when the folder is gone.
+
+### `PUT /folders/{id}/order`
+
+```json
+{ "ids": [7, 3] }
+```
+
+Sets the order of the recordings in the folder, top first, as dragging one there does. `ids` lists every recording in it once, pinned ones too. Returns `204`, `404` when the folder is gone, or `409` with `code` `folder_order_stale` when the list is not exactly those in the folder now. A recording moved into the folder later has no place until the next order.
+
+### `DELETE /folders/{id}`
+
+Deletes the folder. Its transcripts stay, in no folder. Returns `204`, or `404`.
 
 ## Search
 

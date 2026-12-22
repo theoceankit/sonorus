@@ -13,7 +13,7 @@ if not _verbose:
     suppress_ml_noise("startup")
 
 from app.logger import get_logger, setup_logging
-from app.api.routers import transcripts, speakers, transcription, models, audio_capture, data, gpu, integrations, search, events, calendars
+from app.api.routers import transcripts, speakers, transcription, models, audio_capture, data, folders, gpu, integrations, search, events, calendars
 from app.api.access import LocalOnly, TokenRequired, dev_origin, has_token, health_proof
 from app.api.refusals import Refusal, refusal_handler
 from app.api.dependencies import (
@@ -167,6 +167,7 @@ app.router.routes.append(Route("/mcp", endpoint=mcp_endpoint))
 
 app.include_router(transcription.router)
 app.include_router(transcripts.router)
+app.include_router(folders.router)
 app.include_router(speakers.router)
 app.include_router(models.router)
 app.include_router(audio_capture.router)

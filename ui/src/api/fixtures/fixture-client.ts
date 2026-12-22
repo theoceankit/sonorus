@@ -1,7 +1,8 @@
 import type { GpuDownloadEvent } from '../gpu-events'
 import { fixtureSearch } from './search'
 import { ApiError, type ApiClient, type SpeakerAssignment, type SpeakerUndo } from '../client'
-import { effectiveSpeaker, UNASSIGNED, type AudioSource, type Calendar, type CalendarEvent, type RecordingEvent, type GpuStatus, type LiveRecording, type MicWatch, type RecordingLevels, type RecordingSourceChange, type RecordingSourceKind, type RecordingStart, type TextFragment, type HandleFormat, type ModelInfo, type QueueJob, type QueueSnapshot, type QueueUpdate, type Segment, type NoteDocument, type NoteWriter, type AppEvent, type Speaker, type SpeakerCandidates, type Transcript, type Highlight, type HighlightPoint } from '../types'
+import { effectiveSpeaker, UNASSIGNED, type Folder, type AudioSource, type Calendar, type CalendarEvent, type RecordingEvent, type GpuStatus, type LiveRecording, type MicWatch, type RecordingLevels, type RecordingSourceChange, type RecordingSourceKind, type RecordingStart, type TextFragment, type HandleFormat, type ModelInfo, type QueueJob, type QueueSnapshot, type QueueUpdate, type Segment, type NoteDocument, type NoteWriter, type AppEvent, type Speaker, type SpeakerCandidates, type Transcript, type Highlight, type HighlightPoint } from '../types'
+import { folderNameTaken, withFolder, withFolderOrder } from '../folders'
 import { BOARDS, type FixtureBoard, type FixtureData } from './boards'
 import { FIXTURE_GPU, FIXTURE_NOW, GONE_AUDIO_IDS, PLANNING_CALL, queueSnapshot, WEEKLY_SYNC_ID } from './data'
 import { weeklySyncNote } from './notes'
@@ -57,6 +58,8 @@ export type FixtureOptions = {
   recordingEvents?: Record<number, RecordingEvent>
   // The pinned recordings by id, top first; none by default.
   pinned?: number[]
+  // The folders, with the ids of the recordings in each; none by default.
+  folders?: (Folder & { recordings?: number[] })[]
 }
 
 export type FixtureClient = ApiClient & {
@@ -148,7 +151,7 @@ export function createFixtureClient({
   scenario = 'default', board = 'review', noAudio = false, noModels = false, installedModels, brokenInstall = false,
   downloadStepMs = 400, downloadFails = false, gpu: gpuStatus = {}, captureSources = FIXTURE_CAPTURE_SOURCES, micInputs = FIXTURE_MIC_INPUTS, micWatch = { available: true, names: true }, overrides = {},
   highlights: givenHighlights = {}, calendars: givenCalendars = [], calendarEvents: givenEvents = [], recordingEvents = {},
-  pinned = [],
+  pinned = [], folders: givenFolders = [],
 }: FixtureOptions = {}): FixtureClient {
   let calendars = structuredClone(givenCalendars)
   let calendarEvents = structuredClone(givenEvents)
@@ -167,6 +170,18 @@ export function createFixtureClient({
   for (const item of data.transcripts) {
     const place = pinned.indexOf(item.id)
     item.pinned = place < 0 ? null : place
+    item.folder_id = givenFolders.find(folder => folder.recordings?.includes(item.id))?.id ?? null
+  }
+  let folders: Folder[] = givenFolders.map(({ id, name }) => ({ id, name }))
+  // As the backend: an id is never given again.
+  let lastFolderId = Math.max(0, ...folders.map(folder => folder.id))
+  const folder = (id: number) => {
+    const found = folders.find(other => other.id === id)
+    if (!found) throw new ApiError(404, 'Folder not found')
+    return found
+  }
+  const refuseTakenName = (name: string, except?: number) => {
+    if (folderNameTaken(folders, name, except)) throw new ApiError(409, `There is already a folder named "${name}".`, 'folder_name_taken')
   }
   // As the backend: the place of each pinned one, the smallest on top.
   const pinnedNow = () => data.transcripts.filter(t => t.pinned != null).sort((a, b) => a.pinned! - b.pinned!).map(t => t.id)
@@ -877,6 +892,37 @@ export function createFixtureClient({
       }
       ids.forEach((id, i) => { listItem(id)!.pinned = i })
     }),
+    setTranscriptsFolder: (ids, folderId) => answer(() => {
+      if (folderId !== null) folder(folderId)
+      data.transcripts = withFolder(data.transcripts, ids, folderId)
+    }),
+    listFolders: () => answer(() => folders),
+    createFolder: (name, ids) => answer(() => {
+      refuseTakenName(name)
+      const made = { id: ++lastFolderId, name }
+      folders = [...folders, made]
+      data.transcripts = withFolder(data.transcripts, ids, made.id)
+      return made
+    }),
+    renameFolder: (id, name) => answer(() => {
+      folder(id)
+      refuseTakenName(name, id)
+      folders = folders.map(other => (other.id === id ? { id, name } : other))
+      return { id, name }
+    }),
+    reorderFolder: (id, ids) => answer(() => {
+      folder(id)
+      const current = data.transcripts.filter(item => item.folder_id === id).map(item => item.id)
+      if (ids.length !== current.length || !current.every(other => ids.includes(other))) {
+        throw new ApiError(409, 'The recordings of the folder changed: read them again', 'folder_order_stale')
+      }
+      data.transcripts = withFolderOrder(data.transcripts, ids)
+    }),
+    deleteFolder: id => answer(() => {
+      folder(id)
+      folders = folders.filter(other => other.id !== id)
+      data.transcripts = data.transcripts.map(item => (item.folder_id === id ? { ...item, folder_id: null, folder_position: null } : item))
+    }),
     deleteTranscripts: ids => answer(() => {
       data.details = data.details.filter(t => !ids.includes(t.id))
       data.transcripts = data.transcripts.filter(t => !ids.includes(t.id))
@@ -909,6 +955,7 @@ export function createFixtureClient({
       early.opened = true
       const pins = [early.pinned, late.pinned].filter((p): p is number => p != null)
       early.pinned = pins.length ? Math.min(...pins) : null
+      if (early.folder_id == null) Object.assign(early, { folder_id: late.folder_id, folder_position: late.folder_position })
       const [first, second] = [notes.get(early.id)?.content, notes.get(late.id)?.content]
       if (first || second) {
         const blocks = (doc: NoteDocument) => (doc as { content?: unknown[] }).content ?? []
@@ -1086,6 +1133,7 @@ export function createFixtureClient({
       if (queue.running_job_id) throw new ApiError(409, 'A transcription is in progress')
       const summary = { transcripts: data.transcripts.length, speakers: data.speakers.length, files: data.transcripts.length }
       data.transcripts = []
+      folders = []
       data.details = []
       data.speakers = []
       data.candidates = {}

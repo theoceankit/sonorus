@@ -1,0 +1,117 @@
+.folderRow {
+  composes: reset stateLayer from '../../styles/control.module.css';
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: var(--size-control-md);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  font: var(--font-body);
+  text-align: start;
+  user-select: none;
+  outline: none;
+}
+
+/* Rows sit next to each other, so the ring stays inside the row. */
+.folderRow:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-focus);
+  outline-offset: calc(var(--border-width-strong) * -1);
+}
+
+/* The open recording is in the folded folder: as light as an open row not selected. */
+.current {
+  background: var(--color-fill-hover);
+}
+
+.menuOpen::before {
+  background: var(--color-fill-hover);
+}
+
+/* As wide as the place of a recording's dot, so the icon stands over the titles. */
+.chevron {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
+  color: var(--color-text-secondary);
+  transition: transform var(--duration-slow) var(--ease-standard);
+}
+
+.chevron[data-folded] {
+  transform: rotate(-90deg);
+}
+
+.icon {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dot {
+  flex: none;
+  width: var(--size-status-dot);
+  height: var(--size-status-dot);
+  border-radius: var(--radius-full);
+  background: var(--color-identify-fg);
+}
+
+.count {
+  flex: none;
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+}
+
+/* The row of a field: nothing to press. */
+.renaming {
+  cursor: default;
+}
+
+.renaming::before {
+  display: none;
+}
+
+/* In place of the name, its text where the name's was. */
+.input {
+  flex: 1;
+  min-width: 0;
+  height: var(--size-control-sm);
+  margin-inline: calc(var(--space-1) * -1);
+  padding: 0 var(--space-1);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-raised);
+  color: var(--color-text-primary);
+  font: var(--font-body);
+  outline: var(--border-width-focus) solid var(--color-focus);
+  outline-offset: calc(var(--border-width-focus) * -1);
+}
+
+.input::selection {
+  background: var(--color-selection);
+}
+
+/* A dragged recording dropped here goes into the folder: the ring of a drop onto a row. */
+.dropInto {
+  position: absolute;
+  inset: 0;
+  border: var(--border-width-strong) solid var(--color-focus);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
+}

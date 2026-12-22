@@ -1,4 +1,5 @@
-import type { QueueJob, Speaker, TranscriptListItem } from '../../api/types'
+import type { Folder, QueueJob, Speaker, TranscriptListItem } from '../../api/types'
+import { inFolder } from '../../api/folders'
 import type { StackSpeaker } from '../../components/AvatarStack/AvatarStack'
 import type { Weekday } from '../../components/Calendar/calendar-days'
 import { speakerColor } from '../../styles/speaker-colors'
@@ -6,6 +7,8 @@ import { speakerColor } from '../../styles/speaker-colors'
 export interface RecordingSection {
   title: string
   items: TranscriptListItem[]
+  // Folders, in place of items: each with the recordings listed in it.
+  folders?: { folder: Folder; items: TranscriptListItem[] }[]
 }
 
 // created_at is local time, with a UTC offset for a live recording's start and none
@@ -21,29 +24,39 @@ export function startOfWeek(now: Date, firstDay: Weekday): Date {
   return start
 }
 
+// The section of a recording that is neither pinned nor in a folder.
+export const dateSectionOf = (item: TranscriptListItem, now: Date, firstDay: Weekday) => (dayOf(item.created_at, now) >= startOfWeek(now, firstDay) ? 'This week' : 'Earlier')
+
 export interface GroupOptions {
   // The first day of the week, 0 for Sunday as Date.getDay() counts.
   firstDay: Weekday
   // The pinned recordings, in their order.
   pinnedIds?: readonly number[]
+  // The folders, in the order to show them.
+  folders?: readonly Folder[]
 }
 
 // The sections of the sidebar, worked out here: the API has its own (Today, Yesterday,
 // Last week or a date). In order, each left out when empty:
 // - Pinned: the pinned recordings, in the order given;
+// - Folders: every folder, empty ones too, with its recordings that are not pinned,
+//   in the order of the folder (inFolder());
 // - This week: the others made since local midnight of the first day of the current
 //   calendar week, a recording without a date counted as today;
 // - Earlier: all the rest.
-export function groupRecordings(items: TranscriptListItem[], now: Date, { firstDay, pinnedIds = [] }: GroupOptions): RecordingSection[] {
-  const start = startOfWeek(now, firstDay)
+// A recording in a folder that is not among them is listed as one in none.
+export function groupRecordings(items: TranscriptListItem[], now: Date, { firstDay, pinnedIds = [], folders = [] }: GroupOptions): RecordingSection[] {
   const pinned = pinnedIds.flatMap(id => items.filter(item => item.id === id))
-  const rest = items.filter(item => !pinnedIds.includes(item.id))
+  const known = new Set(folders.map(folder => folder.id))
+  const unpinned = items.filter(item => !pinnedIds.includes(item.id))
+  const rest = unpinned.filter(item => item.folder_id == null || !known.has(item.folder_id))
   const sections: RecordingSection[] = [
     { title: 'Pinned', items: pinned },
-    { title: 'This week', items: rest.filter(item => dayOf(item.created_at, now) >= start) },
-    { title: 'Earlier', items: rest.filter(item => dayOf(item.created_at, now) < start) },
+    { title: 'Folders', items: [], folders: folders.map(folder => ({ folder, items: inFolder(unpinned, folder.id) })) },
+    { title: 'This week', items: rest.filter(item => dateSectionOf(item, now, firstDay) === 'This week') },
+    { title: 'Earlier', items: rest.filter(item => dateSectionOf(item, now, firstDay) === 'Earlier') },
   ]
-  return sections.filter(section => section.items.length > 0)
+  return sections.filter(section => section.items.length > 0 || !!section.folders?.length)
 }
 
 // A row of the sidebar's list: a recording, or a job of the queue.
@@ -52,28 +65,36 @@ export type ListRow = { kind: 'recording'; item: TranscriptListItem } | { kind: 
 export interface ListSection {
   title: string
   rows: ListRow[]
+  // Folders, in place of rows.
+  folders?: { folder: Folder; rows: ListRow[] }[]
 }
+
+// The rows of a section to be seen: of its folders, those of the unfolded ones.
+export const shownRows = (section: ListSection, expanded: readonly number[]): ListRow[] =>
+  [...section.rows, ...(section.folders ?? []).flatMap(({ folder, rows }) => (expanded.includes(folder.id) ? rows : []))]
 
 // The jobs of the queue among the sections of groupRecordings(), in the order of the
 // queue. A job over a finished recording takes the recording's place, in whichever
-// section it is. The others, new files (and a job whose recording is not in the list),
-// stand at the top of This week, which comes after Pinned for them alone if it has no
+// section or folder it is. The others, new files (and a job whose recording is not in the list),
+// stand at the top of This week, which comes after Pinned and Folders for them alone if it has no
 // recordings: a new file's recording is made now, so it stays where its job was.
 export function placeJobs(sections: readonly RecordingSection[], jobs: readonly QueueJob[]): ListSection[] {
-  const listed = new Set(sections.flatMap(section => section.items.map(item => item.id)))
+  const listed = new Set(sections.flatMap(section => [section, ...(section.folders ?? [])].flatMap(({ items }) => items.map(item => item.id))))
   const jobOf = new Map(jobs.flatMap(job => (job.transcript_id !== null && listed.has(job.transcript_id) ? [[job.transcript_id, job] as const] : [])))
   const fresh: ListRow[] = jobs.filter(job => job.transcript_id === null || !listed.has(job.transcript_id)).map(job => ({ kind: 'job', job }))
-  const result: ListSection[] = sections.map(({ title, items }) => ({
+  const rowOf = (item: TranscriptListItem): ListRow => {
+    const job = jobOf.get(item.id)
+    return job ? { kind: 'job', job } : { kind: 'recording', item }
+  }
+  const result: ListSection[] = sections.map(({ title, items, folders }) => ({
     title,
-    rows: items.map((item): ListRow => {
-      const job = jobOf.get(item.id)
-      return job ? { kind: 'job', job } : { kind: 'recording', item }
-    }),
+    rows: items.map(rowOf),
+    ...(folders ? { folders: folders.map(({ folder, items: inside }) => ({ folder, rows: inside.map(rowOf) })) } : {}),
   }))
   if (fresh.length === 0) return result
   const week = result.find(section => section.title === 'This week')
   if (week) week.rows.unshift(...fresh)
-  else result.splice(result[0]?.title === 'Pinned' ? 1 : 0, 0, { title: 'This week', rows: fresh })
+  else result.splice(result.filter(section => section.title === 'Pinned' || section.title === 'Folders').length, 0, { title: 'This week', rows: fresh })
   return result
 }
 

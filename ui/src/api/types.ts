@@ -5,6 +5,8 @@ type Schemas = components['schemas']
 export type Segment = Schemas['SegmentResponse']
 export type Transcript = Schemas['TranscriptResponse']
 export type TranscriptListItem = Schemas['TranscriptListItem']
+// A folder of recordings; which are in it is their folder_id.
+export type Folder = Schemas['Folder']
 // The note of a recording: the editor's document (Tiptap JSON), null without one.
 export type Note = Schemas['NoteResponse']
 export type NoteDocument = NonNullable<Note['content']>

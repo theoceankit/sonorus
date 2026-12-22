@@ -17,7 +17,6 @@ export const NOT_IMPLEMENTED = [
   'settings.call-start-prompts',
   'settings.search',
   'speakers.recently-added',
-  'transcript.folder',
 ] as const satisfies readonly string[]
 
 export type NotImplementedId = (typeof NOT_IMPLEMENTED)[number]

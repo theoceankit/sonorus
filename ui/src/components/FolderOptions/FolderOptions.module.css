@@ -1,0 +1,9 @@
+.listArea {
+  position: relative;
+}
+
+/* About nine folders; more scroll, and New folder stays in sight under them. */
+.list {
+  max-height: calc(var(--size-control-md) * 9);
+  overflow-y: auto;
+}

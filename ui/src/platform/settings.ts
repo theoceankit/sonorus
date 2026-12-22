@@ -37,6 +37,7 @@ export const DEFAULT_SETTINGS: ElectronSettings = {
   liveTranscriptionModel: 'base',
   firstDayOfWeek: 'auto',
   collapsedSections: [],
+  expandedFolders: [],
 }
 
 export type SettingsStore = {
@@ -155,6 +156,18 @@ export function useCollapsedSections(): string[] {
   const from = useSyncExternalStore(store.subscribe, () => store.current()?.collapsedSections)
   useEffect(() => { void store.read() }, [store])
   return useMemo(() => savedCollapsed(from), [from])
+}
+
+export function savedExpanded(value: unknown): number[] {
+  return Array.isArray(value) ? value.filter((id): id is number => Number.isInteger(id)) : []
+}
+
+// The folders of the sidebar unfolded by the user. Only a change of them renders.
+export function useExpandedFolders(): number[] {
+  const store = settingsStore()
+  const from = useSyncExternalStore(store.subscribe, () => store.current()?.expandedFolders)
+  useEffect(() => { void store.read() }, [store])
+  return useMemo(() => savedExpanded(from), [from])
 }
 
 const CHOSEN_DAYS: Record<Exclude<FirstDayOfWeek, 'auto'>, Weekday> = { monday: 1, sunday: 0, saturday: 6 }

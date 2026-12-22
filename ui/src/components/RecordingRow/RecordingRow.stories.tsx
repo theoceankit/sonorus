@@ -58,6 +58,9 @@ export const Matrix: Story = {
 
 export const Example: Story = { args: { speakers: SPEAKERS } }
 
+// Under a folder of the sidebar.
+export const InFolder: Story = { args: { speakers: SPEAKERS, inFolder: true, isNew: true } }
+
 export const Contents: Story = {
   render: () => (
     <Stack gap="half" align="stretch">

@@ -242,6 +242,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Folders
+         * @description Every folder, empty ones too, in the order they were made; the UI sorts
+         *     them by name. Which recordings are in one is folder_id of GET /transcripts.
+         */
+        get: operations["list_folders_folders_get"];
+        put?: never;
+        /**
+         * Create Folder
+         * @description Make a folder and move transcript_ids into it, both or neither. Ids that
+         *     are not there are skipped. A name another folder has, whatever its case, is
+         *     refused with folder_name_taken.
+         */
+        post: operations["create_folder_folders_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/folders/{folder_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Folder
+         * @description Delete a folder. Its recordings stay, in no folder.
+         */
+        delete: operations["delete_folder_folders__folder_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename Folder
+         * @description Rename a folder; folder_name_taken as when making one.
+         */
+        patch: operations["rename_folder_folders__folder_id__patch"];
+        trace?: never;
+    };
+    "/folders/{folder_id}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Folder Order
+         * @description The order of the recordings in a folder, top first: every one in it once.
+         *     A list that is not exactly those in it now is refused with folder_order_stale.
+         */
+        put: operations["set_folder_order_folders__folder_id__order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/gpu": {
         parameters: {
             query?: never;
@@ -949,6 +1021,27 @@ export interface paths {
          *     counts as already deleted. Their jobs go first, as for one.
          */
         post: operations["delete_transcripts_transcripts_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transcripts/folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Transcripts Folder
+         * @description Move several transcripts into a folder, or out of theirs with folder_id
+         *     null. Ids that are not there are skipped; a folder that is not is a 404.
+         */
+        post: operations["set_transcripts_folder_transcripts_folder_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1675,6 +1768,42 @@ export interface components {
              */
             type: "connected";
         };
+        /**
+         * Folder
+         * @description A folder of recordings.
+         */
+        Folder: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /**
+         * FolderCreateRequest
+         * @description transcript_ids: the recordings moved into the new folder.
+         */
+        FolderCreateRequest: {
+            /** Name */
+            name: string;
+            /**
+             * Transcript Ids
+             * @default []
+             */
+            transcript_ids: number[];
+        };
+        /**
+         * FolderOrderRequest
+         * @description Every recording of the folder, pinned ones too, top first.
+         */
+        FolderOrderRequest: {
+            /** Ids */
+            ids: number[];
+        };
+        /** FolderRenameRequest */
+        FolderRenameRequest: {
+            /** Name */
+            name: string;
+        };
         /** GpuDevice */
         GpuDevice: {
             /** Compute Capability */
@@ -2373,7 +2502,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "whisper_model_missing" | "whisper_model_unknown" | "diarization_model_missing" | "alignment_model_missing" | "language_not_supported" | "audio_not_found" | "audio_not_readable" | "audio_copy_failed" | "job_running" | "handle_invalid" | "handle_taken" | "handle_needs_name" | "photo_needs_name" | "merge_into_self" | "email_invalid" | "email_taken" | "email_needs_name" | "transcript_not_diarized" | "note_version_conflict" | "transcript_busy" | "transcript_already_diarized" | "transcript_without_language" | "job_settings_fixed" | "mic_permission_denied" | "mic_permission_unanswered" | "pin_order_stale" | "merge_needs_two" | "merge_speakers_differ" | "job_has_recording";
+            code: "whisper_model_missing" | "whisper_model_unknown" | "diarization_model_missing" | "alignment_model_missing" | "language_not_supported" | "audio_not_found" | "audio_not_readable" | "audio_copy_failed" | "job_running" | "handle_invalid" | "handle_taken" | "handle_needs_name" | "photo_needs_name" | "merge_into_self" | "email_invalid" | "email_taken" | "email_needs_name" | "transcript_not_diarized" | "note_version_conflict" | "transcript_busy" | "transcript_already_diarized" | "transcript_without_language" | "job_settings_fixed" | "mic_permission_denied" | "mic_permission_unanswered" | "pin_order_stale" | "merge_needs_two" | "merge_speakers_differ" | "job_has_recording" | "folder_name_taken" | "folder_order_stale";
             /** Detail */
             detail: string;
         };
@@ -2844,6 +2973,10 @@ export interface components {
             ended_at?: string | null;
             /** Event Title */
             event_title?: string | null;
+            /** Folder Id */
+            folder_id?: number | null;
+            /** Folder Position */
+            folder_position?: number | null;
             /** Has Note */
             has_note: boolean;
             /** Has Speech */
@@ -2917,6 +3050,16 @@ export interface components {
             size: string;
             /** Speed */
             speed: string;
+        };
+        /**
+         * TranscriptsFolderRequest
+         * @description folder_id null: out of the folder each is in.
+         */
+        TranscriptsFolderRequest: {
+            /** Folder Id */
+            folder_id: number | null;
+            /** Ids */
+            ids: number[];
         };
         /** TranscriptsOpenedRequest */
         TranscriptsOpenedRequest: {
@@ -3479,6 +3622,183 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DataResetResponse"];
+                };
+            };
+        };
+    };
+    list_folders_folders_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Folder"][];
+                };
+            };
+        };
+    };
+    create_folder_folders_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FolderCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Folder"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_folder_folders__folder_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_folder_folders__folder_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FolderRenameRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Folder"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_folder_order_folders__folder_id__order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FolderOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -4980,6 +5300,37 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TranscriptIdsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_transcripts_folder_transcripts_folder_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscriptsFolderRequest"];
             };
         };
         responses: {

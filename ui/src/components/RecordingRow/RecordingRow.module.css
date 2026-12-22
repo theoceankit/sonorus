@@ -14,6 +14,11 @@
   outline: none;
 }
 
+/* Past the chevron of the folder over it. */
+.inFolder {
+  padding-inline-start: calc(var(--space-2) * 2 + var(--size-icon-sm));
+}
+
 /* Rows sit next to each other, so the ring stays inside the row. */
 .recordingRow:focus-visible {
   outline: var(--border-width-strong) solid var(--color-focus);

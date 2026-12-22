@@ -10,6 +10,8 @@ type Common = Omit<ComponentPropsWithRef<'button'>, 'children'> & {
   icon?: IconName
   meta?: string
   meta2?: string
+  // Opens a menu of its own beside it.
+  submenu?: boolean
 }
 
 // Selected is a chosen option, with a check mark. Current is the page or filter
@@ -21,7 +23,7 @@ export type MenuItemProps = Common & (
 
 // One row; a menu around it adds roles and arrow keys through asChild. A label cut
 // to fit shows whole in a tooltip.
-export function MenuItem({ icon, meta, meta2, selected, current, children, type = 'button', className, ...props }: MenuItemProps) {
+export function MenuItem({ icon, meta, meta2, selected, current, submenu, children, type = 'button', className, ...props }: MenuItemProps) {
   return (
     <Tooltip text={children} whenCut>
       <button
@@ -35,6 +37,7 @@ export function MenuItem({ icon, meta, meta2, selected, current, children, type 
         {meta && <span className={styles.meta}>{meta}</span>}
         {meta2 && <span className={styles.meta}>{meta2}</span>}
         {selected && <Icon name="check" size={12} className={styles.check} />}
+        {submenu && <Icon name="chevron-right" size={12} className={styles.submenu} />}
       </button>
     </Tooltip>
   )

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { IconButton } from '../IconButton/IconButton'
 import { MenuAction, MenuDivider } from '../Menu/Menu'
 import { QueueRow } from '../QueueRow/QueueRow'
-import { Sidebar, type SidebarRecording, type SidebarSection, type SidebarSlot } from './Sidebar'
+import { Sidebar, type SidebarFolder, type SidebarRecording, type SidebarSection, type SidebarSlot } from './Sidebar'
 import styles from './Sidebar.stories.module.css'
 
 const meta: Meta<typeof Sidebar> = {
@@ -105,6 +105,36 @@ const withJobs = (paused?: string): SidebarSection[] => [
   { title: 'This week', rows: [job('a', 'Team call', paused ? 'waiting' : 'running', paused ? { paused } : { meta: '5 min' }), job('b', 'Interview with Lena', 'waiting'), job('c', 'Broken file', 'failed'), ...WEEK.rows] },
   earlier(4),
 ]
+
+// Folders between Pinned and This week: one unfolded, one folded with a new recording,
+// one empty. The open recording in a folded folder lights the folder.
+const folder = (id: number, name: string, rows: SidebarFolder['rows'], expanded = false): SidebarFolder => ({ kind: 'folder', id, name, rows, expanded })
+const inFolder = (folderId: number, row: SidebarRecording): SidebarRecording => ({ ...row, folderId })
+const FOLDER_ROWS = {
+  acme: [inFolder(1, recording(20, 'Customer call, Acme', true)), inFolder(1, recording(21, 'Acme kick-off'))],
+  product: [inFolder(3, recording(22, 'Retro, November')), inFolder(3, recording(23, 'Roadmap planning, Q4', true, true)), inFolder(3, recording(24, 'Retro, October with the whole team and guests'))],
+}
+const withFolders = (folders: SidebarFolder[]): SidebarSection[] => [
+  PINNED,
+  { title: 'Folders', rows: folders },
+  WEEK,
+  earlier(4),
+]
+const foldable = { collapsed: [], onCollapsedChange: () => {} }
+export const WithFolders: Story = {
+  args: { ...foldable, currentId: 22, sections: withFolders([folder(1, 'Acme', FOLDER_ROWS.acme), folder(2, 'Hiring', []), folder(3, 'Product team', FOLDER_ROWS.product, true)]) },
+}
+export const FoldersFolded: Story = {
+  args: { ...foldable, currentId: 22, sections: withFolders([folder(1, 'Acme', FOLDER_ROWS.acme), folder(2, 'Hiring', []), folder(3, 'Product team', FOLDER_ROWS.product)]) },
+}
+export const EmptyFolderUnfolded: Story = {
+  args: { ...foldable, currentId: 1, sections: withFolders([folder(1, 'Acme', FOLDER_ROWS.acme), folder(2, 'Hiring', [], true)]) },
+}
+export const RenamingFolder: Story = { args: { ...FoldersFolded.args, renamingFolderId: 2 } }
+// A job over a recording takes its place in the folder too.
+export const JobInFolder: Story = {
+  args: { ...foldable, currentId: 1, sections: withFolders([folder(3, 'Product team', [job('in-folder', 'Retro, November', 'waiting'), ...FOLDER_ROWS.product.slice(1)], true)]) },
+}
 
 // Running, waiting and failed jobs among the recordings.
 export const WithJobs: Story = { args: { sections: withJobs(), currentId: 1 } }

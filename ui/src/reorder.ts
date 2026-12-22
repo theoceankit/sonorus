@@ -1,5 +1,5 @@
 // The order of a list the user rearranges, by dragging a row onto another or by a step
-// with Alt+Up and Alt+Down: the transcription queue and Pinned; and where a row dropped
+// with Alt+Up and Alt+Down: the transcription queue, Pinned and a folder; and where a row dropped
 // on another lands.
 
 export type DropPlace = 'before' | 'after'
@@ -13,6 +13,14 @@ export function reorderIds<T>(ids: readonly T[], draggedId: T, targetId: T, plac
   return [...rest.slice(0, at), draggedId, ...rest.slice(at)]
 }
 
+// The order after several items, in it already or not, are put together before or after
+// one of it, in the order given. One of them may be the target: they stand where it was.
+export function placeIds<T>(ids: readonly T[], moving: readonly T[], targetId: T, place: DropPlace): T[] {
+  const stays = (id: T) => !moving.includes(id)
+  const at = ids.indexOf(targetId) + (place === 'after' ? 1 : 0)
+  return [...ids.slice(0, at).filter(stays), ...moving, ...ids.slice(at).filter(stays)]
+}
+
 // Where a dragged row lands next to the row under the pointer.
 export function dropPlace(rect: { top: number; height: number }, clientY: number): DropPlace {
   return clientY < rect.top + rect.height / 2 ? 'before' : 'after'
@@ -21,7 +29,7 @@ export function dropPlace(rect: { top: number; height: number }, clientY: number
 // What a recording dragged onto another row does there: lands before or after it, or
 // onto it, to be merged with it. Where the order can change, the upper and lower
 // quarters are before and after and the middle half is onto; elsewhere the whole row
-// is onto. Folders may later take a row dropped onto them the same way.
+// is onto.
 export type DropZone = DropPlace | 'onto'
 
 export function dropZone(rect: { top: number; height: number }, clientY: number, canReorder: boolean): DropZone {

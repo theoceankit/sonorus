@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -371,10 +371,10 @@ describe('the menu of a recording in the sidebar', () => {
     await screen.findByRole('heading', { level: 1 })
   }
 
-  test('has Rename, Mark as unread, Pin, Transcribe again, Merge recordings and Delete recording, and a right click opens nothing', async () => {
+  test('has Rename, Mark as unread, Pin, Move to folder, Transcribe again, Merge recordings and Delete recording, and a right click opens nothing', async () => {
     await open()
     const menu = await menuOf(/Call with Mark/)
-    expect(within(menu).getAllByRole('menuitem').map(item => item.textContent!.trim())).toEqual(['Rename', 'Mark as unread', 'Pin', 'Transcribe again', 'Merge recordings', 'Delete recording'])
+    expect(within(menu).getAllByRole('menuitem').map(item => item.textContent!.trim())).toEqual(['Rename', 'Mark as unread', 'Pin', 'Move to folder', 'Transcribe again', 'Merge recordings', 'Delete recording'])
     expect(within(menu).getAllByRole('separator')).toHaveLength(2)
     expect(within(menu).getByRole('menuitem', { name: 'Pin' }).getAttribute('aria-disabled')).toBeNull()
     expect(panelTitle()).toBe('Weekly product sync')
@@ -1285,10 +1285,10 @@ describe('several recordings selected in the sidebar', () => {
     const user = await open(listedWithoutSpeakers([4, 5, 6], [6]))
     await ctrlClick(user, /Call with Mark/, /Customer call/)
     const names = async (row: RegExp) => within(await menuOf(row)).getAllByRole('menuitem').map(item => item.textContent!.trim())
-    expect(await names(/Call with Mark/)).toEqual(['Rename', 'Mark as unread', 'Pin', 'Transcribe again', 'Merge recordings', 'Delete 3 recordings'])
+    expect(await names(/Call with Mark/)).toEqual(['Rename', 'Mark as unread', 'Pin', 'Move to folder', 'Transcribe again', 'Merge recordings', 'Delete 3 recordings'])
     await user.keyboard('{Escape}')
     await ctrlClick(user, /Weekly product sync/)
-    expect(await names(/Call with Mark/)).toEqual(['Rename', 'Mark as unread', 'Pin', 'Transcribe again', 'Identify speakers', 'Merge recordings', 'Delete 2 recordings'])
+    expect(await names(/Call with Mark/)).toEqual(['Rename', 'Mark as unread', 'Pin', 'Move to folder', 'Transcribe again', 'Identify speakers', 'Merge recordings', 'Delete 2 recordings'])
     await user.keyboard('{Escape}')
     // Without speech, nobody to find.
     fireEvent.contextMenu(sidebarRow(/Silent test recording/))
@@ -1324,7 +1324,7 @@ describe('several recordings selected in the sidebar', () => {
     await ctrlClick(user, /Call with Mark/)
     const menu = await menuOf(/Call with Mark/)
     const items = within(menu).getAllByRole('menuitem')
-    expect(items.map(item => item.textContent!.trim())).toEqual(['Rename', 'Mark as unread', 'Pin', 'Transcribe again', 'Merge recordings', 'Delete 2 recordings'])
+    expect(items.map(item => item.textContent!.trim())).toEqual(['Rename', 'Mark as unread', 'Pin', 'Move to folder', 'Transcribe again', 'Merge recordings', 'Delete 2 recordings'])
     expect(items[0].getAttribute('aria-disabled')).toBe('true')
   })
 
@@ -1694,6 +1694,211 @@ describe('folded sections of the sidebar', () => {
     await userEvent.click(header('Earlier'))
     expect(folded('Earlier')).toBe(true)
     expect(within(screen.getByRole('main', { name: 'Transcript' })).queryByText(/To make a new transcription/)).toBeNull()
+  })
+})
+
+describe('folders', () => {
+  const FOLDERS = [{ id: 1, name: 'Hiring', recordings: [2] }, { id: 2, name: 'Acme', recordings: [4] }]
+  const sidebar = () => within(screen.getByLabelText('Recordings'))
+  const folderRow = (name: string) => sidebar().getByRole('button', { name: new RegExp(`^${name}( New)? ?\\d*$`) })
+  const unfolded = (name: string) => folderRow(name).getAttribute('aria-expanded') === 'true'
+  const inside = (name: string) => within(sidebar().getByRole('list', { name })).queryAllByRole('button').map(row => row.textContent)
+  const open = async (options: FixtureOptions = {}) => {
+    atWidth(1200)
+    const client = createFixtureClient({ folders: FOLDERS, ...options })
+    render(<ApiProvider client={client}><OverlayProvider><EditorScreen initialSelectedId={WEEKLY_SYNC_ID} /></OverlayProvider></ApiProvider>)
+    await screen.findByRole('heading', { level: 1 })
+    return client
+  }
+  const fromMenu = async (row: HTMLElement, item: string) => {
+    fireEvent.contextMenu(row)
+    await userEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: item }))
+  }
+  // The submenu opens from the keyboard: jsdom has no pointer to rest on its item.
+  const moveTo = async (row: HTMLElement, item: string) => {
+    fireEvent.contextMenu(row)
+    const sub = within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Move to folder' })
+    act(() => sub.focus())
+    await userEvent.keyboard('{ArrowRight}')
+    const role = ['New folder', 'Remove from folder'].includes(item) ? 'menuitem' : 'menuitemradio'
+    await userEvent.click(await screen.findByRole(role, { name: item }))
+  }
+  const overTitle = (name: string) => within(screen.getByRole('main', { name: 'Transcript' })).getByRole('button', { name })
+
+  test('stand by name with how many they hold; there is no such section without folders', async () => {
+    await open()
+    const rows = within(screen.getByRole('region', { name: 'Folders' })).getAllByRole('button', { expanded: false })
+    expect(rows.map(row => row.textContent)).toEqual(['Acme1', 'Hiring1'])
+    expect(screen.queryByRole('button', { name: 'New folder' })).toBeNull()
+    expect(sidebar().queryByText(/Call with Mark/)).toBeNull()
+  })
+
+  test('without folders there is no such section', async () => {
+    await open({ folders: [] })
+    expect(screen.queryByRole('region', { name: 'Folders' })).toBeNull()
+    expect(overTitle('No folder')).toBeTruthy()
+  })
+
+  test('unfolding is kept in the settings', async () => {
+    await open()
+    await userEvent.click(folderRow('Acme'))
+    expect(inside('Acme')).toEqual([expect.stringMatching(/Call with Mark/)])
+    expect(settingsStore().current()?.expandedFolders).toEqual([2])
+    await userEvent.click(folderRow('Acme'))
+    expect(settingsStore().current()?.expandedFolders).toEqual([])
+  })
+
+  test('Move to folder of a row moves it and says where; the folder stays folded', async () => {
+    const client = await open()
+    await moveTo(sidebarRow(/Customer call/), 'Acme')
+    expect(await screen.findByText(/^Moved "Customer call.*" to "Acme"\.$/)).toBeTruthy()
+    expect(unfolded('Acme')).toBe(false)
+    expect(folderRow('Acme').textContent).toBe('Acme2')
+    expect((await client.listTranscripts()).find(item => item.id === 5)?.folder_id).toBe(2)
+  })
+
+  test('a move that fails says so and the recording comes back', async () => {
+    await open({ overrides: { setTranscriptsFolder: () => Promise.reject(new ApiError(500, 'Server error 500')) } })
+    await moveTo(sidebarRow(/Weekly product sync/), 'Acme')
+    expect(await screen.findByText('Could not move "Weekly product sync": Server error 500')).toBeTruthy()
+    expect(sidebarRow(/Weekly product sync/)).toBeTruthy()
+  })
+
+  test('the open recording stays in sight: the folder it goes into unfolds, and the section it goes back to', async () => {
+    await open()
+    await moveTo(sidebarRow(/Weekly product sync/), 'Acme')
+    await waitFor(() => expect(unfolded('Acme')).toBe(true))
+    expect(overTitle('Folder: Acme')).toBeTruthy()
+    expect(inside('Acme')).toHaveLength(2)
+    expect(unfolded('Hiring')).toBe(false)
+    // Folded by the user after that, it stays folded.
+    await userEvent.click(folderRow('Acme'))
+    expect(unfolded('Acme')).toBe(false)
+    await userEvent.click(screen.getByRole('button', { name: /^This week/ }))
+    await userEvent.click(overTitle('Folder: Acme'))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Remove from folder' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /^This week/ }).getAttribute('aria-expanded')).toBe('true'))
+  })
+
+  test('Alt and an arrow move a recording in its folder; a refused order goes back and says so', async () => {
+    const client = await open({ folders: [{ id: 1, name: 'Acme', recordings: [4, 5] }] })
+    await userEvent.click(folderRow('Acme'))
+    const [first, second] = inside('Acme')
+    const send = vi.spyOn(client, 'reorderFolder')
+    const up = async () => {
+      within(sidebar().getByRole('list', { name: 'Acme' })).getAllByRole('button')[1].focus()
+      await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}')
+    }
+    await up()
+    await waitFor(() => expect(inside('Acme')).toEqual([second, first]))
+    expect(send).toHaveBeenCalledOnce()
+    send.mockRejectedValueOnce(new ApiError(409, 'The recordings of the folder changed: read them again', 'folder_order_stale'))
+    await up()
+    expect(await screen.findByText('Could not move: The recordings of the folder changed: read them again')).toBeTruthy()
+    expect(inside('Acme')).toEqual([second, first])
+  })
+
+  test('a recording dropped between those of a folder stands there', async () => {
+    const client = await open({ folders: [{ id: 1, name: 'Acme', recordings: [4, 5] }] })
+    await userEvent.click(folderRow('Acme'))
+    const [first, second] = inside('Acme')
+    const data = new Map<string, string>()
+    const dataTransfer = { get types() { return [...data.keys()] }, setData: (type: string, value: string) => data.set(type, value), getData: (type: string) => data.get(type) ?? '' }
+    // jsdom lays nothing out and gives a drop no pointer position: 0 is the lower edge of a row of no height.
+    const target = within(sidebar().getByRole('list', { name: 'Acme' })).getAllByRole('button')[0]
+    fireEvent.dragStart(sidebarRow(/Weekly product sync/), { dataTransfer })
+    fireEvent(target, Object.assign(createEvent.drop(target), { dataTransfer, clientY: 0 }))
+    await waitFor(() => expect(inside('Acme')).toEqual([first, expect.stringMatching(/Weekly product sync/), second]))
+    expect(await screen.findByText('Moved "Weekly product sync" to "Acme".')).toBeTruthy()
+    expect((await client.listTranscripts()).find(item => item.id === WEEKLY_SYNC_ID)).toMatchObject({ folder_id: 1, folder_position: 1 })
+  })
+
+  test('a recording dragged out of its folder goes back to its section', async () => {
+    const client = await open()
+    await userEvent.click(folderRow('Acme'))
+    const data = new Map<string, string>()
+    const dataTransfer = { get types() { return [...data.keys()] }, setData: (type: string, value: string) => data.set(type, value), getData: (type: string) => data.get(type) ?? '' }
+    const earlier = screen.getByRole('region', { name: 'Earlier' })
+    fireEvent.dragStart(sidebarRow(/Call with Mark/), { dataTransfer })
+    fireEvent.dragOver(earlier, { dataTransfer })
+    fireEvent.drop(earlier, { dataTransfer })
+    expect(await screen.findByText('Removed "Call with Mark" from the folder.')).toBeTruthy()
+    expect(within(earlier).getByText(/Call with Mark/)).toBeTruthy()
+    expect((await client.listTranscripts()).find(item => item.id === 4)?.folder_id).toBeNull()
+  })
+
+  test('over the title: a new folder with the recording in it, then out of it', async () => {
+    await open()
+    await userEvent.click(overTitle('No folder'))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'New folder' }))
+    const dialog = await screen.findByRole('dialog', { name: 'New folder' })
+    await userEvent.type(within(dialog).getByRole('textbox'), 'Board')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create and move' }))
+    expect(await screen.findByText('Moved "Weekly product sync" to "Board".')).toBeTruthy()
+    await waitFor(() => expect(unfolded('Board')).toBe(true))
+    expect(inside('Board')).toHaveLength(1)
+    await userEvent.click(overTitle('Folder: Board'))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Remove from folder' }))
+    expect(await screen.findByText('Removed "Weekly product sync" from the folder.')).toBeTruthy()
+    expect(inside('Board')).toEqual([])
+  })
+
+  test('a new folder unfolds with a recording that is not open too', async () => {
+    await open()
+    await moveTo(sidebarRow(/Customer call/), 'New folder')
+    await userEvent.type(within(await screen.findByRole('dialog', { name: 'New folder' })).getByRole('textbox'), 'Board{Enter}')
+    await waitFor(() => expect(unfolded('Board')).toBe(true))
+    expect(inside('Board')).toHaveLength(1)
+  })
+
+  test('Rename of a folder; a name another has is refused', async () => {
+    await open()
+    const rename = async (from: string, to: string) => {
+      await fromMenu(folderRow(from), 'Rename')
+      const field = await sidebar().findByRole('textbox', { name: 'Folder name' })
+      await userEvent.clear(field)
+      await userEvent.type(field, `${to}{Enter}`)
+    }
+    await rename('Acme', 'hiring')
+    expect(await screen.findByText('There is already a folder named "hiring".')).toBeTruthy()
+    await rename('Acme', 'Customers')
+    await waitFor(() => expect(folderRow('Customers')).toBeTruthy())
+  })
+
+  test('Delete folder asks, and its recordings go back to the list; an empty one goes at once', async () => {
+    const client = await open({ folders: [...FOLDERS, { id: 3, name: 'Empty one' }] })
+    await fromMenu(folderRow('Empty one'), 'Delete folder')
+    expect(await screen.findByText('Deleted folder "Empty one".')).toBeTruthy()
+    await fromMenu(folderRow('Acme'), 'Delete folder')
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete folder "Acme"?' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete folder' }))
+    expect(await screen.findByText('Deleted folder "Acme".')).toBeTruthy()
+    expect(sidebarRow(/Call with Mark/)).toBeTruthy()
+    expect(await client.listTranscripts()).toHaveLength(16)
+  })
+
+  test('a recording opened from elsewhere unfolds its folder and the section', async () => {
+    await settingsStore().patch({ collapsedSections: ['Folders'] })
+    atWidth(1200)
+    setup({ initialSelectedId: 4 }, { folders: FOLDERS })
+    await screen.findByRole('region', { name: 'Folders' })
+    await waitFor(() => expect(unfolded('Acme')).toBe(true))
+    expect(unfolded('Hiring')).toBe(false)
+    expect(settingsStore().current()?.collapsedSections).toEqual([])
+  })
+
+  test('recordings selected that all went into a folded folder leave the open one selected alone', async () => {
+    await open()
+    const other = sidebar().getAllByRole('button', { pressed: false }).find(row => row.closest('section')?.getAttribute('aria-label') === 'Earlier')!
+    fireEvent.click(other, { ctrlKey: true })
+    expect(sidebar().getAllByRole('button', { pressed: true })).toHaveLength(2)
+    await moveTo(other, 'Acme')
+    expect(await screen.findByText('Moved 2 recordings to "Acme".')).toBeTruthy()
+    // It unfolds for the open one, and folding it takes both out of the selection.
+    await waitFor(() => expect(unfolded('Acme')).toBe(true))
+    await userEvent.click(folderRow('Acme'))
+    await userEvent.click(folderRow('Acme'))
+    expect(sidebar().getAllByRole('button', { pressed: true }).map(row => row.textContent)).toEqual([expect.stringMatching(/Weekly product sync/)])
   })
 })
 

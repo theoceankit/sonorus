@@ -382,6 +382,83 @@
         "title": "EventsConnectedEvent",
         "type": "object"
       },
+      "Folder": {
+        "description": "A folder of recordings.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "Folder",
+        "type": "object"
+      },
+      "FolderCreateRequest": {
+        "description": "transcript_ids: the recordings moved into the new folder.",
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "transcript_ids": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 10000,
+            "title": "Transcript Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "FolderCreateRequest",
+        "type": "object"
+      },
+      "FolderOrderRequest": {
+        "description": "Every recording of the folder, pinned ones too, top first.",
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 10000,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "FolderOrderRequest",
+        "type": "object"
+      },
+      "FolderRenameRequest": {
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "FolderRenameRequest",
+        "type": "object"
+      },
       "GpuDevice": {
         "properties": {
           "compute_capability": {
@@ -2130,7 +2207,9 @@
               "pin_order_stale",
               "merge_needs_two",
               "merge_speakers_differ",
-              "job_has_recording"
+              "job_has_recording",
+              "folder_name_taken",
+              "folder_order_stale"
             ],
             "title": "Code",
             "type": "string"
@@ -3269,6 +3348,28 @@
             ],
             "title": "Event Title"
           },
+          "folder_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id"
+          },
+          "folder_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Position"
+          },
           "has_note": {
             "title": "Has Note",
             "type": "boolean"
@@ -3497,6 +3598,37 @@
           "kind"
         ],
         "title": "TranscriptionModelInfo",
+        "type": "object"
+      },
+      "TranscriptsFolderRequest": {
+        "description": "folder_id null: out of the folder each is in.",
+        "properties": {
+          "folder_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id"
+          },
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 10000,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids",
+          "folder_id"
+        ],
+        "title": "TranscriptsFolderRequest",
         "type": "object"
       },
       "TranscriptsOpenedRequest": {
@@ -4231,6 +4363,235 @@
         "summary": "Reset Data",
         "tags": [
           "data"
+        ]
+      }
+    },
+    "/folders": {
+      "get": {
+        "description": "Every folder, empty ones too, in the order they were made; the UI sorts\nthem by name. Which recordings are in one is folder_id of GET /transcripts.",
+        "operationId": "list_folders_folders_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Folder"
+                  },
+                  "title": "Response List Folders Folders Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Folders",
+        "tags": [
+          "folders"
+        ]
+      },
+      "post": {
+        "description": "Make a folder and move transcript_ids into it, both or neither. Ids that\nare not there are skipped. A name another folder has, whatever its case, is\nrefused with folder_name_taken.",
+        "operationId": "create_folder_folders_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Folder"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Folder",
+        "tags": [
+          "folders"
+        ]
+      }
+    },
+    "/folders/{folder_id}": {
+      "delete": {
+        "description": "Delete a folder. Its recordings stay, in no folder.",
+        "operationId": "delete_folder_folders__folder_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "title": "Folder Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Folder",
+        "tags": [
+          "folders"
+        ]
+      },
+      "patch": {
+        "description": "Rename a folder; folder_name_taken as when making one.",
+        "operationId": "rename_folder_folders__folder_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "title": "Folder Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderRenameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Folder"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rename Folder",
+        "tags": [
+          "folders"
+        ]
+      }
+    },
+    "/folders/{folder_id}/order": {
+      "put": {
+        "description": "The order of the recordings in a folder, top first: every one in it once.\nA list that is not exactly those in it now is refused with folder_order_stale.",
+        "operationId": "set_folder_order_folders__folder_id__order_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "title": "Folder Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Folder Order",
+        "tags": [
+          "folders"
         ]
       }
     },
@@ -6308,6 +6669,41 @@
           }
         },
         "summary": "Delete Transcripts",
+        "tags": [
+          "transcripts"
+        ]
+      }
+    },
+    "/transcripts/folder": {
+      "post": {
+        "description": "Move several transcripts into a folder, or out of theirs with folder_id\nnull. Ids that are not there are skipped; a folder that is not is a 404.",
+        "operationId": "set_transcripts_folder_transcripts_folder_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscriptsFolderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Transcripts Folder",
         "tags": [
           "transcripts"
         ]

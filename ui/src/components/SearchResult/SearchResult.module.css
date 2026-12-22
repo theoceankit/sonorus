@@ -32,6 +32,28 @@
   font: var(--font-caption);
 }
 
+/* It gives way to the title: past this width its name is cut. */
+.folder {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 128px;
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+}
+
+.folderIcon {
+  flex: none;
+}
+
+.folderName {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* Under the hits, in line with their text past the avatar. */
 .more {
   padding-block: var(--space-half);

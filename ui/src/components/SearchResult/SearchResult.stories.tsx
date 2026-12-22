@@ -37,6 +37,17 @@ export const LongTitle: Story = {
   ),
 }
 
+// The folder of a recording stands before its date, in both kinds of row; a long name is cut.
+export const InFolder: Story = {
+  render: () => (
+    <>
+      <SearchResult title={weekly.title} date={weekly.date} duration={weekly.duration} folder="Product team" hitCount={weekly.hitCount}>{hits(weekly)}</SearchResult>
+      <SearchResult title={interview.title} date={interview.date} duration={interview.duration} folder="Interviews for the spring research" hitCount={0} />
+      <SearchResult title={roadmap.title} date={roadmap.date} duration={roadmap.duration} hitCount={0} />
+    </>
+  ),
+}
+
 // Found by filters alone, without words: the recording is one row to open, no count.
 export const ByFiltersAlone: Story = {
   render: () => (
