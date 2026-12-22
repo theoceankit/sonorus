@@ -11,9 +11,11 @@ The values are read once, when the service is made, and answered from memory aft
 | Key | Values | Default | Used by |
 |---|---|---|---|
 | `mcp_enabled` (`MCP_ENABLED`) | `"1"` / `"0"` | off | [MCP server](../api/mcp.md), `GET`/`PUT /integrations/mcp` |
+| `mcp_key` (`MCP_KEY`) | text | none | the [key](../api/mcp.md#the-key) agents send to `/mcp` |
 | `use_gpu` (`USE_GPU`) | `"1"` / `"0"` | on | the device of transcription jobs, `GET /gpu`, `PUT /gpu/device` |
 
 - `get_bool(key)` and `set_bool(key, value)`; a key missing from the table has its default from `DEFAULTS` (off when not listed).
+- `mcp_key()` is the key or `None`; `make_mcp_key()` gives it, making it if there is none, and `make_mcp_key(replace=True)` makes a new one.
 - `job_device(settings)` — the device of the next transcription job: `cuda` only if PyTorch can use the GPU (`config.DEVICE`) and `use_gpu` is on, else `cpu`. The queue asks it when each job starts.
 - `clear()` deletes every row: each setting goes back to its default. `DataResetService` calls it for `POST /data/reset`.
 

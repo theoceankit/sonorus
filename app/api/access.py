@@ -100,6 +100,10 @@ class TokenRequired:
         if scope["type"] in ("http", "websocket"):
             is_open = scope["type"] == "http" and scope["path"] in OPEN_PATHS
             if not is_open and not has_token(scope):
-                await _refuse(401, "Only the Sonorus window may use this", scope, receive, send)
+                # An agent without the key shows this: refused by /mcp, it tries to
+                # register at another address first.
+                await _refuse(401, "Only the Sonorus window may use this. An agent needs the key: "
+                                   "copy the command in Sonorus, Settings, Integrations",
+                              scope, receive, send)
                 return
         await self.app(scope, receive, send)

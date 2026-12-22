@@ -158,7 +158,11 @@ def _build_mcp_server():
 
 
 # /mcp: not a REST route (not in the OpenAPI schema); see app/mcp/endpoint.py.
-mcp_endpoint = McpEndpoint(_build_mcp_server, enabled=lambda: _resolve(get_app_settings).get_bool(MCP_ENABLED))
+mcp_endpoint = McpEndpoint(
+    _build_mcp_server,
+    enabled=lambda: _resolve(get_app_settings).get_bool(MCP_ENABLED),
+    key=lambda: _resolve(get_app_settings).mcp_key(),
+)
 app.router.routes.append(Route("/mcp", endpoint=mcp_endpoint))
 
 app.include_router(transcription.router)

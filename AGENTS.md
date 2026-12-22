@@ -104,7 +104,7 @@ POST /queue/jobs → copy imported audio into recordings/ → queue worker → c
 | Area | Where | Docs |
 |---|---|---|
 | REST + WebSocket API | `app/api/main.py`, `app/api/routers/`, `app/api/schemas.py` | `docs/api/endpoints.md` |
-| Who the API answers: the window's token, other sites | `app/api/access.py`, `electron/backend-access.js` | `docs/api/endpoints.md` → Who is answered |
+| Who the API answers: the window's token, other sites, the MCP key | `app/api/access.py`, `electron/backend-access.js`, `app/mcp/endpoint.py` | `docs/api/endpoints.md` → Who is answered |
 | Services | `app/services/`; all constructed by `service_factory.create_controller()` | `docs/services/` |
 | Queue and pipeline | `transcription_queue.py`, `transcription_job.py`, `pipeline_process.py` | `docs/services/TranscriptionQueue.md`, `PipelineProcess.md` |
 | Data model and DB schema | `app/models/`, `app/db/migrations.py` (every table, one version), `TranscriptStorageService`, `SpeakerMemoryService`, `JobStore` | `docs/data-models.md` |

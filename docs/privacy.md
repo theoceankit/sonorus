@@ -51,7 +51,8 @@ data directory and never fetched. See [CalendarService](services/CalendarService
 The window gets everything from the backend, a server on `127.0.0.1:8000`. Every user of the computer can reach that address, and so can the pages open in a browser. The backend answers neither:
 
 - each time Sonorus starts, it makes a random token that only its window and its main process send; a request without it is refused, other than one that asks whether Sonorus runs;
-- a request of a page of another site is refused whatever it carries.
+- a request of a page of another site is refused whatever it carries;
+- the [MCP server](#agents-connected-over-mcp), while it is on, asks for its own key.
 
 This does not keep out a program that runs under your own user account: it can read the files in the data directory, as Sonorus itself does. A backend started by hand for [development](api/endpoints.md#who-is-answered) has no token and answers every user of the computer.
 
@@ -86,7 +87,9 @@ bundled backend of every installer build.
 
 Sonorus can serve an [MCP server](api/mcp.md) for AI agents on this computer, such as Claude Code. It
 is off until you turn it on in Settings → Integrations, and it adds no network request of Sonorus's
-own: it listens only on `127.0.0.1`, and refuses pages of other sites and other host names.
+own: it listens only on `127.0.0.1`, answers only agents that send its key, and refuses pages of other
+sites and other host names. The key is in the command Settings gives you, and the agent keeps it in its
+own settings; Replace in Settings → Integrations makes a new one and disconnects every agent.
 
 An agent connected to it reads your recordings, transcripts and notes, and may send what it reads to
 its own provider, such as the company that runs its language model, under that provider's terms.

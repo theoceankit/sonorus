@@ -9,6 +9,8 @@ import pytest
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
+from mcp_access import key_header
+
 from app.api.dependencies import get_app_settings, get_memory_service, get_storage_service
 from app.api.main import app, mcp_endpoint
 from app.mcp.tools import MAX_CHARS
@@ -44,7 +46,7 @@ def services(tmp_path):
 
 async def _session(calls):
     async with mcp_endpoint.running(), httpx2.AsyncClient(
-        transport=httpx2.ASGITransport(app=app), base_url="http://127.0.0.1:8000"
+        transport=httpx2.ASGITransport(app=app), base_url="http://127.0.0.1:8000", headers=key_header()
     ) as http:
         async with Client(streamable_http_client(URL, http_client=http)) as client:
             return [await client.call_tool(name, arguments) for name, arguments in calls]
@@ -117,7 +119,7 @@ def base(services):
 @pytest.mark.anyio
 async def test_the_read_tools_are_listed_with_their_parameters(services):
     async with mcp_endpoint.running(), httpx2.AsyncClient(
-        transport=httpx2.ASGITransport(app=app), base_url="http://127.0.0.1:8000"
+        transport=httpx2.ASGITransport(app=app), base_url="http://127.0.0.1:8000", headers=key_header()
     ) as http:
         async with Client(streamable_http_client(URL, http_client=http)) as client:
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}

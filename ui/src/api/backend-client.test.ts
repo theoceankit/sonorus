@@ -89,13 +89,16 @@ describe('speaker handles', () => {
     ])
   })
 
-  test('the MCP server switch: GET and PUT', async () => {
-    const { client, sent } = setup(() => json({ enabled: true }))
-    expect(await client.getMcpEnabled()).toBe(true)
-    expect(await client.setMcpEnabled(true)).toBe(true)
+  test('the MCP server: its switch and its key', async () => {
+    const mcp = { enabled: true, key: 'k' }
+    const { client, sent } = setup(() => json(mcp))
+    expect(await client.getMcp()).toEqual(mcp)
+    expect(await client.setMcpEnabled(true)).toEqual(mcp)
+    expect(await client.replaceMcpKey()).toEqual(mcp)
     expect(sent.map(({ url, method, body }) => [method, url, body])).toEqual([
       ['GET', 'http://127.0.0.1:8000/integrations/mcp', undefined],
       ['PUT', 'http://127.0.0.1:8000/integrations/mcp', { enabled: true }],
+      ['POST', 'http://127.0.0.1:8000/integrations/mcp/key', undefined],
     ])
   })
 

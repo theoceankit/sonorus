@@ -52,7 +52,7 @@ export function DataSection() {
       .then(format => queries.setQueryData(queryKeys.handleFormat, format))
       .catch(() => {})
     await api.setMcpEnabled(false)
-      .then(enabled => queries.setQueryData(queryKeys.mcpEnabled, enabled))
+      .then(mcp => queries.setQueryData(queryKeys.mcp, mcp))
       .catch(() => {})
     await api.setUseGpu(true).then(() => gpuFor(api).refresh()).catch(() => {})
     toast({ message: 'Preferences reset to defaults.' })
@@ -70,7 +70,7 @@ export function DataSection() {
       queries.invalidateQueries({ queryKey: queryKeys.speakers }),
       queries.invalidateQueries({ queryKey: queryKeys.queue }),
       // The backend turns the MCP server off with the data.
-      queries.invalidateQueries({ queryKey: queryKeys.mcpEnabled }),
+      queries.invalidateQueries({ queryKey: queryKeys.mcp }),
     ])
     queries.removeQueries({ queryKey: queryKeys.notes })
     // The backend turns Use GPU back on with its other settings.

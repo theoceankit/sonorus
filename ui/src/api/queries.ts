@@ -28,7 +28,7 @@ export const queryKeys = {
   // Under the speakers: a speaker named, renamed or gone changes what is free.
   handleSuggestion: (name: string, exclude?: string) => ['speakers', 'handle-suggestion', name, exclude],
   handleFormat: ['handleFormat'],
-  mcpEnabled: ['mcpEnabled'],
+  mcp: ['mcp'],
   calendars: ['calendars'],
   calendarEvents: (from: string, to: string) => ['calendars', 'events', from, to],
   // Not under the transcript: edits never change the audio.
@@ -163,9 +163,9 @@ export function useSetHandleFormat() {
   })
 }
 
-export function useMcpEnabled() {
+export function useMcp() {
   const api = useApi()
-  return useQuery({ queryKey: queryKeys.mcpEnabled, queryFn: () => api.getMcpEnabled() })
+  return useQuery({ queryKey: queryKeys.mcp, queryFn: () => api.getMcp() })
 }
 
 export function useSetMcpEnabled() {
@@ -173,7 +173,16 @@ export function useSetMcpEnabled() {
   const queries = useQueryClient()
   return useMutation({
     mutationFn: (enabled: boolean) => api.setMcpEnabled(enabled),
-    onSuccess: enabled => queries.setQueryData(queryKeys.mcpEnabled, enabled),
+    onSuccess: mcp => queries.setQueryData(queryKeys.mcp, mcp),
+  })
+}
+
+export function useReplaceMcpKey() {
+  const api = useApi()
+  const queries = useQueryClient()
+  return useMutation({
+    mutationFn: () => api.replaceMcpKey(),
+    onSuccess: mcp => queries.setQueryData(queryKeys.mcp, mcp),
   })
 }
 

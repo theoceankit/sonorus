@@ -388,6 +388,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/integrations/mcp/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace Mcp Key */
+        post: operations["replace_mcp_key_integrations_mcp_key_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/models": {
         parameters: {
             query?: never;
@@ -1950,9 +1967,20 @@ export interface components {
         };
         /**
          * McpSettings
-         * @description Whether /mcp answers agents; off on a new installation.
+         * @description key: what an agent sends as Authorization: Bearer; null while the server
+         *     is off.
          */
         McpSettings: {
+            /** Enabled */
+            enabled: boolean;
+            /** Key */
+            key: string | null;
+        };
+        /**
+         * McpSwitch
+         * @description Whether /mcp answers agents; off on a new installation.
+         */
+        McpSwitch: {
             /** Enabled */
             enabled: boolean;
         };
@@ -3659,7 +3687,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["McpSettings"];
+                "application/json": components["schemas"]["McpSwitch"];
             };
         };
         responses: {
@@ -3679,6 +3707,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_mcp_key_integrations_mcp_key_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpSettings"];
                 };
             };
         };

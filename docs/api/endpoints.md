@@ -26,7 +26,7 @@ The backend listens on `127.0.0.1`, which every user of the computer and every p
 
 A refused WebSocket is closed before it is accepted, which a client sees as `403`. Nothing of a refused request runs. That is why CORS is not enough: it hides the answer of a request from a page but lets a `POST` without a body through, and it does not cover WebSockets. CORS itself allows only `SONORUS_DEV_UI_ORIGIN`; the built UI is a file and reads the answers without it.
 
-Two paths are open without the token: [`GET /health`](#get-health), which then says next to nothing, and [`/mcp`](mcp.md), which agents call and the switch in Settings opens. `tests/test_access.py` asks every other route without a token, so a new one cannot be left open.
+Two paths are open without the token: [`GET /health`](#get-health), which then says next to nothing, and [`/mcp`](mcp.md#the-key), which asks for a key of its own. `tests/test_access.py` asks every other route without a token, so a new one cannot be left open.
 
 The app makes a new token for each backend it starts ([Electron](../ui/electron/overview.md#the-token)). A backend started by hand has none: it answers every user of the computer and says so in its log. With `SONORUS_PACKAGED=1` it does not start without one.
 
@@ -1176,7 +1176,11 @@ Returns `409` while a transcription job is running (pause the queue first) or a 
 
 ### `GET /integrations/mcp` and `PUT /integrations/mcp`
 
-`{"enabled": false}` — whether the [MCP server](mcp.md) at `/mcp` answers, kept in `app_settings` (`mcp_enabled`); off on a new installation. `PUT` takes the same body and answers with the value kept; a body without a boolean is `422`. The change applies to the next request to `/mcp`, without a restart.
+`{"enabled": true, "key": "Zk3…"}` — whether the [MCP server](mcp.md) at `/mcp` answers, kept in `app_settings` (`mcp_enabled`), off on a new installation; and the key agents send, `null` while it is off. `PUT` takes `{"enabled": true}` and answers as `GET`; a body without a boolean is `422`. The key is made when there is none yet and stays through off and on. The change applies to the next request to `/mcp`, without a restart.
+
+### `POST /integrations/mcp/key`
+
+Replaces the key: the old one is refused from the next request on. Answers as `GET /integrations/mcp`; `409` while the server is off.
 
 `/mcp` itself is described on its own page, [MCP server](mcp.md); it is not in `/openapi.json`.
 

@@ -16,7 +16,7 @@ All open issues in one place.
 
 **Cause:** the backend listens on `127.0.0.1:8000`, which every user of the computer can reach, and did not check who asks.
 
-**Workaround:** update to 0.3.6. Until then quit Sonorus, from the tray too, when you do not use it: on a computer others use at the same time, and while browsing sites you do not trust.
+**Workaround:** update to 0.3.6. Until then quit Sonorus, from the tray too, when you do not use it: on a computer others use at the same time, and while browsing sites you do not trust. After the update connect agents such as Claude Code again with the command of Settings → Integrations, which now has a key.
 
 ---
 

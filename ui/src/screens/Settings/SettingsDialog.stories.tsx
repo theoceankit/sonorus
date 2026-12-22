@@ -128,7 +128,7 @@ export const GpuNoNvidia: Story = gpuStory({ blocked_reason: 'no_nvidia', gpu: n
 export const GpuDevelopmentBuild: Story = gpuStory({ blocked_reason: 'not_packaged', cuda_available: true, device: 'cuda', torch: '2.8.0+cu128' })
 
 export const IntegrationsOff: Story = { args: { section: 'integrations' } }
-export const IntegrationsOn: Story = { args: { section: 'integrations' }, parameters: { api: { overrides: { getMcpEnabled: async () => true } } } }
+export const IntegrationsOn: Story = { args: { section: 'integrations' }, parameters: { api: { overrides: { getMcp: async () => ({ enabled: true, key: 'story-key' }) } } } }
 // The backend did not take the switch: it goes back, with a toast.
 // Calendars: one read a few minutes ago, one whose address failed, one from a file.
 export const IntegrationsCalendars: Story = {

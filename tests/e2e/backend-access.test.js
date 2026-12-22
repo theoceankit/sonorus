@@ -8,7 +8,7 @@ const assert = require('node:assert')
 const fs     = require('fs')
 const http   = require('http')
 const path   = require('path')
-const { startApp } = require('./harness')
+const { startApp, assertEventually } = require('./harness')
 
 const BACKEND = 'http://127.0.0.1:8000'
 
@@ -107,4 +107,31 @@ test('A restarted backend and one after a crash of the app answer the window aga
   const page = await app.relaunch({ crash: true })
   await heading(page).waitFor({ timeout: 40_000 })
   assert.equal(await pageStatus(page, 'GET', '/transcripts'), 200)
+})
+
+test('The MCP server answers with its key only', async t => {
+  const app = await startApp({ ownBackend: true })
+  t.after(app.stop)
+  const { page } = app
+  await heading(page).waitFor()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  const settings = page.getByRole('dialog', { name: 'Settings' })
+  await settings.getByRole('tab', { name: 'Integrations' }).click()
+  await settings.getByRole('switch', { name: 'Let AI agents use Sonorus' }).click()
+  await settings.getByRole('heading', { name: 'Connect Claude Code' }).waitFor()
+
+  const mcp = () => page.evaluate(async url => (await fetch(url)).json(), `${BACKEND}/integrations/mcp`)
+  let key
+  await assertEventually(async () => (key = (await mcp()).key), 'the server has a key')
+  assert.ok(!(await settings.textContent()).includes(key), 'the key is not on the screen')
+  // GET without a session: 405 or 406 of the server itself, not a refusal of the key.
+  const status = async headers => (await request('GET', '/mcp', headers)).status
+  assert.equal(await status(), 401)
+  assert.notEqual(await status({ Authorization: `Bearer ${key}` }), 401)
+
+  await settings.getByRole('button', { name: 'Replace' }).click()
+  await page.getByRole('alertdialog', { name: 'Replace the key?' }).getByRole('button', { name: 'Replace' }).click()
+  await page.getByText('Key replaced').waitFor()
+  assert.equal(await status({ Authorization: `Bearer ${key}` }), 401)
+  assert.notEqual(await status({ Authorization: `Bearer ${(await mcp()).key}` }), 401)
 })

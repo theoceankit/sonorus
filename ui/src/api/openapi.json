@@ -1125,6 +1125,32 @@
         "type": "object"
       },
       "McpSettings": {
+        "description": "key: what an agent sends as Authorization: Bearer; null while the server\nis off.",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          }
+        },
+        "required": [
+          "enabled",
+          "key"
+        ],
+        "title": "McpSettings",
+        "type": "object"
+      },
+      "McpSwitch": {
         "description": "Whether /mcp answers agents; off on a new installation.",
         "properties": {
           "enabled": {
@@ -1135,7 +1161,7 @@
         "required": [
           "enabled"
         ],
-        "title": "McpSettings",
+        "title": "McpSwitch",
         "type": "object"
       },
       "MergedRecording": {
@@ -4440,7 +4466,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/McpSettings"
+                "$ref": "#/components/schemas/McpSwitch"
               }
             }
           },
@@ -4469,6 +4495,27 @@
           }
         },
         "summary": "Set Mcp",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/integrations/mcp/key": {
+      "post": {
+        "operationId": "replace_mcp_key_integrations_mcp_key_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Replace Mcp Key",
         "tags": [
           "integrations"
         ]

@@ -307,9 +307,15 @@ class HandleFormatBody(BaseModel):
     format: HandleFormat
 
 
-class McpSettings(BaseModel):
+class McpSwitch(BaseModel):
     """Whether /mcp answers agents; off on a new installation."""
     enabled: bool
+
+
+class McpSettings(McpSwitch):
+    """key: what an agent sends as Authorization: Bearer; null while the server
+    is off."""
+    key: str | None
 
 
 CalendarKind = Literal["url", "file"]
