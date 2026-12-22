@@ -8,6 +8,14 @@
   <a href="https://theoceankit.github.io/sonorus/"><b>Documentation</b></a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/theoceankit/sonorus/releases/latest"><img src="https://img.shields.io/github/v/release/theoceankit/sonorus" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey" alt="Platforms: Linux, Windows, macOS">
+  <a href="https://github.com/theoceankit/sonorus/actions/workflows/tests.yml"><img src="https://github.com/theoceankit/sonorus/actions/workflows/tests.yml/badge.svg?branch=main" alt="Tests"></a>
+  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen" alt="PRs welcome"></a>
+</p>
+
 Sonorus is a free, open-source app that records and transcribes meetings on your computer. Record a call in any app, whether it's Zoom, Google Meet, Microsoft Teams or something else, and no bot joins the meeting. Name the people you meet with once, and they are recognized by voice in every meeting after.
 
 Connect Claude Code, Codex or any other MCP client to search and summarize your meetings.
