@@ -27,11 +27,11 @@ if importlib.util.find_spec("huggingface_hub") is None:
         sys.modules[name] = MagicMock()
 from fastapi.testclient import TestClient
 from app.api.main import app
-with TestClient(app) as client:
+with TestClient(app, base_url="http://127.0.0.1:8000") as client:
     assert client.get("/health").status_code == 200
     mcp = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
         "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}},
-        headers={"Accept": "application/json, text/event-stream", "Host": "127.0.0.1:8000"}).status_code
+        headers={"Accept": "application/json, text/event-stream", "Host": "127.0.0.1:8000", "Authorization": "Bearer k"}).status_code
 watched = %r
 print(json.dumps({"loaded": sorted(m for m in watched if m in sys.modules), "mcp_status": mcp}))
 """
@@ -45,7 +45,7 @@ def _start(tmp_path, mcp_enabled=False):
         db = data_dir / "speaker_memory.db"
         ensure_schema(str(db))
         with sqlite3.connect(db) as conn:
-            conn.execute("INSERT INTO app_settings (key, value) VALUES ('mcp_enabled', '1')")
+            conn.execute("INSERT INTO app_settings (key, value) VALUES ('mcp_enabled', '1'), ('mcp_key', 'k')")
     env = {k: v for k, v in os.environ.items() if k not in ("DB_PATH", "PYTHONPATH")}
     env.update(SONORUS_DATA_DIR=str(data_dir), SONORUS_MIC_WATCH="0", PYTHONPATH=str(ROOT))
     script = SCRIPT % (ML_MODULES + ["mcp"])

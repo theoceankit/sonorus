@@ -874,11 +874,14 @@ describe('speaker handles', () => {
 
   test('the MCP server is off until switched on; a data reset turns it off', async () => {
     const client = createFixtureClient()
-    expect(await client.getMcpEnabled()).toBe(false)
-    expect(await client.setMcpEnabled(true)).toBe(true)
-    expect(await client.getMcpEnabled()).toBe(true)
+    expect(await client.getMcp()).toEqual({ enabled: false, key: null })
+    await expect(client.replaceMcpKey()).rejects.toThrow('The MCP server is off')
+    const { enabled, key } = await client.setMcpEnabled(true)
+    expect(enabled).toBe(true)
+    expect(await client.getMcp()).toEqual({ enabled, key })
+    expect((await client.replaceMcpKey()).key).not.toBe(key)
     await client.resetData()
-    expect(await client.getMcpEnabled()).toBe(false)
+    expect(await client.getMcp()).toEqual({ enabled: false, key: null })
   })
 
   test('the handle format is for speakers named from then on', async () => {

@@ -96,7 +96,10 @@ function stopProcess(proc) {
   })
 }
 
-async function startApp({ seed: profile = 'full' } = {}) {
+// ownBackend: the app starts its backend itself, as the installed one does, with a
+// token (electron/backend-access.js); api() is refused by it. The profile is then the
+// data directory. Otherwise the backend here has no token, as one started by hand.
+async function startApp({ seed: profile = 'full', ownBackend = false } = {}) {
   await preflight()
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sonorus-e2e-'))
   let backend = null
@@ -111,18 +114,20 @@ async function startApp({ seed: profile = 'full' } = {}) {
   }
   try {
     seed(dataDir, profile)
-    backend = startBackend(dataDir)
-    await waitFor(async () => {
-      if (backend.exitCode !== null) throw new Error(`The backend exited, see ${path.join(dataDir, 'backend.log')}`)
-      return health()
-    }, 'The backend did not answer')
+    if (!ownBackend) {
+      backend = startBackend(dataDir)
+      await waitFor(async () => {
+        if (backend.exitCode !== null) throw new Error(`The backend exited, see ${path.join(dataDir, 'backend.log')}`)
+        return health()
+      }, 'The backend did not answer')
+    }
 
     // Whisper Small is the default already, so no test starts with the toast of a new default.
-    const profileDir = path.join(dataDir, 'profile')
-    fs.mkdirSync(profileDir)
+    const profileDir = ownBackend ? dataDir : path.join(dataDir, 'profile')
+    fs.mkdirSync(profileDir, { recursive: true })
     fs.writeFileSync(path.join(profileDir, 'settings.json'), JSON.stringify({ transcribeModel: 'small', transcribeModelHistory: ['small'] }))
 
-    const env = { ...process.env }
+    const env = { ...process.env, SONORUS_MIC_WATCH: '0' }
     delete env.SONORUS_UI_DEV_URL
     const launch = async () => {
       app = await electron.launch({ args: [ROOT, `--user-data-dir=${profileDir}`, '--mute-audio'], cwd: ROOT, env })
@@ -133,8 +138,14 @@ async function startApp({ seed: profile = 'full' } = {}) {
     }
     const page = await launch()
     // Quits the app as the user does and starts it again on the same data and profile.
-    const relaunch = async () => {
-      await app.close()
+    // crash: killed instead, so nothing of it stops its backend.
+    const relaunch = async ({ crash = false } = {}) => {
+      if (crash) {
+        const main = app.process()
+        const gone = new Promise(resolve => main.once('exit', resolve))
+        main.kill('SIGKILL')
+        await gone
+      } else await app.close()
       const next = await launch()
       handle.app = app
       handle.page = next

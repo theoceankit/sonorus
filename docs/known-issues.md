@@ -8,6 +8,18 @@ All open issues in one place.
 
 ---
 
+### Other users of the computer can reach the recordings (up to 0.3.5)
+
+**Severity:** while Sonorus runs, in the tray too, another user of the same computer can read, change and delete recordings, transcripts, notes and speakers. A page open in a browser could send some requests as well, "Delete all data" among them. Fixed in 0.3.6.
+
+**Symptom:** none that shows.
+
+**Cause:** the backend listens on `127.0.0.1:8000`, which every user of the computer can reach, and did not check who asks.
+
+**Workaround:** update to 0.3.6. Until then quit Sonorus, from the tray too, when you do not use it: on a computer others use at the same time, and while browsing sites you do not trust. After the update connect agents such as Claude Code again with the command of Settings → Integrations, which now has a key.
+
+---
+
 ### A Google calendar shows a new event hours late
 
 **Severity:** a meeting added or moved shortly before it starts may be missing from the calendar's events.

@@ -129,12 +129,13 @@ def backend(tmp_path):
 def open_listen_stream(base: str) -> threading.Event:
     """An MCP client holding subscriptions/listen open until the server ends it.
     → set once the server acknowledged the subscription."""
-    httpx.put(f"{base}/integrations/mcp", json={"enabled": True}).raise_for_status()
+    key = httpx.put(f"{base}/integrations/mcp", json={"enabled": True}).raise_for_status().json()["key"]
+    headers = {**LISTEN_HEADERS, "Authorization": f"Bearer {key}"}
     acknowledged = threading.Event()
 
     def hold():
         try:
-            with httpx.stream("POST", f"{base}/mcp", headers=LISTEN_HEADERS, json=LISTEN_BODY, timeout=None) as r:
+            with httpx.stream("POST", f"{base}/mcp", headers=headers, json=LISTEN_BODY, timeout=None) as r:
                 for chunk in r.iter_bytes():
                     if b"subscriptions/acknowledged" in chunk:
                         acknowledged.set()

@@ -3,7 +3,7 @@ import sys
 import threading
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.routing import Route
 
@@ -14,6 +14,7 @@ if not _verbose:
 
 from app.logger import get_logger, setup_logging
 from app.api.routers import transcripts, speakers, transcription, models, audio_capture, data, gpu, integrations, search, events, calendars
+from app.api.access import LocalOnly, TokenRequired, dev_origin, has_token, health_proof
 from app.api.refusals import Refusal, refusal_handler
 from app.api.dependencies import (
     get_app_settings, get_live_recording_service, get_memory_service, get_mic_activity_service, get_storage_service,
@@ -51,6 +52,16 @@ def open_database() -> None:
         raise
 
 
+def check_access() -> None:
+    """The installed app always gives its backend a token (electron/backend.js):
+    without one it would answer every user of the computer, so it does not start."""
+    if config.API_TOKEN is not None:
+        return
+    if os.getenv("SONORUS_PACKAGED") == "1":
+        raise RuntimeError("SONORUS_API_TOKEN is not set: the installed app's backend needs it")
+    log.warning("No SONORUS_API_TOKEN: every user of this computer can reach this backend and its data")
+
+
 # How long after start-up the backend works out config.DEVICE (importing torch,
 # under a second) in the background: by then the window has its first data, and
 # Settings → GPU, which reads it, does not wait for torch.
@@ -72,6 +83,7 @@ def warm_up_device(delay_s: float = DEVICE_WARMUP_DELAY_S) -> threading.Timer:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    check_access()
     open_database()
     storage = get_storage_service()
     memory = get_memory_service()
@@ -112,23 +124,24 @@ async def lifespan(app: FastAPI):
 
 
 def cors_origins(env=os.environ) -> list[str]:
-    origins = ["null", "http://127.0.0.1", "http://localhost"]
-    # npm run dev:ui serves the UI from the Vite dev server. Never for a
-    # packaged backend: any page on that port could then call it.
-    dev_origin = env.get("SONORUS_DEV_UI_ORIGIN")
-    if dev_origin and env.get("SONORUS_PACKAGED") != "1":
-        origins.append(dev_origin)
-    return origins
+    """Only the dev server's page needs CORS: the built UI is a file, which
+    reads the answers without it."""
+    origin = dev_origin(env)
+    return [origin] if origin else []
 
 
 app = FastAPI(title="Sonorus API", version=get_version(), lifespan=lifespan)
 
+# The last one added runs first: other sites are refused before anything else, and
+# the dev server's page can read a refusal for want of a token.
+app.add_middleware(TokenRequired)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins(),
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(LocalOnly)
 
 app.add_exception_handler(Refusal, refusal_handler)
 
@@ -145,7 +158,11 @@ def _build_mcp_server():
 
 
 # /mcp: not a REST route (not in the OpenAPI schema); see app/mcp/endpoint.py.
-mcp_endpoint = McpEndpoint(_build_mcp_server, enabled=lambda: _resolve(get_app_settings).get_bool(MCP_ENABLED))
+mcp_endpoint = McpEndpoint(
+    _build_mcp_server,
+    enabled=lambda: _resolve(get_app_settings).get_bool(MCP_ENABLED),
+    key=lambda: _resolve(get_app_settings).mcp_key(),
+)
 app.router.routes.append(Route("/mcp", endpoint=mcp_endpoint))
 
 app.include_router(transcription.router)
@@ -162,13 +179,18 @@ app.include_router(events.router)
 
 
 @app.get("/health")
-def health():
-    # Whose backend this is: Electron reuses a backend already running on
-    # :8000 only if it serves its data dir (electron/backend-identity.js).
-    return {
+def health(request: Request, challenge: str | None = Query(None, max_length=128)):
+    # Anyone may ask: a stranger learns only that this is a Sonorus backend and
+    # how it runs. The app knows its own by the proof (electron/backend-access.js).
+    body = {
         "status": "ok",
-        "data_dir": str(config.DATA_DIR),
         "packaged": os.getenv("SONORUS_PACKAGED") == "1",
-        # Lets the app stop its own backend that outlived it (e.g. a crash).
-        "pid": os.getpid(),
+        "protected": config.API_TOKEN is not None,
     }
+    if challenge is not None and (proof := health_proof(challenge)) is not None:
+        body["proof"] = proof
+    if has_token(request.scope):
+        body["data_dir"] = str(config.DATA_DIR)
+        # Lets the app stop a development backend it uses but did not start.
+        body["pid"] = os.getpid()
+    return body

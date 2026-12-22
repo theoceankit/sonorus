@@ -6,7 +6,7 @@ import { chooseSpeakerList } from './speaker-search'
 import { buildTurns } from './transcript'
 
 // Every place that draws a speaker's avatar gets the photo from the speaker list.
-const PHOTO = 'http://localhost:8000/speakers/anna/photo?v=1.jpg'
+const PHOTO = 'http://127.0.0.1:8000/speakers/anna/photo?v=1.jpg'
 const speaker = (id: string, name: string | null, photo_url: string | null = null) => ({
   id, name, color_index: 0, segments: 1, transcripts: 1, duration_sec: 60, photo: photo_url && '1.jpg', photo_url,
 }) as Speaker

@@ -103,8 +103,8 @@ GPU acceleration** downloads the CUDA build of PyTorch once and the app restarts
 | GPU acceleration (CUDA build of PyTorch, if downloaded) | `%APPDATA%\sonorus\gpu\` |
 
 `npm start` (dev mode) keeps its data apart, in `%APPDATA%\sonorus-dev\`. Sonorus does not start while
-dev mode or another Sonorus with another data directory runs its backend (both use port 8000): an
-error dialog names it — close it first. See [Configuration](../environment/configuration.md#sonorus_data_dir).
+dev mode or another Sonorus runs its backend, that of another user of the computer included (all use
+port 8000): after up to 15 seconds an error dialog says so — quit the other one first, from the tray too. See [Configuration](../environment/configuration.md#sonorus_data_dir).
 To try a build without touching existing data, start it with its own directory:
 
 ```powershell

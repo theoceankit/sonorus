@@ -322,6 +322,8 @@ export function createFixtureClient({
   // code, made from the name in the handle format unless set by hand.
   let handleFormat: HandleFormat = 'first.last'
   let mcpEnabled = false
+  let mcpKeys = 1
+  const mcp = () => ({ enabled: mcpEnabled, key: mcpEnabled ? `fixture-key-${mcpKeys}` : null })
   const takenHandles = (exclude?: string) => data.speakers.flatMap(s => (s.handle && s.id !== exclude ? [s.handle] : []))
   const autoHandle = (name: string, exclude?: string) => uniqueHandle(baseHandle(name, handleFormat), takenHandles(exclude))
   const checkHandle = (text: string, exclude?: string) => {
@@ -1033,10 +1035,15 @@ export function createFixtureClient({
       tellApp({ type: 'calendars_changed' })
       return found
     }),
-    getMcpEnabled: () => answer(() => mcpEnabled),
+    getMcp: () => answer(mcp),
     setMcpEnabled: enabled => answer(() => {
       mcpEnabled = enabled
-      return mcpEnabled
+      return mcp()
+    }),
+    replaceMcpKey: () => answer(() => {
+      if (!mcpEnabled) throw new ApiError(409, 'The MCP server is off')
+      mcpKeys += 1
+      return mcp()
     }),
     getSpeakerSample: (id, transcriptId) => answer(() => {
       speaker(id)
@@ -1083,6 +1090,7 @@ export function createFixtureClient({
       data.speakers = []
       data.candidates = {}
       mcpEnabled = false
+      mcpKeys += 1
       setUseGpu(true)
       calendars = calendars.map(c => ({ ...c, events: 0, refreshed_at: null, error: null }))
       calendarEvents = []

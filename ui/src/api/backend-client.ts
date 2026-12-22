@@ -8,7 +8,9 @@ import { connectQueueEvents } from './queue-events'
 import type { paths } from './schema.gen'
 import type { RecordingLevels, RefusalCode, Speaker } from './types'
 
-const API_BASE = 'http://localhost:8000'
+// The address, not localhost: Chromium asks ::1 first for that, where another user of
+// the computer may listen. The main process adds the token (electron/backend-access.js).
+const API_BASE = 'http://127.0.0.1:8000'
 // Who the app's own note writes come from.
 const EDITOR = { kind: 'editor' } as const
 
@@ -157,8 +159,9 @@ export function createBackendClient(options: BackendClientOptions = {}): ApiClie
     }))).handle,
     getHandleFormat: async () => (await send(http.GET('/speakers/handle-format'))).format,
     setHandleFormat: async format => (await send(http.PUT('/speakers/handle-format', { body: { format } }))).format,
-    getMcpEnabled: async () => (await send(http.GET('/integrations/mcp'))).enabled,
-    setMcpEnabled: async enabled => (await send(http.PUT('/integrations/mcp', { body: { enabled } }))).enabled,
+    getMcp: () => send(http.GET('/integrations/mcp')),
+    setMcpEnabled: enabled => send(http.PUT('/integrations/mcp', { body: { enabled } })),
+    replaceMcpKey: () => send(http.POST('/integrations/mcp/key')),
     listCalendars: () => send(http.GET('/calendars')),
     listCalendarEvents: (from, to) => send(http.GET('/calendars/events', { params: { query: { from, to } } })),
     linkEvent: (id, body) => send(http.PUT('/transcripts/{transcript_id}/event', { ...transcript(id), body })),

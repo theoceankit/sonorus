@@ -7,14 +7,7 @@
 const fs = require('fs')
 const path = require('path')
 
-const MODELS_FOLDER_URL = 'http://127.0.0.1:8000/models/folder'
 const MODELS_FOLDER_NAME = '.models'
-
-async function backendModelsFolder() {
-  const res = await fetch(MODELS_FOLDER_URL)
-  if (!res.ok) throw new Error(`GET /models/folder: ${res.status}`)
-  return res.json()
-}
 
 // An absolute path to an existing folder named .models, or null.
 function modelsFolderPath(p) {
@@ -24,8 +17,9 @@ function modelsFolderPath(p) {
   return fs.statSync(resolved, { throwIfNoEntry: false })?.isDirectory() ? resolved : null
 }
 
+// getFolder: the answer of GET /models/folder.
 // → '' once the file manager opened it, else why it did not (as shell.openPath).
-async function showModelsFolder({ getFolder = backendModelsFolder, openPath }) {
+async function showModelsFolder({ getFolder, openPath }) {
   let folder
   try {
     folder = await getFolder()

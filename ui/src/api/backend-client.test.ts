@@ -25,7 +25,7 @@ describe('assignSpeaker', () => {
     const { client, sent } = setup(() => json({ speaker_id: 'b', email_added: false }))
     await expect(client.assignSpeaker({ transcriptId: 7, segmentStarts: [0, 1.5], target: { id: 'b' } })).resolves.toEqual({ speakerId: 'b', emailAdded: false })
     expect(sent).toEqual([{
-      url: 'http://localhost:8000/transcripts/7/speaker-assignments',
+      url: 'http://127.0.0.1:8000/transcripts/7/speaker-assignments',
       method: 'POST',
       body: { segment_starts: [0, 1.5], speaker_id: 'b' },
     }])
@@ -74,8 +74,8 @@ describe('speaker handles', () => {
     expect(await client.getHandleSuggestion('Dana Scully', 'abc')).toBe('dana.scully2')
     await client.getHandleSuggestion('Dana Scully')
     expect(sent.map(r => r.url)).toEqual([
-      'http://localhost:8000/speakers/handle-suggestion?name=Dana%20Scully&exclude=abc',
-      'http://localhost:8000/speakers/handle-suggestion?name=Dana%20Scully',
+      'http://127.0.0.1:8000/speakers/handle-suggestion?name=Dana%20Scully&exclude=abc',
+      'http://127.0.0.1:8000/speakers/handle-suggestion?name=Dana%20Scully',
     ])
   })
 
@@ -84,18 +84,21 @@ describe('speaker handles', () => {
     expect(await client.getHandleFormat()).toBe('f.last')
     expect(await client.setHandleFormat('f.last')).toBe('f.last')
     expect(sent.map(({ url, method, body }) => [method, url, body])).toEqual([
-      ['GET', 'http://localhost:8000/speakers/handle-format', undefined],
-      ['PUT', 'http://localhost:8000/speakers/handle-format', { format: 'f.last' }],
+      ['GET', 'http://127.0.0.1:8000/speakers/handle-format', undefined],
+      ['PUT', 'http://127.0.0.1:8000/speakers/handle-format', { format: 'f.last' }],
     ])
   })
 
-  test('the MCP server switch: GET and PUT', async () => {
-    const { client, sent } = setup(() => json({ enabled: true }))
-    expect(await client.getMcpEnabled()).toBe(true)
-    expect(await client.setMcpEnabled(true)).toBe(true)
+  test('the MCP server: its switch and its key', async () => {
+    const mcp = { enabled: true, key: 'k' }
+    const { client, sent } = setup(() => json(mcp))
+    expect(await client.getMcp()).toEqual(mcp)
+    expect(await client.setMcpEnabled(true)).toEqual(mcp)
+    expect(await client.replaceMcpKey()).toEqual(mcp)
     expect(sent.map(({ url, method, body }) => [method, url, body])).toEqual([
-      ['GET', 'http://localhost:8000/integrations/mcp', undefined],
-      ['PUT', 'http://localhost:8000/integrations/mcp', { enabled: true }],
+      ['GET', 'http://127.0.0.1:8000/integrations/mcp', undefined],
+      ['PUT', 'http://127.0.0.1:8000/integrations/mcp', { enabled: true }],
+      ['POST', 'http://127.0.0.1:8000/integrations/mcp/key', undefined],
     ])
   })
 
@@ -103,7 +106,7 @@ describe('speaker handles', () => {
     const speaker = { id: 'n', name: 'Dana', handle: 'dana', handle_manual: false, color_index: 2, photo: null, emails: [], segments: 0, transcripts: 0, duration_sec: 0, last_seen: '' }
     const { client, sent } = setup(() => json(speaker, 201))
     expect(await client.createSpeaker({ name: 'Dana', handle: 'dana', color_index: 2 })).toMatchObject({ id: 'n', photo_url: null })
-    expect(sent).toEqual([{ url: 'http://localhost:8000/speakers', method: 'POST', body: { name: 'Dana', handle: 'dana', color_index: 2 } }])
+    expect(sent).toEqual([{ url: 'http://127.0.0.1:8000/speakers', method: 'POST', body: { name: 'Dana', handle: 'dana', color_index: 2 } }])
   })
 
   test('a refused handle carries its code', async () => {
@@ -117,7 +120,7 @@ describe('undoSpeakerAssignment', () => {
     const { client, sent } = setup(() => new Response(null, { status: 204 }))
     await client.undoSpeakerAssignment({ transcriptId: 7, segmentStarts: [0, 1.5], speakerId: 'a' })
     expect(sent).toEqual([{
-      url: 'http://localhost:8000/transcripts/7/speaker-assignments/undo',
+      url: 'http://127.0.0.1:8000/transcripts/7/speaker-assignments/undo',
       method: 'POST',
       body: { segment_starts: [0, 1.5], speaker_id: 'a', edited_segment_starts: [] },
     }])
@@ -140,22 +143,22 @@ describe('requests', () => {
   test('a new title: PATCH the transcript', async () => {
     const { client, sent } = setup()
     await client.updateTranscriptTitle(7, 'Weekly sync')
-    expect(sent).toEqual([{ url: 'http://localhost:8000/transcripts/7', method: 'PATCH', body: { title: 'Weekly sync' } }])
+    expect(sent).toEqual([{ url: 'http://127.0.0.1:8000/transcripts/7', method: 'PATCH', body: { title: 'Weekly sync' } }])
   })
 
   test('an opened recording: POST its flag', async () => {
     const { client, sent } = setup()
     await client.markTranscriptOpened(7)
-    expect(sent).toEqual([{ url: 'http://localhost:8000/transcripts/7/opened', method: 'POST' }])
+    expect(sent).toEqual([{ url: 'http://127.0.0.1:8000/transcripts/7/opened', method: 'POST' }])
   })
 
   test('several recordings: POST their ids to mark them or delete them', async () => {
     const { client, sent } = setup()
     await client.setTranscriptsOpened([7, 9], false)
-    expect(sent).toEqual([{ url: 'http://localhost:8000/transcripts/opened', method: 'POST', body: { ids: [7, 9], opened: false } }])
+    expect(sent).toEqual([{ url: 'http://127.0.0.1:8000/transcripts/opened', method: 'POST', body: { ids: [7, 9], opened: false } }])
     sent.length = 0
     await client.deleteTranscripts([7, 9])
-    expect(sent).toEqual([{ url: 'http://localhost:8000/transcripts/delete', method: 'POST', body: { ids: [7, 9] } }])
+    expect(sent).toEqual([{ url: 'http://127.0.0.1:8000/transcripts/delete', method: 'POST', body: { ids: [7, 9] } }])
   })
 
   test('the note: GET, PUT and DELETE, each from its version and as the editor', async () => {
@@ -170,10 +173,10 @@ describe('requests', () => {
     await client.saveNote(7, doc, null)
     await client.deleteNote(7, 4)
     expect(sent.map(({ url, method, body }) => [method, url, body])).toEqual([
-      ['GET', 'http://localhost:8000/transcripts/7/note', undefined],
-      ['PUT', 'http://localhost:8000/transcripts/7/note', { content: doc, version: 3, writer: { kind: 'editor' } }],
-      ['PUT', 'http://localhost:8000/transcripts/7/note', { content: doc, version: null, writer: { kind: 'editor' } }],
-      ['DELETE', 'http://localhost:8000/transcripts/7/note?version=4&writer_kind=editor', undefined],
+      ['GET', 'http://127.0.0.1:8000/transcripts/7/note', undefined],
+      ['PUT', 'http://127.0.0.1:8000/transcripts/7/note', { content: doc, version: 3, writer: { kind: 'editor' } }],
+      ['PUT', 'http://127.0.0.1:8000/transcripts/7/note', { content: doc, version: null, writer: { kind: 'editor' } }],
+      ['DELETE', 'http://127.0.0.1:8000/transcripts/7/note?version=4&writer_kind=editor', undefined],
     ])
   })
 
@@ -186,18 +189,18 @@ describe('requests', () => {
   test('confirming a possible match and its undo', async () => {
     const { client, sent } = setup()
     await client.confirmPossibleMatch(7, 'a b')
-    expect(sent).toEqual([{ url: 'http://localhost:8000/transcripts/7/possible-matches/a%20b/confirmed', method: 'POST' }])
+    expect(sent).toEqual([{ url: 'http://127.0.0.1:8000/transcripts/7/possible-matches/a%20b/confirmed', method: 'POST' }])
     sent.length = 0
     await client.unconfirmPossibleMatch(7, 'a b')
-    expect(sent).toEqual([{ url: 'http://localhost:8000/transcripts/7/possible-matches/a%20b/confirmed', method: 'DELETE' }])
+    expect(sent).toEqual([{ url: 'http://127.0.0.1:8000/transcripts/7/possible-matches/a%20b/confirmed', method: 'DELETE' }])
   })
 
   test('segment text and removal', async () => {
     const { client, sent } = setup()
     await client.updateSegmentText(7, 2.5, 'Hello')
     await client.deleteSegment(7, 2.5)
-    expect(sent[0]).toEqual({ url: 'http://localhost:8000/transcripts/7/segments/2.5/text', method: 'PATCH', body: { text: 'Hello' } })
-    expect(sent[1]).toMatchObject({ url: 'http://localhost:8000/transcripts/7/segments/2.5', method: 'DELETE' })
+    expect(sent[0]).toEqual({ url: 'http://127.0.0.1:8000/transcripts/7/segments/2.5/text', method: 'PATCH', body: { text: 'Hello' } })
+    expect(sent[1]).toMatchObject({ url: 'http://127.0.0.1:8000/transcripts/7/segments/2.5', method: 'DELETE' })
   })
 
   test('a voice sample, with and without a transcript', async () => {
@@ -205,8 +208,8 @@ describe('requests', () => {
     await client.getSpeakerSample('s')
     await client.getSpeakerSample('s', 7)
     expect(sent.map(s => s.url)).toEqual([
-      'http://localhost:8000/speakers/s/sample',
-      'http://localhost:8000/speakers/s/sample?transcript_id=7',
+      'http://127.0.0.1:8000/speakers/s/sample',
+      'http://127.0.0.1:8000/speakers/s/sample?transcript_id=7',
     ])
   })
 
@@ -221,7 +224,7 @@ describe('getAudioUrl', () => {
   const recording = (audio_path: string) => ({ id: 7, audio_path }) as Transcript
 
   test('the audio route of the recording, marked by its file', () => {
-    expect(setup().client.getAudioUrl(recording('/home/u/Запись #1.wav'))).toMatch(/^http:\/\/localhost:8000\/transcripts\/7\/audio\?file=[0-9a-z]+$/)
+    expect(setup().client.getAudioUrl(recording('/home/u/Запись #1.wav'))).toMatch(/^http:\/\/127.0.0.1:8000\/transcripts\/7\/audio\?file=[0-9a-z]+$/)
   })
 
   test('a new audio file of the same recording, as after a merge, is a new address, so the player loads it', () => {
@@ -244,7 +247,7 @@ describe('getSpeakerCandidates', () => {
     }
     const { client, sent } = setup(() => json({ u1: entry }))
     await expect(client.getSpeakerCandidates(7)).resolves.toEqual({ u1: entry })
-    expect(sent[0].url).toBe('http://localhost:8000/transcripts/7/speaker-candidates')
+    expect(sent[0].url).toBe('http://127.0.0.1:8000/transcripts/7/speaker-candidates')
   })
 
   test('no suggestions', async () => {
@@ -292,7 +295,7 @@ describe('getWaveform', () => {
   test('asks for the bars of a stretch and answers their levels', async () => {
     const { client, sent } = setup(() => json({ levels: [0, 0.5, 1] }))
     await expect(client.getWaveform(7, { bars: 3, start: 0, end: 12.5 })).resolves.toEqual([0, 0.5, 1])
-    expect(sent[0].url).toBe('http://localhost:8000/transcripts/7/waveform?bars=3&start=0&end=12.5')
+    expect(sent[0].url).toBe('http://127.0.0.1:8000/transcripts/7/waveform?bars=3&start=0&end=12.5')
     expect(sent[0].method).toBe('GET')
   })
 })
@@ -305,7 +308,7 @@ describe('listModels', () => {
     ]
     const { client, sent } = setup(() => json(models))
     await expect(client.listModels()).resolves.toEqual(models)
-    expect(sent).toEqual([{ url: 'http://localhost:8000/models', method: 'GET', body: undefined }])
+    expect(sent).toEqual([{ url: 'http://127.0.0.1:8000/models', method: 'GET', body: undefined }])
   })
 })
 
@@ -313,13 +316,13 @@ describe('model downloads', () => {
   test('a download starts with no body and answers its job', async () => {
     const { client, sent } = setup(() => json({ job_id: 'j1' }))
     await expect(client.startModelDownload('cs')).resolves.toBe('j1')
-    expect(sent).toEqual([{ url: 'http://localhost:8000/models/cs/download', method: 'POST', body: undefined }])
+    expect(sent).toEqual([{ url: 'http://127.0.0.1:8000/models/cs/download', method: 'POST', body: undefined }])
   })
 
   test('a cancel asks to stop that job', async () => {
     const { client, sent } = setup(() => json({ cancelled: 'j1' }))
     await client.cancelModelDownload('cs', 'j1')
-    expect(sent).toEqual([{ url: 'http://localhost:8000/models/cs/download/j1', method: 'DELETE', body: undefined }])
+    expect(sent).toEqual([{ url: 'http://127.0.0.1:8000/models/cs/download/j1', method: 'DELETE', body: undefined }])
   })
 
   test('progress comes from WS /ws/models of the job', () => {
@@ -327,7 +330,7 @@ describe('model downloads', () => {
     class Socket { constructor(url: string) { urls.push(url) } close() {} }
     const client = createBackendClient({ WebSocketImpl: Socket as unknown as typeof WebSocket })
     client.watchModelDownload('j1', () => {})()
-    expect(urls).toEqual(['ws://localhost:8000/ws/models/j1'])
+    expect(urls).toEqual(['ws://127.0.0.1:8000/ws/models/j1'])
   })
 })
 
@@ -335,7 +338,7 @@ describe('updateQueueJob', () => {
   test('sends only the fields given', async () => {
     const { client, sent } = setup(() => json({ id: 'j', title: 'Standup' }))
     await expect(client.updateQueueJob('j', { title: 'Standup', language: null })).resolves.toMatchObject({ title: 'Standup' })
-    expect(sent).toEqual([{ url: 'http://localhost:8000/queue/jobs/j', method: 'PATCH', body: { title: 'Standup', language: null } }])
+    expect(sent).toEqual([{ url: 'http://127.0.0.1:8000/queue/jobs/j', method: 'PATCH', body: { title: 'Standup', language: null } }])
   })
 })
 
@@ -347,16 +350,16 @@ describe('queue controls', () => {
     await client.pauseQueue()
     await client.reorderQueue(['b', 'a'])
     expect(sent).toEqual([
-      { url: 'http://localhost:8000/queue/start', method: 'POST', body: undefined },
-      { url: 'http://localhost:8000/queue/pause', method: 'POST', body: undefined },
-      { url: 'http://localhost:8000/queue/order', method: 'PUT', body: { job_ids: ['b', 'a'] } },
+      { url: 'http://127.0.0.1:8000/queue/start', method: 'POST', body: undefined },
+      { url: 'http://127.0.0.1:8000/queue/pause', method: 'POST', body: undefined },
+      { url: 'http://127.0.0.1:8000/queue/order', method: 'PUT', body: { job_ids: ['b', 'a'] } },
     ])
   })
 
   test('deletes a job; a missing one is the backend\'s 404', async () => {
     const { client, sent } = setup(() => json({ deleted: true }))
     await expect(client.deleteQueueJob('j')).resolves.toBeUndefined()
-    expect(sent).toEqual([{ url: 'http://localhost:8000/queue/jobs/j', method: 'DELETE', body: undefined }])
+    expect(sent).toEqual([{ url: 'http://127.0.0.1:8000/queue/jobs/j', method: 'DELETE', body: undefined }])
     const missing = setup(() => json({ detail: 'Job not found' }, 404))
     await expect(missing.client.deleteQueueJob('x')).rejects.toMatchObject({ status: 404, message: 'Job not found' })
   })
@@ -364,7 +367,7 @@ describe('queue controls', () => {
   test('deletes several jobs in one request and answers how many went', async () => {
     const { client, sent } = setup(() => json({ deleted: 2 }))
     await expect(client.deleteQueueJobs(['a', 'b', 'gone'])).resolves.toBe(2)
-    expect(sent).toEqual([{ url: 'http://localhost:8000/queue/jobs/delete', method: 'POST', body: { ids: ['a', 'b', 'gone'] } }])
+    expect(sent).toEqual([{ url: 'http://127.0.0.1:8000/queue/jobs/delete', method: 'POST', body: { ids: ['a', 'b', 'gone'] } }])
   })
 })
 
@@ -372,7 +375,7 @@ describe('retryQueueJob', () => {
   test('asks to retry the job and answers it waiting', async () => {
     const { client, sent } = setup(() => json({ id: 'j', status: 'waiting' }))
     await expect(client.retryQueueJob('j')).resolves.toMatchObject({ status: 'waiting' })
-    expect(sent).toEqual([{ url: 'http://localhost:8000/queue/jobs/j/retry', method: 'POST', body: undefined }])
+    expect(sent).toEqual([{ url: 'http://127.0.0.1:8000/queue/jobs/j/retry', method: 'POST', body: undefined }])
   })
 })
 
@@ -381,7 +384,7 @@ describe('addQueueJob', () => {
     const job = { id: 'j', audio_path: '/in/a.mp3', title: 'a', whisper_model: 'small', language: 'ru', status: 'waiting' }
     const { client, sent } = setup(() => json(job))
     await expect(client.addQueueJob({ audioPath: '/in/a.mp3', whisperModel: 'small', language: 'ru' })).resolves.toEqual(job)
-    expect(sent).toEqual([{ url: 'http://localhost:8000/queue/jobs', method: 'POST', body: { audio_path: '/in/a.mp3', whisper_model: 'small', language: 'ru', diarize: true } }])
+    expect(sent).toEqual([{ url: 'http://127.0.0.1:8000/queue/jobs', method: 'POST', body: { audio_path: '/in/a.mp3', whisper_model: 'small', language: 'ru', diarize: true } }])
   })
 
   test('leaves model and language to the backend as null, and no title: it takes the file name', async () => {
@@ -418,13 +421,13 @@ describe('live recording', () => {
   test('lists the system audio sources', async () => {
     const { client, sent } = setup(() => json({ sources: [{ id: '@DEFAULT_MONITOR@', label: 'System audio (default)' }] }))
     await expect(client.listCaptureSources()).resolves.toEqual([{ id: '@DEFAULT_MONITOR@', label: 'System audio (default)' }])
-    expect(sent).toEqual([{ url: 'http://localhost:8000/audio/capture/sources', method: 'GET', body: undefined }])
+    expect(sent).toEqual([{ url: 'http://127.0.0.1:8000/audio/capture/sources', method: 'GET', body: undefined }])
   })
 
   test('lists the microphones', async () => {
     const { client, sent } = setup(() => json({ inputs: [{ id: 'alsa_input.maono', label: 'Maono' }] }))
     await expect(client.listMicInputs()).resolves.toEqual([{ id: 'alsa_input.maono', label: 'Maono' }])
-    expect(sent).toEqual([{ url: 'http://localhost:8000/audio/capture/inputs', method: 'GET', body: undefined }])
+    expect(sent).toEqual([{ url: 'http://127.0.0.1:8000/audio/capture/inputs', method: 'GET', body: undefined }])
   })
 
   test('starts a recording with its sources and job settings, and stops it', async () => {
@@ -434,8 +437,8 @@ describe('live recording', () => {
     await expect(client.startRecording(start)).resolves.toEqual(live)
     await client.stopRecording()
     expect(sent).toEqual([
-      { url: 'http://localhost:8000/audio/recording/start', method: 'POST', body: { ...start, diarize: true } },
-      { url: 'http://localhost:8000/audio/recording/stop', method: 'POST', body: undefined },
+      { url: 'http://127.0.0.1:8000/audio/recording/start', method: 'POST', body: { ...start, diarize: true } },
+      { url: 'http://127.0.0.1:8000/audio/recording/stop', method: 'POST', body: undefined },
     ])
   })
 

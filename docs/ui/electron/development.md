@@ -18,14 +18,14 @@ Practical notes for working on the UI in `ui/`: where the data of a run lives, h
 
 `--user-data-dir=<dir>` replaces the profile with `<dir>`. Work in development never points at the installed app's folder.
 
-The backend is always on port 8000, and Electron reuses a development backend that already answers there. Before a check, make sure nothing else holds the port, or the window talks to that backend and its data.
+The backend is always on port 8000, and Electron uses a backend started by hand that already answers there. The backend Electron starts itself has a token and answers only its window, so `curl` and `/docs` need one started by hand ([The token](overview.md#the-token)). Before a check, make sure nothing else holds the port, or the window talks to that backend and its data.
 
 ## Checking on isolated data
 
 Tests do not cover layout, so a UI change is checked in the running app on a data directory of its own:
 
 1. Create the directory and seed it **before** the backend starts. `tests/e2e/seed.py` makes one with two recordings, their speakers and stand-in models (`PYTHONPATH=. SONORUS_DATA_DIR=<dir> .venv/bin/python tests/e2e/seed.py`); a seed of your own follows the same rules: the backend reads speaker memory once at startup. Seeding scripts that import app code need `PYTHONPATH=.`. Timestamps such as `created_at` are ISO (`2026-11-03T23:13:10.000000`); a space-separated SQLite datetime breaks the recording list. Audio paths in a copied database point into the original profile, so repoint `transcriptions.audio_file` to the copy.
-2. Start the backend on that directory and Electron with the same directory as its profile, so settings and data stay in one place. In development Electron reuses any development backend on port 8000 whatever its data dir, so it is the backend that decides which data the window shows.
+2. Start the backend on that directory and Electron with the same directory as its profile, so settings and data stay in one place. In development Electron uses any backend started by hand on port 8000 whatever its data dir, so it is the backend that decides which data the window shows.
 
 ```bash
 SONORUS_DATA_DIR=<dir> .venv/bin/uvicorn app.api.main:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5

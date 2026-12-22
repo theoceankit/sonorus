@@ -60,3 +60,15 @@ test('onDisconnect is optional', () => {
   watchBackendEvents({ url: 'ws://test', onEvent() {}, WebSocketImpl: FakeSocket, setTimer: () => 1, clearTimer() {} })
   assert.doesNotThrow(() => socket.onclose())
 })
+
+test('each connection takes the headers of its time: a restarted backend has a new token', () => {
+  const made = []
+  const timers = []
+  class FakeSocket { constructor(url, options) { made.push({ url, options, socket: this }) } }
+  let token = 'first'
+  watchBackendEvents({ url: 'ws://test', headers: () => ({ 'X-Token': token }), onEvent() {}, WebSocketImpl: FakeSocket, setTimer: fn => timers.push(fn), clearTimer() {} })
+  token = 'second'
+  made[0].socket.onclose()
+  timers[0]()
+  assert.deepEqual(made.map(m => m.options), [{ headers: { 'X-Token': 'first' } }, { headers: { 'X-Token': 'second' } }])
+})

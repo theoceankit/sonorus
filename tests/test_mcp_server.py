@@ -9,6 +9,8 @@ from fastapi.testclient import TestClient
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
+from mcp_access import key_header
+
 from app.api.dependencies import get_app_settings, get_storage_service
 from app.api.main import app, mcp_endpoint
 from app.mcp.tools import clock
@@ -58,8 +60,9 @@ class _MicIdle:
         pass
 
 
-def _http_client():
-    return httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://127.0.0.1:8000")
+def _http_client(**headers):
+    return httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://127.0.0.1:8000",
+                              headers=headers or key_header())
 
 
 # ── Formatting ────────────────────────────────────────────────────────────────
@@ -116,13 +119,57 @@ def test_the_app_lifespan_runs_the_server(storage, tmp_path, monkeypatch):
     monkeypatch.setattr(main_module.models, "shutdown_executor", lambda: None)
     _switch(True)
     with TestClient(app, base_url="http://127.0.0.1:8000") as client:
-        r = client.post("/mcp", json=INITIALIZE, headers=HEADERS)
+        r = client.post("/mcp", json=INITIALIZE, headers={**HEADERS, **key_header()})
     assert r.status_code == 200
     assert r.json()["result"]["serverInfo"]["name"] == "Sonorus"
 
 
 def test_mcp_is_not_in_the_rest_api_schema():
     assert not any(path.startswith("/mcp") for path in app.openapi()["paths"])
+
+
+# ── The key ───────────────────────────────────────────────────────────────────
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("authorization", ["", "Bearer", "Bearer ", "Bearer wrong", "Basic {key}", "{key}", "Bearer {key}x"])
+async def test_without_the_key_nobody_is_let_in(authorization):
+    _switch(True)
+    key = key_header()["Authorization"].removeprefix("Bearer ")
+    async with mcp_endpoint.running(), _http_client(Authorization=authorization.format(key=key)) as http:
+        r = await http.post("/mcp", json=INITIALIZE, headers=HEADERS)
+    assert r.status_code == 401
+    assert "Integrations" in r.json()["detail"]
+    assert key not in r.text
+
+
+@pytest.mark.anyio
+async def test_a_server_without_a_key_yet_lets_nobody_in():
+    _switch(True)
+    async with mcp_endpoint.running(), _http_client(Authorization="Bearer None") as http:
+        assert (await http.post("/mcp", json=INITIALIZE, headers=HEADERS)).status_code == 401
+
+
+@pytest.mark.anyio
+async def test_a_replaced_key_stops_working_at_once():
+    _switch(True)
+    async with mcp_endpoint.running(), _http_client() as http:
+        assert (await http.post("/mcp", json=INITIALIZE, headers=HEADERS)).status_code == 200
+        app.dependency_overrides[get_app_settings]().make_mcp_key(replace=True)
+        assert (await http.post("/mcp", json=INITIALIZE, headers=HEADERS)).status_code == 401
+        assert (await http.post("/mcp", json=INITIALIZE, headers={**HEADERS, **key_header()})).status_code == 200
+
+
+@pytest.mark.anyio
+async def test_the_key_opens_mcp_alone_and_the_token_does_not_open_mcp(monkeypatch):
+    import app.config as config
+    from app.api.access import TOKEN_HEADER
+    monkeypatch.setattr(config, "API_TOKEN", "window")
+    _switch(True)
+    async with mcp_endpoint.running(), _http_client() as http:
+        assert (await http.post("/mcp", json=INITIALIZE, headers=HEADERS)).status_code == 200
+        assert (await http.get("/transcripts")).status_code == 401
+    async with mcp_endpoint.running(), _http_client(**{TOKEN_HEADER: "window"}) as http:
+        assert (await http.post("/mcp", json=INITIALIZE, headers=HEADERS)).status_code == 401
 
 
 # ── Other sites and host names ────────────────────────────────────────────────
@@ -147,7 +194,7 @@ async def test_another_host_name_is_refused():
 async def test_a_local_page_and_localhost_are_let_in():
     _switch(True)
     async with mcp_endpoint.running(), httpx2.AsyncClient(
-        transport=httpx2.ASGITransport(app=app), base_url="http://localhost:8000",
+        transport=httpx2.ASGITransport(app=app), base_url="http://localhost:8000", headers=key_header(),
     ) as http:
         r = await http.post("/mcp", json=INITIALIZE, headers={**HEADERS, "Origin": "http://localhost:8000"})
     assert r.status_code == 200

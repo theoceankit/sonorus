@@ -18,7 +18,8 @@ afterEach(() => {
 
 const SWITCH = 'Let AI agents use Sonorus'
 const ADDRESS = 'http://127.0.0.1:8000/mcp'
-const COMMAND = 'claude mcp add --transport http --scope user sonorus http://127.0.0.1:8000/mcp'
+const command = (key: string | null) => `claude mcp add --transport http --scope user sonorus http://127.0.0.1:8000/mcp --header "Authorization: Bearer ${key}"`
+const HIDDEN = '••••••••••••'
 
 async function setup(options: FixtureOptions = {}) {
   const bridge = createMockElectronAPI()
@@ -41,17 +42,17 @@ test('off by default: the switch alone, nothing to connect to', async () => {
   await setup()
   await waitFor(() => expect(toggle().getAttribute('aria-checked')).toBe('false'))
   expect(connect()).toBeNull()
-  expect(screen.queryByText(COMMAND)).toBeNull()
+  expect(screen.queryByText(command(HIDDEN))).toBeNull()
 })
 
 test('switched on: the backend keeps it and the way to connect shows', async () => {
   const { client } = await setup()
   await userEvent.click(toggle())
   await waitFor(() => expect(toggle().getAttribute('aria-checked')).toBe('true'))
-  expect(await client.getMcpEnabled()).toBe(true)
+  expect((await client.getMcp()).enabled).toBe(true)
   expect(await screen.findByRole('heading', { name: 'Connect Claude Code' })).toBeTruthy()
   expect(screen.getByText(ADDRESS)).toBeTruthy()
-  expect(screen.getByText(COMMAND)).toBeTruthy()
+  expect(screen.getByText(command(HIDDEN))).toBeTruthy()
 })
 
 test('switched off again: the way to connect goes', async () => {
@@ -62,14 +63,60 @@ test('switched off again: the way to connect goes', async () => {
   await waitFor(() => expect(toggle().getAttribute('aria-checked')).toBe('true'))
   await userEvent.click(toggle())
   await waitFor(() => expect(connect()).toBeNull())
-  expect(await client.getMcpEnabled()).toBe(false)
+  expect((await client.getMcp()).enabled).toBe(false)
 })
 
-test('copy puts the address or the command on the clipboard', async () => {
+const enabledButton = async (name: string) => {
+  const button = await screen.findByLabelText(name, { selector: 'button' }) as HTMLButtonElement
+  await waitFor(() => expect(button.disabled).toBe(false))
+  return button
+}
+
+test('the key is never on the screen, and Copy gives it, alone or in the command', async () => {
+  const { bridge, client, settings } = await setup()
+  await userEvent.click(toggle())
+  await userEvent.click(await enabledButton('Copy the key'))
+  const { key } = await client.getMcp()
+  expect(key).toBeTruthy()
+  expect(bridge.clipboard()).toBe(key)
+  await userEvent.click(await enabledButton('Copy the command'))
+  expect(bridge.clipboard()).toBe(command(key))
+  expect(settings.textContent).not.toContain(key)
+})
+
+test('Replace asks first, then the command has the new key', async () => {
+  const { bridge, client } = await setup()
+  await client.setMcpEnabled(true)
+  const { key } = await client.getMcp()
+  await userEvent.click(toggle())
+  await enabledButton('Copy the key')
+  await userEvent.click(screen.getByText('Replace').closest('button')!)
+  const confirm = await screen.findByRole('alertdialog', { name: 'Replace the key?' })
+  expect(confirm.textContent).toContain('refused at once')
+  expect((await client.getMcp()).key).toBe(key)
+  await userEvent.click(within(confirm).getByRole('button', { name: 'Replace' }))
+  expect(await screen.findByText('Key replaced')).toBeTruthy()
+  const next = (await client.getMcp()).key
+  expect(next).not.toBe(key)
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  await userEvent.click(await enabledButton('Copy the command'))
+  expect(bridge.clipboard()).toBe(command(next))
+})
+
+test('a key the backend did not replace says why', async () => {
+  await setup({ overrides: { replaceMcpKey: async () => { throw new ApiError(500, 'Backend error') } } })
+  await userEvent.click(toggle())
+  await enabledButton('Copy the key')
+  await userEvent.click(screen.getByText('Replace').closest('button')!)
+  await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Replace' }))
+  expect(await screen.findByText('Could not replace the key: Backend error')).toBeTruthy()
+})
+
+test('copy puts the address or the way to disconnect on the clipboard', async () => {
   const { bridge } = await setup()
   await userEvent.click(toggle())
-  await userEvent.click(await screen.findByRole('button', { name: 'Copy the command' }))
-  expect(bridge.clipboard()).toBe(COMMAND)
+  await userEvent.click(await screen.findByRole('button', { name: 'Copy the command that disconnects' }))
+  expect(bridge.clipboard()).toBe('claude mcp remove --scope user sonorus')
   expect(await screen.findByText('Copied')).toBeTruthy()
   await userEvent.click(screen.getByRole('button', { name: 'Copy the address' }))
   expect(bridge.clipboard()).toBe(ADDRESS)

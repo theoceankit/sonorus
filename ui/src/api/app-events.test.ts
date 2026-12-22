@@ -65,7 +65,7 @@ test('the backend client listens on /ws/events', () => {
   const client = createBackendClient({ WebSocketImpl })
   const events: unknown[] = []
   const stop = client.subscribeAppEvents(e => events.push(e))
-  expect(last().url).toBe('ws://localhost:8000/ws/events')
+  expect(last().url).toBe('ws://127.0.0.1:8000/ws/events')
   last().receive(changed)
   expect(events).toEqual([changed])
   stop()

@@ -84,7 +84,7 @@ def test_health_reports_whose_backend_it_is(client, monkeypatch, tmp_path):
     monkeypatch.delenv("SONORUS_PACKAGED", raising=False)
     import os
     assert client.get("/health").json() == {
-        "status": "ok", "data_dir": str(tmp_path), "packaged": False, "pid": os.getpid(),
+        "status": "ok", "data_dir": str(tmp_path), "packaged": False, "protected": False, "pid": os.getpid(),
     }
 
     monkeypatch.setenv("SONORUS_PACKAGED", "1")

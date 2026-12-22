@@ -35,6 +35,12 @@ MIC_WATCH = os.environ.get("SONORUS_MIC_WATCH", "1") != "0"
 # EOF, i.e. when the app is gone (app/lifeline.py). Unset when started by hand.
 LIFELINE = os.environ.get("SONORUS_LIFELINE")
 
+# The token of this run: with it set, only requests that carry it are answered
+# (app/api/access.py). The app makes one for each backend it starts; a backend
+# started by hand has none. Taken out of the environment, so the processes the
+# backend starts do not get it.
+API_TOKEN = os.environ.pop("SONORUS_API_TOKEN", None) or None
+
 # TranscriptionService
 WHISPER_MODEL = "large-v3"
 WHISPER_BATCH_SIZE = 2  # lower batch = less activation memory during transcription

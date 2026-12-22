@@ -18,10 +18,22 @@ The endpoint runs inside the backend, so it answers while Sonorus runs, also wit
 ## Connecting Claude Code
 
 ```bash
-claude mcp add --transport http --scope user sonorus http://127.0.0.1:8000/mcp
+claude mcp add --transport http --scope user sonorus http://127.0.0.1:8000/mcp --header "Authorization: Bearer <key>"
 ```
 
-`--scope user` makes Sonorus available to Claude Code in every project. Settings → Integrations shows the address and this command, with Copy, while the server is on.
+`--scope user` makes Sonorus available to Claude Code in every project. Settings → Integrations gives this command with the key in it, with Copy, while the server is on.
+
+`claude mcp add` changes nothing while an entry named `sonorus` is there. To connect again, after the key was replaced or from a Sonorus older than 0.3.6, which had no key, remove it first:
+
+```bash
+claude mcp remove --scope user sonorus
+```
+
+## The key
+
+Every user of the computer can reach the port, so while the server is on it answers only a request with `Authorization: Bearer <key>`; any other gets `401` and a hint to copy the command again. The key is 32 random bytes, `mcp_key` in [AppSettings](../services/AppSettings.md). It is made when the server is first turned on, or, on a server turned on before there were keys, when Settings → Integrations is opened. It stays through restarts and through off and on, so an agent stays connected; Replace in Settings makes a new one, and Delete all data drops it.
+
+The key opens `/mcp` alone. The token of the app's window ([Who is answered](endpoints.md#who-is-answered)) opens everything else, and not `/mcp`.
 
 The backend has one port, 8000: a development backend and the installed app's are on the same address, and an agent reaches whichever runs.
 
@@ -35,12 +47,12 @@ While it is off, `/mcp` answers `404` as a path that does not exist; the backend
 
 ## Other sites and host names
 
-The SDK's guard against DNS rebinding is on (`SECURITY` in `app/mcp/server.py`):
+`/mcp` is behind the checks of `Origin` and `Host` that every route is ([Who is answered](endpoints.md#who-is-answered)). The SDK's own guard against DNS rebinding is on as well (`SECURITY` in `app/mcp/server.py`):
 
 - a request with an `Origin` other than `http://127.0.0.1:*`, `http://localhost:*` or `http://[::1]:*` — a page of another site in a browser — is refused with `403`;
 - a request with a `Host` other than `127.0.0.1:*`, `localhost:*` or `[::1]:*` — a name of another site that resolves to this computer — is refused with `421`.
 
-Agents such as Claude Code send no `Origin` and are let in.
+Agents such as Claude Code send no `Origin`.
 
 ## Lifespan
 

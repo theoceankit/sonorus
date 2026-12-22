@@ -1,6 +1,6 @@
 import type {
   TextFragment,
-  AudioSource, Calendar, CalendarEvent, DataResetSummary, GpuStatus, JobWaveform, HandleFormat, Highlight, HighlightAdded, HighlightPoint, LiveRecording, MicWatch, ModelInfo, ModelsFolder, Note, NoteDocument, NoteSaved, RecordingEvent, RecordingEventKey, AppEvent, QueueJob, QueueJobUpdate, QueueSnapshot, QueueStartMode, QueueUpdate, RecordingLevels, RecordingSourceChange, RecordingSourceKind, RecordingStart, RefusalCode, Speaker, SpeakerCandidates, SpeakerDeleteSummary, SpeakerMergeSummary, SpeakerSample, SpeakerTranscript, SpeakerCreate, SpeakerUpdate, SearchResponse, Transcript, TranscriptListItem,
+  AudioSource, Calendar, CalendarEvent, DataResetSummary, GpuStatus, JobWaveform, HandleFormat, Highlight, HighlightAdded, HighlightPoint, LiveRecording, McpSettings, MicWatch, ModelInfo, ModelsFolder, Note, NoteDocument, NoteSaved, RecordingEvent, RecordingEventKey, AppEvent, QueueJob, QueueJobUpdate, QueueSnapshot, QueueStartMode, QueueUpdate, RecordingLevels, RecordingSourceChange, RecordingSourceKind, RecordingStart, RefusalCode, Speaker, SpeakerCandidates, SpeakerDeleteSummary, SpeakerMergeSummary, SpeakerSample, SpeakerTranscript, SpeakerCreate, SpeakerUpdate, SearchResponse, Transcript, TranscriptListItem,
 } from './types'
 import type { GpuDownloadEvent, GpuRestartAnswer } from './gpu-events'
 import type { ModelDownloadEvent } from './model-download-events'
@@ -137,9 +137,11 @@ export interface ApiClient {
   getHandleFormat(): Promise<HandleFormat>
   setHandleFormat(format: HandleFormat): Promise<HandleFormat>
   // Whether the MCP server at /mcp answers agents; the backend keeps it, off by default.
-  // A data reset turns it off.
-  getMcpEnabled(): Promise<boolean>
-  setMcpEnabled(enabled: boolean): Promise<boolean>
+  // A data reset turns it off. key: what an agent sends to be answered, null while off.
+  getMcp(): Promise<McpSettings>
+  setMcpEnabled(enabled: boolean): Promise<McpSettings>
+  // A new key: agents with the old one are refused from then on.
+  replaceMcpKey(): Promise<McpSettings>
   // The calendars the user added, in that order. Adding, refreshing and removing go
   // through Electron (window.electronAPI), which holds their addresses; a data reset
   // clears their events and keeps them.

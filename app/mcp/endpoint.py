@@ -1,6 +1,8 @@
 """The ASGI app of /mcp. It answers only while the switch in Settings →
 Integrations is on (app_settings); otherwise /mcp is not found, as if it did
-not exist.
+not exist. While it is on, it answers only an agent that sends the key shown
+there: the token of the window (app/api/access.py) is not asked for and does not
+open it.
 
 No MCP imports here: the server (app/mcp/server.py, which loads the SDK) is
 built only once the switch is on, at start-up or on the first request after
@@ -9,18 +11,23 @@ from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator, Callable
 
 import anyio
+from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import Receive, Scope, Send
+
+from app.api.access import same_secret
 
 
 class McpEndpoint:
     """running() is entered by the app lifespan: the SDK runs requests in a
     task group that lives as long as it does. build() gives the server with
-    its tools (build_server)."""
+    its tools (build_server). key() is the key agents send, None when there is
+    none yet and so nobody is let in."""
 
-    def __init__(self, build: Callable[[], object], enabled: Callable[[], bool]):
+    def __init__(self, build: Callable[[], object], enabled: Callable[[], bool], key: Callable[[], str | None]):
         self.build = build
         self.enabled = enabled
+        self.key = key
         self._tasks = None
         self._starting = None
         self._manager = None
@@ -66,9 +73,20 @@ class McpEndpoint:
         server.streamable_http_app(stateless_http=True, json_response=True, transport_security=SECURITY)
         return server
 
+    def _has_key(self, scope: Scope) -> bool:
+        key = self.key()
+        scheme, _, given = Headers(scope=scope).get("authorization", "").partition(" ")
+        return key is not None and scheme.lower() == "bearer" and same_secret(given.strip(), key)
+
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or not self.enabled() or self._tasks is None:
             await JSONResponse({"detail": "Not Found"}, status_code=404)(scope, receive, send)
+            return
+        if not self._has_key(scope):
+            await JSONResponse(
+                {"detail": "Wrong or missing key: copy the command again in Sonorus, Settings, Integrations"},
+                status_code=401, headers={"WWW-Authenticate": "Bearer"},
+            )(scope, receive, send)
             return
         if self._manager is None:
             await self._start()

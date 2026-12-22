@@ -22,7 +22,7 @@ npm --prefix ui run typecheck
 npm run test:e2e                    # the built app end to end, see Testing
 ```
 
-`electron/backend.js` starts the FastAPI server before the window opens. If a server is already listening on port 8000, the spawn is skipped.
+`electron/backend.js` starts the FastAPI server before the window opens. In development, a server started by hand that already listens on port 8000 is used instead.
 
 To start the backend by hand (e.g. for isolated API testing):
 ```bash
@@ -49,7 +49,7 @@ The states of the Editor, such as a speaker being changed, text being edited or 
 
 A missing build stops with an error dialog naming `npm run build:ui`. `npm run dev:ui` (`scripts/dev-ui.js`) starts Vite and sets `SONORUS_UI_DEV_URL` for Electron.
 
-`ui/index.html` carries the CSP: requests and the WebSocket go to `http://localhost:8000` only, media comes from there or from `blob:` and never from `file:`, and no workers. Hot reload needs an inline script and the dev server's WebSocket: a plugin in `ui/vite.config.ts` adds `script-src 'self' 'unsafe-inline'` and `ws://localhost:5173` on the dev server only. A build test keeps the CSP of the source and of a build.
+`ui/index.html` carries the CSP: requests and the WebSocket go to `http://127.0.0.1:8000` only (the address, as Chromium asks `::1` first for `localhost`, where another user of the computer may listen), media comes from there or from `blob:` and never from `file:`, and no workers. Hot reload needs an inline script and the dev server's WebSocket: a plugin in `ui/vite.config.ts` adds `script-src 'self' 'unsafe-inline'` and `ws://localhost:5173` on the dev server only. A build test keeps the CSP of the source and of a build.
 
 The dev server's origin is not one the backend accepts, so `npm run dev:ui` sets `SONORUS_DEV_UI_ORIGIN`. A backend started earlier without it, e.g. with `uvicorn`, refuses requests from the dev page.
 
@@ -138,14 +138,25 @@ The page waits for the signal rather than for port 8000 itself: a backend that a
 
 `electron/backend.js` manages the server process:
 
-1. `checkHealth()` — polls `GET /health`. If already responding, skips spawn (`electron/backend-identity.js` decides whether that backend may be reused: see [Configuration](../../environment/configuration.md#sonorus_data_dir)).
+1. `settlePort()` (`electron/backend-identity.js`) — asks `GET /health` what is on port 8000: nothing, a development backend to use, one that may be ending and is waited for, or one that stops the start (see [Configuration](../../environment/configuration.md#sonorus_data_dir)).
 2. Spawns `uvicorn` with the arguments in `electron/backend-args.json` (`electron/backend-process.js`; the Python tests start a real backend with the same ones) and the bundled interpreter (packaged: `resources/backend/python-dist`, which
    already contains every library — see [Packaging](../../distribution/packaging.md); dev: `.venv`) and env
-   `SONORUS_DATA_DIR`, `SONORUS_VERSION`, `SONORUS_LIFELINE=stdin` (see [How the backend ends](#how-the-backend-ends)), and without `LOG_FILE`, even one inherited from the
+   `SONORUS_DATA_DIR`, `SONORUS_VERSION`, `SONORUS_API_TOKEN` (see [The token](#the-token)), `SONORUS_LIFELINE=stdin` (see [How the backend ends](#how-the-backend-ends)), and without `LOG_FILE`, even one inherited from the
    environment: its log reaches `sonorus.log` through its stderr (see [The app log](#the-app-log)); packaged
    builds also put the bundled `ffmpeg` first on `PATH`.
-3. `waitForReady()` — polls `/health` every 50 ms (`READY_POLL_MS`) up to 60s and logs `[backend] ready in N ms`; the window, open since the start, then loads its data ([Starting the app](#starting-the-app)).
+3. `waitForReady()` — polls `/health` every 50 ms (`READY_POLL_MS`) up to 60s until the backend there proves the token, and logs `[backend] ready in N ms`; the window, open since the start, then loads its data ([Starting the app](#starting-the-app)).
 4. `stopBackend()` — on `will-quit`, stops the backend this app started and waits until it has ended (see below).
+
+### The token
+
+Every user of the computer can reach the backend's port, so it answers only requests that carry its token ([API → Who is answered](../../api/endpoints.md#who-is-answered)). `electron/backend-access.js` holds it:
+
+- `renew()` makes 32 random bytes for each backend about to start, a restart included. They go to it in its environment, never in an argument, an address or the log, and are kept in memory only.
+- `addToWindowRequests()` adds the token to the window's requests to the backend on their way out (`session.webRequest.onBeforeSendHeaders`, which has one listener per session). The page never sees it, and audio, photos and WebSockets, to which a page can add no header, have it too. Requests that are not the window's, such as the fetch of a calendar, get none.
+- `headers()` are for the requests of the main process: `backendRequest()`, the audio export, the queue's WebSocket.
+- `challenge()` and `proves()` tell the app's own backend from another program that took the port meanwhile, without sending it the token: `/health` answers a random text with its HMAC.
+
+A development backend started by hand has no token, and the app sends none.
 
 ### How the backend ends
 
@@ -165,7 +176,7 @@ refreshes of calendars: once the backend is ready at start, then every 15 minute
 
 - **Lines of the main process** go through `log(line)`, never `console.*` (a test checks it): `log('[tray] …')` writes `HH:MM:SS [tray] …`, the format of the backend's lines, and shows the line in the console too. The source in brackets is part of the line: `[backend]` for the start-up and the GPU pack, `[notifications]` for refusals of the system.
 - **The backend's stderr**, when the main process started the backend: its own log (`HH:MM:SS [Service] …`, [Logging](../../environment/logging.md)), uvicorn's start-up lines and tracebacks, and whatever the pipeline or the ML libraries print. It goes in as it is, a whole line at a time; a line redrawn with `\r` (a progress bar) keeps its last state. It shows in the console as before, after `[backend] `. stdout — uvicorn's line per request — only goes to the console.
-- **One writer**, because on Windows Python appends with a seek and a write, so lines of two writers could overwrite each other, and a file Python holds open cannot be renamed. A reused backend (dev, or one that outlived a crash of the app) writes nothing there: its stderr is not ours.
+- **One writer**, because on Windows Python appends with a seek and a write, so lines of two writers could overwrite each other, and a file Python holds open cannot be renamed. A development backend started by hand writes nothing there: its stderr is not ours.
 - **Rotation.** At start-up, in the first instance only and before the backend starts, a log over 5 MiB becomes `sonorus.log.1` (replacing the previous one) and a new one starts.
 - **A log that cannot be written** (no access, a full disk) loses the line and nothing else; the next line tries again.
 
@@ -195,7 +206,8 @@ electron/
   main.js              — BrowserWindow, IPC handlers, backend lifecycle orchestration
   startup.js           — The order of the start: the window first, the backend beside it, the rest once it answers
   backend.js           — Backend process spawn, health check, restart
-  backend-identity.js  — Dev and packaged data dirs; whether a running backend may be reused
+  backend-access.js    — The backend's address and token; adds it to the window's requests
+  backend-identity.js  — Dev and packaged data dirs; what to do with a backend already on the port
   log.js               — The app log, sonorus.log: lines of the main process, the backend's stderr, rotation
   dialog-folder.js     — Folder the file dialog opens in (last picked file, dialog-state.json)
   export-file.js       — Export of a transcript or its audio: the save dialog for one format, the file
@@ -309,7 +321,7 @@ Drops need the window to run as a native Wayland app in a Wayland session (Elect
 - `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`
 - Only `electronAPI.*` methods are exposed to the page
 - The CSP of `ui/index.html` (see [What the window loads](#what-the-window-loads))
-- CORS in FastAPI is restricted to `null`, `127.0.0.1`, `localhost`, plus `SONORUS_DEV_UI_ORIGIN` in development
+- The backend answers only the window: a token for each run ([The token](#the-token)), and no page of another site
 - Media permissions granted only for `permission === 'media'` (microphone)
 - `will-navigate` is cancelled for the main window: the page never navigates itself, so a file dropped outside a drop zone does not replace the app
 - Spell checking off (`spellcheck: false`, session spell checker disabled with no languages): Chromium downloads no dictionaries from Google — see [Privacy](../../privacy.md)

@@ -1,9 +1,9 @@
 // The main process listens to WS /ws/queue of the backend, as the window does: for the
 // signals of a call (mic_app_active, call_ended) while the window may be closed to the
 // tray, and for the live recording of the last snapshot. A lost connection (the backend
-// restarted) is made again.
+// restarted) is made again, with the headers of then: a new backend has a new token.
 function watchBackendEvents({
-  url, onEvent, onSnapshot = () => {}, onDisconnect = () => {}, WebSocketImpl = globalThis.WebSocket, retryMs = 2000, setTimer = setTimeout, clearTimer = clearTimeout,
+  url, headers = () => ({}), onEvent, onSnapshot = () => {}, onDisconnect = () => {}, WebSocketImpl = globalThis.WebSocket, retryMs = 2000, setTimer = setTimeout, clearTimer = clearTimeout,
 }) {
   let socket = null
   let timer = null
@@ -18,7 +18,7 @@ function watchBackendEvents({
   function connect() {
     if (closed) return
     try {
-      socket = new WebSocketImpl(url)
+      socket = new WebSocketImpl(url, { headers: headers() })
     } catch {
       schedule()
       return

@@ -16,6 +16,25 @@ from ml_stubs import install_ml_stubs  # noqa: E402
 
 install_ml_stubs()
 
+# The backend answers only to the names of this computer (app/api/access.py),
+# not to TestClient's "testserver", which its sockets use whatever its base_url.
+from fastapi.testclient import TestClient  # noqa: E402
+
+_client_init = TestClient.__init__
+_client_socket = TestClient.websocket_connect
+
+
+def _local_init(self, app, base_url="http://127.0.0.1:8000", **kwargs):
+    _client_init(self, app, base_url=base_url, **kwargs)
+
+
+def _local_socket(self, url, *args, **kwargs):
+    return _client_socket(self, f"ws://127.0.0.1:8000{url}" if url.startswith("/") else url, *args, **kwargs)
+
+
+TestClient.__init__ = _local_init
+TestClient.websocket_connect = _local_socket
+
 
 # ModelService runs each snapshot_download in a child process in production.
 # Tests patch huggingface_hub.snapshot_download, which only works in-process.
