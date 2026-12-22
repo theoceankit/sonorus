@@ -44,6 +44,13 @@ async function send<T>(request: Promise<ApiResult<T>>): Promise<T> {
   return result.data as T
 }
 
+// A short mark of a path, not the path itself, so that the address does not carry it.
+function fileMark(path: string): string {
+  let hash = 0
+  for (let i = 0; i < path.length; i++) hash = (Math.imul(hash, 31) + path.charCodeAt(i)) | 0
+  return (hash >>> 0).toString(36)
+}
+
 export function createBackendClient(options: BackendClientOptions = {}): ApiClient {
   const baseUrl = options.baseUrl ?? API_BASE
   const http = createClient<paths>({ baseUrl, fetch: options.fetch })
@@ -87,7 +94,9 @@ export function createBackendClient(options: BackendClientOptions = {}): ApiClie
     now: () => new Date(),
     listTranscripts: () => send(http.GET('/transcripts')),
     getTranscript: id => send(http.GET('/transcripts/{transcript_id}', transcript(id))),
-    getAudioUrl: ({ id, audio_path }) => (audio_path ? `${baseUrl}/transcripts/${id}/audio` : null),
+    // Marked by its file: a recording given new audio, as by a merge, is a new address,
+    // which the player loads instead of keeping the old one.
+    getAudioUrl: ({ id, audio_path }) => (audio_path ? `${baseUrl}/transcripts/${id}/audio?file=${fileMark(audio_path)}` : null),
     getWaveform: async (transcript_id, query) => (
       await send(http.GET('/transcripts/{transcript_id}/waveform', { params: { path: { transcript_id }, query } }))
     ).levels,
@@ -99,6 +108,7 @@ export function createBackendClient(options: BackendClientOptions = {}): ApiClie
     setTranscriptsPinned: (ids, pinned) => send(http.POST('/transcripts/pinned', { body: { ids, pinned } })),
     reorderPinned: ids => send(http.PUT('/transcripts/pinned/order', { body: { ids: [...ids] } })),
     deleteTranscripts: ids => send(http.POST('/transcripts/delete', { body: { ids } })),
+    mergeTranscripts: ids => send(http.POST('/transcripts/merge', { body: { ids } })),
     getNote: id => send(http.GET('/transcripts/{transcript_id}/note', transcript(id))),
     saveNote: (id, content, version) => send(http.PUT('/transcripts/{transcript_id}/note', {
       ...transcript(id), body: { content, version, writer: EDITOR },

@@ -192,6 +192,34 @@ export const ReorderingPinned: Story = {
   },
 }
 
+// A recording dragged onto another to merge them: the target shows a ring. In Pinned the
+// edges of a row still move it, its middle merges; elsewhere the whole row merges. The
+// story takes the dragged recording away, as the merge would.
+export const Merging: Story = {
+  render: () => {
+    const [rows, setRows] = useState(WEEK.rows as SidebarRecording[])
+    const [merging, setMerging] = useState<number[]>([])
+    return (
+      <Sidebar
+        sections={[{ ...PINNED, reorderable: true }, { ...WEEK, rows }, earlier(4)]}
+        currentId={1}
+        onMove={() => {}}
+        mergingIds={merging}
+        onMerge={(id, targetId) => {
+          setMerging([id, targetId])
+          setTimeout(() => {
+            setRows(current => current.filter(row => row.id !== id))
+            setMerging([])
+          }, 1500)
+        }}
+      />
+    )
+  },
+}
+
+// Two recordings being merged: they say so and take no drag.
+export const MergingInProgress: Story = { args: { sections: [PINNED, WEEK, earlier(4)], currentId: 1, mergingIds: [4, 5] } }
+
 // Pin and Unpin from a row's menu: the row flies to Pinned or back to its place by date,
 // and the rows between make room. Moves within Pinned fly too.
 export const PinningFlight: Story = {

@@ -687,6 +687,90 @@ test('files dragged from outside are not taken by the rows, so the window can ta
   expect(onMove).not.toHaveBeenCalled()
 })
 
+// ── Merging by a drop onto a row ─────────────────────────────────────────────
+
+// jsdom's drag events take no pointer position from their init: it is set on the event.
+const dragAt = (kind: 'dragOver' | 'drop', element: HTMLElement, transfer: ReturnType<typeof dataTransfer>, clientY: number) =>
+  fireEvent(element, Object.assign(createEvent[kind](element), { dataTransfer: transfer, clientY }))
+
+// A row 40 high at the top of the page: a pointer at 20 is in its middle.
+const standing = (element: HTMLElement) => {
+  vi.spyOn(element, 'getBoundingClientRect').mockReturnValue({ top: 0, height: 40, bottom: 40, left: 0, right: 300, width: 300, x: 0, y: 0, toJSON: () => ({}) })
+  return element
+}
+
+test('with onMerge a recording of any section drags onto another and reports the merge', () => {
+  const onMerge = vi.fn()
+  render(<Sidebar sections={PINNED} onMove={vi.fn()} onMerge={onMerge} />)
+  expect(pinRow(/^Old notes/).getAttribute('draggable')).toBe('true')
+  const transfer = dataTransfer()
+  fireEvent.dragStart(pinRow(/^Old notes/), { dataTransfer: transfer })
+  expect(fireEvent.dragOver(pinRow(/Older notes/), { dataTransfer: transfer, clientY: 10 })).toBe(false)
+  expect(pinRow(/Older notes/).querySelector('[data-place="onto"]')).not.toBeNull()
+  fireEvent.drop(pinRow(/Older notes/), { dataTransfer: transfer, clientY: 10 })
+  fireEvent.dragEnd(pinRow(/^Old notes/), { dataTransfer: transfer })
+  expect(onMerge).toHaveBeenCalledExactlyOnceWith(4, 5)
+  expect(pinRow(/Older notes/).querySelector('[data-place]')).toBeNull()
+})
+
+test('in Pinned the middle of a row merges and its edges move', () => {
+  const onMove = vi.fn()
+  const onMerge = vi.fn()
+  render(<Sidebar sections={PINNED} onMove={onMove} onMerge={onMerge} />)
+  const target = standing(pinRow(/Quarterly numbers/))
+  const transfer = dataTransfer()
+  fireEvent.dragStart(pinRow(/Design review/), { dataTransfer: transfer })
+  dragAt('dragOver', target, transfer, 20)
+  expect(target.querySelector('[data-place="onto"]')).not.toBeNull()
+  dragAt('dragOver', target, transfer, 2)
+  expect(target.querySelector('[data-place="before"]')).not.toBeNull()
+  dragAt('drop', target, transfer, 38)
+  expect(onMove).toHaveBeenCalledExactlyOnceWith(1, 3, 'after')
+  fireEvent.dragStart(pinRow(/Design review/), { dataTransfer: transfer })
+  dragAt('drop', target, transfer, 20)
+  expect(onMerge).toHaveBeenCalledExactlyOnceWith(1, 3)
+})
+
+test('a row from another section dropped on a pinned row merges, wherever on the row', () => {
+  const onMove = vi.fn()
+  const onMerge = vi.fn()
+  render(<Sidebar sections={PINNED} onMove={onMove} onMerge={onMerge} />)
+  const target = standing(pinRow(/Call with Mark/))
+  const transfer = dataTransfer()
+  fireEvent.dragStart(pinRow(/^Old notes/), { dataTransfer: transfer })
+  dragAt('dragOver', target, transfer, 2)
+  expect(target.querySelector('[data-place="onto"]')).not.toBeNull()
+  dragAt('drop', target, transfer, 2)
+  expect(onMerge).toHaveBeenCalledExactlyOnceWith(4, 2)
+  expect(onMove).not.toHaveBeenCalled()
+})
+
+test('a row dropped on itself, on a job or on a header merges nothing', () => {
+  const onMerge = vi.fn()
+  render(<Sidebar sections={PINNED} onMove={vi.fn()} onMerge={onMerge} />)
+  const transfer = dataTransfer()
+  fireEvent.dragStart(pinRow(/^Old notes/), { dataTransfer: transfer })
+  fireEvent.dragOver(pinRow(/^Old notes/), { dataTransfer: transfer, clientY: 10 })
+  expect(pinRow(/^Old notes/).querySelector('[data-place]')).toBeNull()
+  fireEvent.drop(pinRow(/^Old notes/), { dataTransfer: transfer, clientY: 10 })
+  const job = screen.getByRole('button', { name: /Job over a pinned one/ })
+  expect(fireEvent.dragOver(job, { dataTransfer: transfer, clientY: 10 })).toBe(true)
+  fireEvent.drop(job, { dataTransfer: transfer, clientY: 10 })
+  expect(onMerge).not.toHaveBeenCalled()
+})
+
+test('a row being merged says so, does not drag and takes no drop', () => {
+  const onMerge = vi.fn()
+  render(<Sidebar sections={PINNED} onMove={vi.fn()} onMerge={onMerge} mergingIds={[4, 5]} />)
+  expect(within(pinRow(/^Old notes/)).getByText('Merging…')).not.toBeNull()
+  expect(pinRow(/^Old notes/).getAttribute('draggable')).not.toBe('true')
+  const transfer = dataTransfer()
+  fireEvent.dragStart(pinRow(/Design review/), { dataTransfer: transfer })
+  expect(fireEvent.dragOver(pinRow(/Older notes/), { dataTransfer: transfer, clientY: 10 })).toBe(true)
+  fireEvent.drop(pinRow(/Older notes/), { dataTransfer: transfer, clientY: 10 })
+  expect(onMerge).not.toHaveBeenCalled()
+})
+
 test('Alt with an arrow moves a row of a reorderable section a step, past a row of others', async () => {
   const onMove = vi.fn()
   render(<Sidebar sections={PINNED} onMove={onMove} />)

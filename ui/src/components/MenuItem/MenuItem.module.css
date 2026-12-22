@@ -20,7 +20,9 @@
   outline-offset: calc(var(--border-width-strong) * -1);
 }
 
-.menuItem:disabled {
+/* aria-disabled: unavailable, yet it takes the focus, to say why when chosen. */
+.menuItem:disabled,
+.menuItem[aria-disabled='true'] {
   opacity: var(--opacity-disabled);
 }
 

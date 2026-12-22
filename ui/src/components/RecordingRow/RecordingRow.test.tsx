@@ -103,3 +103,16 @@ test('a title cut to fit shows whole in a tooltip, one that fits has none', asyn
   screen.getByRole('button', { name: LONG }).focus()
   expect((await screen.findByRole('tooltip')).textContent).toBe(LONG)
 })
+
+test('a drop onto the row shows a ring, not a line', () => {
+  render(<RecordingRow title="Weekly sync" drop="onto" />)
+  const ring = screen.getByRole('button').querySelector('[data-place="onto"]')
+  expect(ring).not.toBeNull()
+  expect(ring!.getAttribute('aria-hidden')).toBe('true')
+})
+
+test('a row being merged says so in place of its speakers', () => {
+  render(<RecordingRow title="Weekly sync" speakers={[{ id: 'anna', name: 'Anna Petrova', color: 1 }]} merging />)
+  expect(screen.getByRole('button').textContent).toContain('Merging…')
+  expect(screen.queryByText('AP')).toBeNull()
+})

@@ -111,3 +111,25 @@ export function goneFromList(openId: number | null, before: readonly number[] | 
 export function leftList(before: readonly number[] | null, now: readonly number[]): number[] {
   return before ? before.filter(id => !now.includes(id)) : []
 }
+
+// Two recordings to merge, earlier first: by their date as the backend orders them
+// (created_at, compared as written), then by id.
+export function mergeOrder<T extends Pick<TranscriptListItem, 'id' | 'created_at'>>(a: T, b: T): [T, T] {
+  const earlierFirst = a.created_at < b.created_at || (a.created_at === b.created_at && a.id < b.id)
+  return earlierFirst ? [a, b] : [b, a]
+}
+
+// Why the recordings cannot be merged, as the backend would say it; null when they can.
+// Two are needed, both with speakers or both without.
+export function mergeRefusal(items: readonly Pick<TranscriptListItem, 'id' | 'title' | 'diarized'>[]): string | null {
+  if (items.length !== 2 || items[0].id === items[1].id) return 'Select two recordings to merge.'
+  const plain = items.find(item => !item.diarized)
+  if (plain && items.some(item => item.diarized)) return `Identify speakers in "${plain.title}" first.`
+  return null
+}
+
+export const mergeRecordingsPrompt = (earlier: string, later: string) => ({
+  title: 'Merge 2 recordings?',
+  body: `"${earlier}" and "${later}" become one recording, in the order they were made.`,
+  warning: 'This cannot be undone.',
+})

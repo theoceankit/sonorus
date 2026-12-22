@@ -220,8 +220,15 @@ describe('requests', () => {
 describe('getAudioUrl', () => {
   const recording = (audio_path: string) => ({ id: 7, audio_path }) as Transcript
 
-  test('the audio route of the recording', () => {
-    expect(setup().client.getAudioUrl(recording('/home/u/Запись #1.wav'))).toBe('http://localhost:8000/transcripts/7/audio')
+  test('the audio route of the recording, marked by its file', () => {
+    expect(setup().client.getAudioUrl(recording('/home/u/Запись #1.wav'))).toMatch(/^http:\/\/localhost:8000\/transcripts\/7\/audio\?file=[0-9a-z]+$/)
+  })
+
+  test('a new audio file of the same recording, as after a merge, is a new address, so the player loads it', () => {
+    const { client } = setup()
+    const before = client.getAudioUrl(recording('/data/recordings/sonurus-rec-a.wav'))
+    expect(client.getAudioUrl(recording('/data/recordings/sonurus-rec-a.wav'))).toBe(before)
+    expect(client.getAudioUrl(recording('/data/recordings/sonorus-merged-b.flac'))).not.toBe(before)
   })
 
   test('a recording with no audio has nothing to play', () => {

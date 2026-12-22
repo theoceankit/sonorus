@@ -83,6 +83,10 @@ export interface ApiClient {
   reorderPinned(transcriptIds: readonly number[]): Promise<void>
   // All or none; one that is not there counts as deleted.
   deleteTranscripts(transcriptIds: number[]): Promise<void>
+  // Two recordings made one, in the order they were recorded: the id of the earlier,
+  // which stays. All or none; refused with merge_needs_two, merge_speakers_differ,
+  // transcript_busy, audio_not_found or audio_not_readable.
+  mergeTranscripts(transcriptIds: [number, number]): Promise<{ id: number }>
   // The note of the recording; content is null when it has none.
   getNote(transcriptId: number): Promise<Note>
   // Replaces the note, as the editor, from version (null: there was none); a 409

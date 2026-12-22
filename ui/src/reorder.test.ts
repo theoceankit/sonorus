@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { dropPlace, moveId, reorderIds, stepTarget } from './reorder'
+import { dropPlace, dropZone, moveId, reorderIds, stepTarget } from './reorder'
 
 describe('order', () => {
   test('reorderIds: before / after the target', () => {
@@ -28,6 +28,21 @@ describe('order', () => {
     expect(dropPlace({ top: 100, height: 40 }, 119)).toBe('before')
     expect(dropPlace({ top: 100, height: 40 }, 120)).toBe('after')
     expect(dropPlace({ top: 100, height: 40 }, 139)).toBe('after')
+  })
+
+  test('dropZone: with reordering, the outer quarters are before and after, the middle onto', () => {
+    const rect = { top: 100, height: 40 }
+    expect(dropZone(rect, 100, true)).toBe('before')
+    expect(dropZone(rect, 109, true)).toBe('before')
+    expect(dropZone(rect, 110, true)).toBe('onto')
+    expect(dropZone(rect, 129, true)).toBe('onto')
+    expect(dropZone(rect, 130, true)).toBe('after')
+    expect(dropZone(rect, 139, true)).toBe('after')
+  })
+
+  test('dropZone: without reordering the whole row is onto', () => {
+    expect(dropZone({ top: 100, height: 40 }, 101, false)).toBe('onto')
+    expect(dropZone({ top: 100, height: 40 }, 139, false)).toBe('onto')
   })
 
   test('moveId: a step up or down, not past the ends', () => {

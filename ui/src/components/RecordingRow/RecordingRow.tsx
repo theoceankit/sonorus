@@ -20,22 +20,27 @@ interface RecordingRowProps extends Omit<ComponentPropsWithRef<'button'>, 'title
   renaming?: boolean
   // What was typed, or null when the edit was cancelled. Checking it is up to the caller.
   onRenameDone?: (next: string | null) => void
-  // A row dragged over this one lands before or after it: a line shows where.
-  drop?: 'before' | 'after' | null
+  // A row dragged over this one lands before or after it, where a line shows, or onto
+  // it, to be merged with it: a ring around the row shows that.
+  drop?: 'before' | 'after' | 'onto' | null
   // The row being dragged: paler while it is.
   dragging?: boolean
+  // Being merged with another recording: it says so in place of the avatars.
+  merging?: boolean
 }
 
 const MAX_AVATARS = 3
 
-export function RecordingRow({ title, speakers = [], isNew, current, selected, menuOpen, renaming, onRenameDone, drop, dragging, type = 'button', className, ...props }: RecordingRowProps) {
+export function RecordingRow({ title, speakers = [], isNew, current, selected, menuOpen, renaming, onRenameDone, drop, dragging, merging, type = 'button', className, ...props }: RecordingRowProps) {
   const content = (title: ReactNode) => (
     <>
       <span className={styles.status}>
         {isNew && <span role="img" aria-label="New" className={styles.dot} />}
       </span>
       {title}
-      {speakers.length > 0 && <AvatarStack speakers={speakers.slice(0, MAX_AVATARS)} size="small" className={styles.speakers} />}
+      {merging
+        ? <span className={styles.merging}>Merging…</span>
+        : speakers.length > 0 && <AvatarStack speakers={speakers.slice(0, MAX_AVATARS)} size="small" className={styles.speakers} />}
     </>
   )
   // A field cannot stand inside a button, so the row is a box while it is there.
@@ -57,7 +62,7 @@ export function RecordingRow({ title, speakers = [], isNew, current, selected, m
         {...props}
       >
         {content(<span className={styles.title}>{title}</span>)}
-        {drop && <span className={styles.dropLine} data-place={drop} aria-hidden />}
+        {drop && <span className={drop === 'onto' ? styles.dropOnto : styles.dropLine} data-place={drop} aria-hidden />}
       </button>
     </Tooltip>
   )

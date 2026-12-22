@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type Query, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useMutationState, useQuery, useQueryClient, type Query, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef } from 'react'
 import type { JSONContent } from '@tiptap/react'
 import { rewriteMentions, type MentionChange } from '../components/NoteEditor/note-content'
@@ -465,6 +465,42 @@ export function useDeleteTranscripts() {
       void queries.invalidateQueries({ queryKey: queryKeys.speakers })
     },
   })
+}
+
+const MERGE_KEY = ['merge']
+
+// Two recordings made one (POST /transcripts/merge): the later one leaves the list and
+// the cache, the earlier one is read again with both parts, and so are the speakers,
+// whose voices are recomputed.
+export function useMergeRecordings() {
+  const api = useApi()
+  const queries = useQueryClient()
+  return useMutation({
+    mutationKey: MERGE_KEY,
+    mutationFn: (transcriptIds: [number, number]) => api.mergeTranscripts(transcriptIds),
+    onSuccess: async ({ id }, transcriptIds) => {
+      const gone = transcriptIds.filter(other => other !== id)
+      queries.setQueryData<TranscriptListItem[]>(queryKeys.transcripts, items => items?.filter(item => !gone.includes(item.id)))
+      for (const other of gone) {
+        queries.removeQueries({ queryKey: queryKeys.transcript(other) })
+        queries.removeQueries({ queryKey: queryKeys.note(other) })
+        queries.removeQueries({ queryKey: ['waveform', other] })
+      }
+      queries.removeQueries({ queryKey: ['waveform', id] })
+      void queries.invalidateQueries({ queryKey: queryKeys.speakers })
+      void queries.invalidateQueries({ queryKey: queryKeys.note(id) })
+      await queries.invalidateQueries({ queryKey: queryKeys.transcripts })
+    },
+  })
+}
+
+// The recordings a merge is on its way for: they say so in the sidebar and cannot be
+// changed meanwhile.
+export function useMergingIds(): number[] {
+  return useMutationState({
+    filters: { mutationKey: MERGE_KEY, status: 'pending' },
+    select: mutation => mutation.state.variables as [number, number],
+  }).flat()
 }
 
 // The note of a recording. The cache holds what the editor has, saved or not

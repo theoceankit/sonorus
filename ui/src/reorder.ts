@@ -1,5 +1,6 @@
 // The order of a list the user rearranges, by dragging a row onto another or by a step
-// with Alt+Up and Alt+Down: the transcription queue and Pinned.
+// with Alt+Up and Alt+Down: the transcription queue and Pinned; and where a row dropped
+// on another lands.
 
 export type DropPlace = 'before' | 'after'
 
@@ -15,6 +16,20 @@ export function reorderIds<T>(ids: readonly T[], draggedId: T, targetId: T, plac
 // Where a dragged row lands next to the row under the pointer.
 export function dropPlace(rect: { top: number; height: number }, clientY: number): DropPlace {
   return clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+}
+
+// What a recording dragged onto another row does there: lands before or after it, or
+// onto it, to be merged with it. Where the order can change, the upper and lower
+// quarters are before and after and the middle half is onto; elsewhere the whole row
+// is onto. Folders may later take a row dropped onto them the same way.
+export type DropZone = DropPlace | 'onto'
+
+export function dropZone(rect: { top: number; height: number }, clientY: number, canReorder: boolean): DropZone {
+  if (!canReorder) return 'onto'
+  const y = clientY - rect.top
+  if (y < rect.height / 4) return 'before'
+  if (y >= rect.height * 3 / 4) return 'after'
+  return 'onto'
 }
 
 // The neighbour an item passes a step up or down, among the items given, and on which
