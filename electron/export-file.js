@@ -114,9 +114,9 @@ const AUDIO_IDLE_MS = 10 * 60 * 1000
 
 // The body of a GET to the backend into a file. Rejects on an error status, with
 // the backend's detail, or when the connection breaks off.
-function downloadFromBackend(url, filePath, mode, { idleMs = AUDIO_IDLE_MS } = {}) {
+function downloadFromBackend(url, filePath, mode, { idleMs = AUDIO_IDLE_MS, headers = {} } = {}) {
   return new Promise((resolve, reject) => {
-    const request = http.get(url, { timeout: idleMs }, response => {
+    const request = http.get(url, { timeout: idleMs, headers }, response => {
       if (response.statusCode !== 200) {
         let body = ''
         response.setEncoding('utf8')
@@ -144,7 +144,7 @@ function downloadFromBackend(url, filePath, mode, { idleMs = AUDIO_IDLE_MS } = {
 
 // The audio of a recording as an mp3, which the backend makes from its file.
 // onWriting says the dialog closed and the file is on its way.
-async function saveAudioExport(request, { backendUrl, download = downloadFromBackend, onWriting, ...deps }) {
+async function saveAudioExport(request, { backendUrl, headers = () => ({}), download = downloadFromBackend, onWriting, ...deps }) {
   const { title, transcriptId } = request ?? {}
   if (!Number.isSafeInteger(transcriptId) || transcriptId < 0) return { status: 'failed', message: 'No recording to export' }
   let filePath
@@ -155,7 +155,7 @@ async function saveAudioExport(request, { backendUrl, download = downloadFromBac
   }
   if (!filePath) return { status: 'canceled' }
   onWriting?.()
-  return saveTo(filePath, (temporary, mode) => download(`${backendUrl}/transcripts/${transcriptId}/audio/mp3`, temporary, mode), deps.statePath)
+  return saveTo(filePath, (temporary, mode) => download(`${backendUrl}/transcripts/${transcriptId}/audio/mp3`, temporary, mode, { headers: headers() }), deps.statePath)
 }
 
 module.exports = { EXPORT_FORMATS, downloadFromBackend, exportFileName, exportTarget, saveAudioExport, saveExport }

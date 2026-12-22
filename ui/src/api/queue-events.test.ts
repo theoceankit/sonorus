@@ -112,7 +112,7 @@ test('stopping is not a lost connection', () => {
 })
 
 test('the backend client connects to the queue on its own address', () => {
-  const client = createBackendClient({ baseUrl: 'http://localhost:8000', WebSocketImpl })
+  const client = createBackendClient({ baseUrl: 'http://127.0.0.1:8000', WebSocketImpl })
   client.subscribeQueueEvents(() => {})
-  expect(last().url).toBe('ws://localhost:8000/ws/queue')
+  expect(last().url).toBe('ws://127.0.0.1:8000/ws/queue')
 })

@@ -46,6 +46,17 @@ database from 60 days back to a day ahead; Remove deletes a calendar and its eve
 data deletes the events of every calendar. A calendar added from a file is read from a copy in the
 data directory and never fetched. See [CalendarService](services/CalendarService.md).
 
+## Other users and programs of this computer
+
+The window gets everything from the backend, a server on `127.0.0.1:8000`. Every user of the computer can reach that address, and so can the pages open in a browser. The backend answers neither:
+
+- each time Sonorus starts, it makes a random token that only its window and its main process send; a request without it is refused, other than one that asks whether Sonorus runs;
+- a request of a page of another site is refused whatever it carries.
+
+This does not keep out a program that runs under your own user account: it can read the files in the data directory, as Sonorus itself does. A backend started by hand for [development](api/endpoints.md#who-is-answered) has no token and answers every user of the computer.
+
+Up to 0.3.5 there was no such protection: see [Known issues](known-issues.md#other-users-of-the-computer-can-reach-the-recordings-up-to-035).
+
 ## Third-party telemetry
 
 Some libraries Sonorus runs report usage to their authors by default. Sonorus switches all of it off

@@ -27,7 +27,7 @@ if importlib.util.find_spec("huggingface_hub") is None:
         sys.modules[name] = MagicMock()
 from fastapi.testclient import TestClient
 from app.api.main import app
-with TestClient(app) as client:
+with TestClient(app, base_url="http://127.0.0.1:8000") as client:
     assert client.get("/health").status_code == 200
     mcp = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
         "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}},

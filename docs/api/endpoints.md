@@ -12,7 +12,23 @@ FastAPI server (`app/api/main.py`) — start with:
 
 > **Note:** do not add `--reload`. watchfiles detects `.py` files inside `.models/` (e.g. `eval.py` from downloaded models) and restarts the server mid-download, killing active transcription or download jobs.
 
-Interactive docs available at `http://localhost:8000/docs`.
+Interactive docs of a backend started by hand are at `http://127.0.0.1:8000/docs`.
+
+## Who is answered
+
+The backend listens on `127.0.0.1`, which every user of the computer and every page in a browser can reach. `app/api/access.py` stands before the routes, WebSockets included:
+
+| Check | When | Refusal |
+|---|---|---|
+| `Host` is `127.0.0.1`, `localhost` or `[::1]`, any port | always | `421` |
+| `Origin`, if sent, is the backend's own, `file://` (the window's WebSockets) or `SONORUS_DEV_UI_ORIGIN` | always | `403` |
+| The header `X-Sonorus-Token` has the token of this run | the backend was started with `SONORUS_API_TOKEN` | `401` |
+
+A refused WebSocket is closed before it is accepted, which a client sees as `403`. Nothing of a refused request runs. That is why CORS is not enough: it hides the answer of a request from a page but lets a `POST` without a body through, and it does not cover WebSockets. CORS itself allows only `SONORUS_DEV_UI_ORIGIN`; the built UI is a file and reads the answers without it.
+
+Two paths are open without the token: [`GET /health`](#get-health), which then says next to nothing, and [`/mcp`](mcp.md), which agents call and the switch in Settings opens. `tests/test_access.py` asks every other route without a token, so a new one cannot be left open.
+
+The app makes a new token for each backend it starts ([Electron](../ui/electron/overview.md#the-token)). A backend started by hand has none: it answers every user of the computer and says so in its log. With `SONORUS_PACKAGED=1` it does not start without one.
 
 The WebSockets (`WS /ws/…`) only send; whatever a client sends is dropped. Each route reads the socket while it sends, so it ends as soon as the socket closes, without waiting for its next message or heartbeat (`app/api/ws_send.py`). On SIGTERM uvicorn closes every socket with code `1012` and their routes end at once, so they do not hold the backend's exit.
 
@@ -1224,14 +1240,18 @@ Each occurrence of a recurring event is a row of its own, with the same `uid`.
 ### `GET /health`
 
 ```json
-{ "status": "ok", "data_dir": "/home/user/.config/sonorus", "packaged": true, "pid": 12345 }
+{ "status": "ok", "packaged": true, "protected": true }                      // without the token
+{ "status": "ok", "packaged": true, "protected": true, "proof": "9f2c…",     // with it, and ?challenge=…
+  "data_dir": "/home/user/.config/sonorus", "pid": 12345 }
 ```
 
+- `protected` — whether the backend asks for a token ([Who is answered](#who-is-answered)). One that does not gives everything to anyone.
+- `proof` — with `?challenge=<text>` (at most 128 characters), the HMAC-SHA256 of `sonorus-health:<text>` keyed with the token, in hex; given without the token too, absent when there is none. It shows the app that the backend is its own before anything is sent to it.
 - `data_dir` — the backend's `SONORUS_DATA_DIR`, absolute, symlinks resolved.
 - `packaged` — `true` if the installed app started it (`SONORUS_PACKAGED=1`), `false` for dev mode and a manual `uvicorn`.
 - `pid` — the backend's process id.
 
-Electron reuses a backend already on port 8000 only if it is its own (same `data_dir`; in dev mode any backend with `packaged: false`) and stops such a backend by `pid` when it restarts it — see [Configuration](../environment/configuration.md#sonorus_data_dir).
+`data_dir` and `pid` come only with the token. Electron uses a backend it did not start only in dev mode, one with neither `packaged` nor `protected`, and stops it by `pid` on a restart if it serves its data directory — see [Configuration](../environment/configuration.md#sonorus_data_dir).
 
 ---
 

@@ -1,12 +1,12 @@
 // Dev mode and the packaged app never see each other's data: dev keeps its
-// own data dir, and a backend already answering on :8000 is reused only if it
-// is ours (electron/backend-identity.js).
+// own data dir, and a backend already answering on :8000 is used only in dev mode,
+// one started by hand (electron/backend-identity.js).
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const path = require('path')
 
 const ROOT = path.resolve(__dirname, '..', '..')
-const { devUserDataPath, reuseDecision, servesDataDir } = require(path.join(ROOT, 'electron', 'backend-identity.js'))
+const { devUserDataPath, reuseDecision, servesDataDir, settlePort } = require(path.join(ROOT, 'electron', 'backend-identity.js'))
 
 const APP_DATA = path.join(path.sep, 'home', 'u', '.config')
 const MINE = path.join(APP_DATA, 'sonorus')
@@ -56,42 +56,71 @@ test('nothing on the port → start our own backend', () => {
   assert.equal(reuseDecision(null, dev).action, 'spawn')
 })
 
-test('packaged app reuses its own backend (e.g. left running after a crash)', () => {
-  assert.equal(reuseDecision({ status: 'ok', data_dir: MINE, packaged: true }, packaged).action, 'reuse')
-})
-
-test('packaged app refuses a dev backend and names its data dir', () => {
-  const d = reuseDecision({ status: 'ok', data_dir: OTHER, packaged: false }, packaged)
-  assert.equal(d.action, 'refuse')
-  assert.match(d.message, /port 8000/i)
-  assert.ok(d.message.includes(OTHER))
-})
-
-test('packaged app refuses another packaged app with another data dir', () => {
-  const d = reuseDecision({ status: 'ok', data_dir: OTHER, packaged: true }, packaged)
-  assert.equal(d.action, 'refuse')
-  assert.ok(d.message.includes(OTHER))
-})
-
-test('packaged app refuses an older backend or another program', () => {
-  for (const health of [{ status: 'ok' }, {}]) {
+test('packaged app never uses a backend it did not start', () => {
+  for (const health of [
+    { status: 'ok', packaged: true, protected: true },
+    { status: 'ok', packaged: false, protected: true },
+    { status: 'ok', packaged: false, protected: false, data_dir: MINE },
+    { status: 'ok', packaged: true, data_dir: MINE }, // 0.3.5 and earlier
+  ]) {
     const d = reuseDecision(health, packaged)
+    assert.equal(d.action, 'wait')
+    assert.match(d.message, /port 8000/i)
+    assert.match(d.message, /another user/i)
+  }
+})
+
+test('no message shows where the other one keeps its data', () => {
+  for (const who of [packaged, dev]) {
+    for (const isPackaged of [true, false]) {
+      const d = reuseDecision({ status: 'ok', data_dir: '/home/other/.config/sonorus', packaged: isPackaged }, who)
+      assert.doesNotMatch(d.message ?? '', /home/)
+    }
+  }
+})
+
+test('another program on the port is refused at once', () => {
+  for (const who of [packaged, dev]) {
+    const d = reuseDecision({}, who)
     assert.equal(d.action, 'refuse')
     assert.match(d.message, /port 8000/i)
   }
 })
 
-test('dev mode reuses a backend started by hand (uvicorn)', () => {
-  assert.equal(reuseDecision({ status: 'ok', data_dir: '/home/u/sonurus', packaged: false }, dev).action, 'reuse')
+test('dev mode uses a backend started by hand (uvicorn)', () => {
+  assert.equal(reuseDecision({ status: 'ok', data_dir: '/home/u/sonurus', packaged: false, protected: false }, dev).action, 'reuse')
   assert.equal(reuseDecision({ status: 'ok' }, dev).action, 'reuse')
 })
 
-test('dev mode refuses the packaged app’s backend', () => {
-  const d = reuseDecision({ status: 'ok', data_dir: MINE, packaged: true }, dev)
-  assert.equal(d.action, 'refuse')
-  assert.ok(d.message.includes(MINE))
+test('dev mode does not use a backend with a token: it is another window’s', () => {
+  assert.equal(reuseDecision({ status: 'ok', packaged: false, protected: true }, dev).action, 'wait')
+  assert.equal(reuseDecision({ status: 'ok', packaged: true, protected: true }, dev).action, 'wait')
 })
 
-test('dev mode refuses a program that is not Sonorus', () => {
-  assert.equal(reuseDecision({}, dev).action, 'refuse')
+// ── after a crash ─────────────────────────────────────────────────────────────
+
+function port(answers) {
+  let time = 0
+  const checkHealth = async () => (answers.length > 1 ? answers.shift() : answers[0])
+  return { checkHealth, options: { now: () => time, sleep: async ms => { time += ms } }, waited: () => time }
+}
+const mine = { status: 'ok', packaged: true, protected: true }
+
+test('the backend of the last run is waited for, then our own starts', async () => {
+  const p = port([mine, mine, null])
+  assert.equal((await settlePort(p.checkHealth, packaged, p.options)).action, 'spawn')
+})
+
+test('a free port is not waited for', async () => {
+  const p = port([null])
+  assert.equal((await settlePort(p.checkHealth, packaged, p.options)).action, 'spawn')
+  assert.equal(p.waited(), 0)
+})
+
+test('a backend that stays is refused after 15 s', async () => {
+  const p = port([mine])
+  const d = await settlePort(p.checkHealth, packaged, p.options)
+  assert.equal(d.action, 'refuse')
+  assert.match(d.message, /another user/i)
+  assert.ok(p.waited() >= 15000 && p.waited() < 16000)
 })

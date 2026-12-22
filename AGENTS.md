@@ -35,7 +35,7 @@ Unit tests need none of the ML libraries or a token — see [Tests](#tests).
 npm --prefix ui ci
 npm run build:ui
 
-# Electron app. Starts the backend itself (electron/backend.js) unless a dev backend already answers on :8000.
+# Electron app. Starts the backend itself (electron/backend.js) unless one started by hand already answers on :8000.
 # Data dir is Electron userData: ~/.config/sonorus-dev in dev, ~/.config/sonorus packaged.
 npm start
 npm run dev:ui                              # Vite + Electron with hot reload instead of the build
@@ -104,6 +104,7 @@ POST /queue/jobs → copy imported audio into recordings/ → queue worker → c
 | Area | Where | Docs |
 |---|---|---|
 | REST + WebSocket API | `app/api/main.py`, `app/api/routers/`, `app/api/schemas.py` | `docs/api/endpoints.md` |
+| Who the API answers: the window's token, other sites | `app/api/access.py`, `electron/backend-access.js` | `docs/api/endpoints.md` → Who is answered |
 | Services | `app/services/`; all constructed by `service_factory.create_controller()` | `docs/services/` |
 | Queue and pipeline | `transcription_queue.py`, `transcription_job.py`, `pipeline_process.py` | `docs/services/TranscriptionQueue.md`, `PipelineProcess.md` |
 | Data model and DB schema | `app/models/`, `app/db/migrations.py` (every table, one version), `TranscriptStorageService`, `SpeakerMemoryService`, `JobStore` | `docs/data-models.md` |
@@ -150,6 +151,8 @@ App rules:
   microphone included; the UI and Electron capture and write no audio.
 - Dev and packaged data stay apart (`electron/backend-identity.js`); never point dev work at
   `~/.config/sonorus`.
+- The backend answers only the app's window: a route without the token is refused (`app/api/access.py`), and the
+  backend is addressed as `127.0.0.1`, never `localhost`.
 - No new network requests. Anything that contacts a server must be listed in `docs/privacy.md`;
   third-party telemetry stays forced off (`app/__init__.py`).
 - Icons are files in `ui/src/assets/icons/` used through `Icon`, and values come from

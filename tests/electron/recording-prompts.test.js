@@ -195,7 +195,7 @@ test('a message that is not JSON is skipped', () => {
 const main = fs.readFileSync(path.join(ROOT, 'electron', 'main.js'), 'utf8')
 
 test('the main process listens to its own backend only', () => {
-  assert.match(main, /watchBackendEvents\(\{ url: 'ws:\/\/127\.0\.0\.1:8000\/ws\/queue'/)
+  assert.match(main, /watchBackendEvents\(\{\s+url: `ws:\/\/\$\{BACKEND_HOST\}\/ws\/queue`,\s+headers: backendAccess\.headers,/)
 })
 
 test('the tray notice is a notification too: all notifications off stops it', () => {

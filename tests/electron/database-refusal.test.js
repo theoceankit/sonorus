@@ -51,6 +51,6 @@ test('the dialog texts follow the UI text rules', () => {
 
 test('the backend start turns a refusal into the refusal dialog, also with the GPU pack', () => {
   const backend = fs.readFileSync(path.join(ROOT, 'electron', 'backend.js'), 'utf8')
-  assert.match(backend, /databaseRefusal\(stderr\.text, dataDir\)/)
+  assert.match(backend, /databaseRefusal\(stderr\.text, identity\(\)\.dataDir\)/)
   assert.match(backend, /err instanceof BackendRefusedError \|\| !gpu\?\.usePack/)
 })

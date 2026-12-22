@@ -8,7 +8,9 @@ import { connectQueueEvents } from './queue-events'
 import type { paths } from './schema.gen'
 import type { RecordingLevels, RefusalCode, Speaker } from './types'
 
-const API_BASE = 'http://localhost:8000'
+// The address, not localhost: Chromium asks ::1 first for that, where another user of
+// the computer may listen. The main process adds the token (electron/backend-access.js).
+const API_BASE = 'http://127.0.0.1:8000'
 // Who the app's own note writes come from.
 const EDITOR = { kind: 'editor' } as const
 

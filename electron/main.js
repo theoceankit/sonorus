@@ -3,6 +3,7 @@ const path = require('path')
 const fs = require('fs')
 const { execFile } = require('child_process')
 const { BackendRefusedError, backendRequest, restartBackend, startBackend, stopBackend } = require('./backend')
+const { BACKEND_HOST, BACKEND_URL, backendAccess } = require('./backend-access')
 const { devUserDataPath } = require('./backend-identity')
 const { dialogFolder, rememberDialogFolder } = require('./dialog-folder')
 const { saveAudioExport, saveExport } = require('./export-file')
@@ -104,7 +105,9 @@ const startup = createStartup({
   watchTaskbar: () => watchTaskbar(),
   startBackend: () => startBackend(),
   onReady: async () => {
-    backendEvents = watchBackendEvents({ url: 'ws://127.0.0.1:8000/ws/queue',
+    backendEvents = watchBackendEvents({
+      url: `ws://${BACKEND_HOST}/ws/queue`,
+      headers: backendAccess.headers,
       onEvent: onBackendEvent,
       onSnapshot: onQueueSnapshot,
       onDisconnect: () => setTrayState(trayState(null, { connected: false })),
@@ -327,7 +330,8 @@ ipc.handle('save-export', (_e, request) => saveExport(request, exportDialogs()))
 ipc.handle('save-audio-export', (event, request) => {
   return saveAudioExport(request, {
     ...exportDialogs(),
-    backendUrl: 'http://127.0.0.1:8000',
+    backendUrl: BACKEND_URL,
+    headers: backendAccess.headers,
     onWriting: () => { if (!event.sender.isDestroyed()) event.sender.send('audio-export-writing') },
   })
 })
@@ -340,7 +344,10 @@ ipc.handle('can-open-privacy-settings', (_e, kind) => privacySettingsUrl(process
 ipc.handle('open-privacy-settings', (_e, kind) =>
   openPrivacySettings(kind, { platform: process.platform, openExternal: url => shell.openExternal(url) }))
 
-ipc.handle('show-models-folder', () => showModelsFolder({ openPath: p => shell.openPath(p) }))
+ipc.handle('show-models-folder', () => showModelsFolder({
+  getFolder: () => backendRequest('GET', '/models/folder'),
+  openPath: p => shell.openPath(p),
+}))
 
 function savedSettings() {
   try {
@@ -417,6 +424,8 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
     callback(false)
   })
+  // The window's requests to the backend carry its token.
+  backendAccess.addToWindowRequests(session.defaultSession, id => id !== undefined && id === mainWin?.webContents?.id)
 
   // A new log once it grew too big; only here, so a second instance leaves it alone.
   rotateLog(getLogPath())

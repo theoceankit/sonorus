@@ -51,6 +51,7 @@ Used when the backend is started manually (`uvicorn ...`) or set by `electron/ba
 | `LOG_LEVEL` | `info` | Server log level: `debug`, `info`, `warning`, `error`, `off`. |
 | `LOG_FILE` | — | If set, logs are also written to this file. For a backend started by hand: Electron does not pass it, and removes an inherited one — the backend Electron starts writes its log to stderr, which Electron puts in `sonorus.log` ([The app log](../ui/electron/overview.md#the-app-log)). |
 | `SONORUS_PACKAGED` | — | `1` when the installed app started the backend (set by Electron); reported by `GET /health` as `packaged`. |
+| `SONORUS_API_TOKEN` | — | The token every request must carry ([Who is answered](../api/endpoints.md#who-is-answered)). Electron makes one for each backend it starts; the backend takes it out of its environment, so its child processes do not get it. Unset for a backend started by hand, which then answers every user of the computer and warns about it in its log; required with `SONORUS_PACKAGED=1`. |
 | `SONORUS_DEV_UI_ORIGIN` | — | One more origin the backend accepts, for the UI's dev server. Set by `npm run dev:ui`; ignored with `SONORUS_PACKAGED=1`. |
 | `SONORUS_UI_DEV_URL` | — | Read by Electron, not the backend: the page the window loads in development. Set by `npm run dev:ui`; ignored by the installed app. |
 | `SONORUS_LIFELINE` | — | `stdin`: the backend ends when its stdin reaches EOF, i.e. when the app that started it is gone ([How the backend ends](../ui/electron/overview.md#how-the-backend-ends)). Set by Electron; leave it unset for a backend started by hand. |
@@ -96,10 +97,10 @@ Electron sets `SONORUS_DATA_DIR` to `app.getPath('userData')`, in dev mode too, 
 
 The installed app's name differs only in case (`Sonorus`), which is the same folder on macOS and Windows, so dev mode sets its own folder before the app is ready. Data of an older dev setup stays in `sonorus`; to keep using it in dev mode, copy it once while nothing runs: `cp -r ~/.config/sonorus ~/.config/sonorus-dev`.
 
-If a backend already answers on port 8000 when the app starts, Electron reuses it only if it is its own — `GET /health` reports the backend's data directory and whether the installed app started it:
+If a backend already answers on port 8000 when the app starts, `GET /health` tells whether it is Sonorus, whether the installed app started it and whether it asks for a token, but not whose it is or where its data are:
 
-- **Installed app** — reuses a backend serving its own data directory (e.g. one that outlived a crash). Any other backend — dev mode, another data directory, an older Sonorus or another program — stops the start with an error dialog naming what holds the port.
-- **Dev mode** — reuses any Sonorus backend that the installed app did not start, e.g. one started manually with `uvicorn`; its `SONORUS_DATA_DIR` then applies. The installed app's backend stops the start with an error dialog.
+- **Installed app** — always starts its own. A Sonorus backend on the port may be the one of its last run, ending after a crash, so the app waits up to 15 s for it to go; one that stays — dev mode, another data directory, another user of the computer — stops the start with an error dialog. Another program on the port stops it at once.
+- **Dev mode** — uses a backend started by hand with `uvicorn`, which has no token; its `SONORUS_DATA_DIR` then applies. A backend with a token, of the installed app or of another development window, is waited for and refused in the same way.
 
 Live recordings end up in the `recordings/` of the backend in use: the backend records them itself and is the only writer of that folder.
 

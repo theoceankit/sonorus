@@ -4372,6 +4372,25 @@
     "/health": {
       "get": {
         "operationId": "health_health_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "challenge",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Challenge"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -4380,6 +4399,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Health"

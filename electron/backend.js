@@ -4,7 +4,8 @@ const path = require('path')
 const http = require('http')
 const fs   = require('fs')
 const { gpuBackendEnv, gpuSupported, markPackError, prepareGpuStart, runProbe } = require('./gpu-pack')
-const { reuseDecision, servesDataDir } = require('./backend-identity')
+const { BACKEND_URL, backendAccess } = require('./backend-access')
+const { servesDataDir, settlePort } = require('./backend-identity')
 const { databaseRefusal } = require('./database-refusal')
 const { backendOutput, log } = require('./log')
 const { QUIT_KILL_AFTER_MS, responseError, stopChild, uvicornArgs } = require('./backend-process')
@@ -35,10 +36,11 @@ function getWorkDir() {
 // ── health check ──────────────────────────────────────────────────────────────
 
 // → the GET /health body, {} if something answered that is not a Sonorus
-// backend, null if nothing answers on the port.
-function checkHealth() {
+// backend, null if nothing answers on the port. Sent without the token, as anything may
+// hold the port; challenge: what the backend is to prove its token with.
+function checkHealth(challenge = null) {
   return new Promise(resolve => {
-    http.get('http://127.0.0.1:8000/health', res => {
+    http.get(`${BACKEND_URL}/health${challenge ? `?challenge=${challenge}` : ''}`, res => {
       let body = ''
       res.setEncoding('utf8')
       res.on('data', d => { body += d })
@@ -59,8 +61,11 @@ function checkHealth() {
 function backendRequest(method, route, timeoutMs = 5000, body = undefined) {
   return new Promise((resolve, reject) => {
     const payload = body === undefined ? null : Buffer.from(JSON.stringify(body), 'utf8')
-    const headers = payload ? { 'Content-Type': 'application/json', 'Content-Length': payload.length } : {}
-    const req = http.request(`http://127.0.0.1:8000${route}`, { method, timeout: timeoutMs, headers }, res => {
+    const headers = {
+      ...backendAccess.headers(),
+      ...(payload && { 'Content-Type': 'application/json', 'Content-Length': payload.length }),
+    }
+    const req = http.request(`${BACKEND_URL}${route}`, { method, timeout: timeoutMs, headers }, res => {
       let text = ''
       res.setEncoding('utf8')
       res.on('data', d => { text += d })
@@ -78,7 +83,7 @@ function backendRequest(method, route, timeoutMs = 5000, body = undefined) {
   })
 }
 
-// Who this app is, to tell its own backend from another one on the port.
+// Who this app is, to tell a backend on its own data dir from another one.
 function identity() {
   const userData = app.getPath('userData')
   let dataDir = userData
@@ -101,16 +106,16 @@ const READY_POLL_MS = 50
 async function waitForReady(child, stderr, timeoutMs = 60000) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
-    const { dataDir, platform } = identity()
     if (child.exitCode !== null || child.signalCode !== null) {
       // Its last lines may still be on their way.
       await Promise.race([stderr.ended, sleep(2000)])
-      const refusal = databaseRefusal(stderr.text, dataDir)
+      const refusal = databaseRefusal(stderr.text, identity().dataDir)
       if (refusal) throw new BackendRefusedError(refusal)
       throw new Error(`Backend exited during start-up (${child.exitCode ?? child.signalCode})`)
     }
     // Only our own backend counts: another one may have taken the port meanwhile.
-    if (servesDataDir(await checkHealth(), dataDir, platform)) return
+    const challenge = backendAccess.challenge()
+    if (backendAccess.proves(await checkHealth(challenge), challenge)) return
     await sleep(READY_POLL_MS)
   }
   throw new Error('Backend did not respond within 60 seconds')
@@ -145,9 +150,13 @@ async function prepareGpu() {
 
 async function startBackend() {
   // Before anything else (the GPU pack included): a backend that already
-  // answers is reused only if it is ours (electron/backend-identity.js).
-  const decision = reuseDecision(await checkHealth(), identity())
-  if (decision.action === 'reuse') return
+  // answers is used only in dev mode, and one of this app's last run may still be
+  // ending (electron/backend-identity.js).
+  const decision = await settlePort(() => checkHealth(), identity())
+  if (decision.action === 'reuse') {
+    backendAccess.clear()
+    return
+  }
   if (decision.action === 'refuse') throw new BackendRefusedError(decision.message)
 
   const startedAt = Date.now()
@@ -212,7 +221,8 @@ async function startBackend() {
 }
 
 async function spawnBackend(env) {
-  const child = spawn(getPythonExe(), uvicornArgs(), { cwd: getWorkDir(), env, stdio: ['pipe', 'pipe', 'pipe'] })
+  // A token of its own for each: only requests with it are answered (backend-access.js).
+  const child = spawn(getPythonExe(), uvicornArgs(), { cwd: getWorkDir(), env: { ...env, ...backendAccess.renew() }, stdio: ['pipe', 'pipe', 'pipe'] })
   proc = child
 
   // stderr carries the backend's log, tracebacks and the pipeline's output: to the
@@ -240,8 +250,8 @@ async function stopBackend() {
 }
 
 // Stop our backend and wait until it is gone and port 8000 is free. Ours is
-// the one we started, or one serving our data dir that outlived the app
-// (e.g. after a crash) and was reused: that one is stopped by its pid.
+// the one we started, or a development backend started by hand on our data dir:
+// that one is stopped by its pid.
 async function stopBackendAndWait(timeoutMs = 15000) {
   const child = proc
   if (child && child.exitCode === null && child.signalCode === null) {
