@@ -67,6 +67,8 @@ Both pass in the CI environment: the schema is taken with the ML libraries stubb
 
 What the window shows is not yet what the backend or the rest of the window has: titles and text are edited optimistically, before the request lands, and a toast renders a moment before the queries that changed with it (TanStack Query notifies on the next task). A check that follows such a sign waits with `assertEventually()` from `harness.js` instead of reading once. Look for a toast inside the `Notifications` region: for a second Radix also puts its text in a live region outside it, and a page-wide `getByText()` then finds two elements.
 
+The window opens on the desktop, but the real mouse goes through it (`ignoreRealMouse()` in `harness.js`), so the computer can be used while the tests run. Without that, a real move over the window ends a drag of the test, as no button is down in it, and takes away a hover. The keyboard is not shut off: what is typed while the window has the focus goes into it.
+
 ```bash
 npm run build:ui
 npm run test:e2e        # one file at a time: the backend is always on port 8000
