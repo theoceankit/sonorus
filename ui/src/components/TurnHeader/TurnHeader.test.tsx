@@ -126,3 +126,16 @@ test('a long name cut before the time shows whole in a tooltip, one that fits do
   screen.getByRole('button', { name: LONG.name }).focus()
   expect((await screen.findByRole('tooltip')).textContent).toBe(LONG.name)
 })
+
+test('the arrow keys reaching a long name keep the focus on its button as its tooltip comes', async () => {
+  const LONG = { kind: 'named', name: 'Alexandra Konstantinopolskaya-Wellington', color: 2 } as const
+  render(<TurnHeader speaker={LONG} time="00:12" />)
+  const label = screen.getByText(LONG.name)
+  Object.defineProperty(label, 'scrollWidth', { configurable: true, value: 400 })
+  Object.defineProperty(label, 'clientWidth', { configurable: true, value: 120 })
+  const name = screen.getByRole('button', { name: LONG.name })
+  name.focus()
+  expect((await screen.findByRole('tooltip')).textContent).toBe(LONG.name)
+  expect(screen.getByRole('button', { name: LONG.name })).toBe(name)
+  expect(document.activeElement).toBe(name)
+})
