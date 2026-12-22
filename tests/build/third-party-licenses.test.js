@@ -150,13 +150,18 @@ test('the bundle of this checkout has a licence for every package it ships', { s
 // npm ci leaves node_modules/electron/dist empty: the electron package fetches its
 // binary when it is first asked for its path. The licences of Electron and
 // Chromium come with that binary, so the script asks for it before reading them.
-test('Electron licences are read from the binary the electron package fetches', () => {
+// The test job of CI installs no npm packages of the root: there is no electron there.
+const hasElectron = (() => { try { require.resolve('electron'); return true } catch { return false } })()
+
+test('Electron licences are read from the binary the electron package fetches', { skip: !hasElectron && 'electron is not installed' }, () => {
   const exe = require('electron')
   const dist = collect.electronDist()
   assert.ok(exe.startsWith(dist + path.sep), `${exe} is inside ${dist}`)
   assert.ok(fs.existsSync(path.join(dist, 'LICENSE')))
   assert.ok(fs.existsSync(path.join(dist, 'LICENSES.chromium.html')))
+})
 
+test('the Electron section quotes the LICENSE of the folder it is given', () => {
   const fake = tempDir()
   fs.writeFileSync(path.join(fake, 'LICENSE'), 'Copyright (c) Electron contributors\n')
   const section = collect.electronSection('linux', fake)
