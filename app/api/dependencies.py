@@ -86,7 +86,8 @@ def make_live_transcription(model: str, language: str | None, on_text, on_state)
 def get_live_recording_service() -> LiveRecordingService:
     """The one live recording; let go of by the app lifespan."""
     return LiveRecordingService(get_audio_capture_service(), get_transcription_queue(),
-                                live_factory=make_live_transcription)
+                                live_factory=make_live_transcription, storage=get_storage_service(),
+                                recordings_dir=config.RECORDINGS_DIR)
 
 
 from app.services.mic_activity_service import MicActivityService, mic_driver

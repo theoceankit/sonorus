@@ -341,7 +341,7 @@ def test_a_saved_note_is_announced_with_its_version_and_writer(heard):
     storage, seen = heard
     db_id = storage.save(_transcript())
     v1 = storage.save_note(db_id, DOC, writer={"kind": "mcp", "name": "Claude Code"})["version"]
-    assert seen == [{"type": "note_changed", "transcript_id": db_id, "version": v1,
+    assert seen == [{"type": "note_changed", "transcript_id": db_id, "job_id": None, "version": v1,
                      "writer": {"kind": "mcp", "name": "Claude Code"}}]
 
 
@@ -350,7 +350,7 @@ def test_a_deleted_note_is_announced_without_a_version(heard):
     db_id = storage.save(_transcript())
     storage.save_note(db_id, DOC)
     storage.delete_note(db_id, writer={"kind": "editor", "name": None})
-    assert seen[-1] == {"type": "note_changed", "transcript_id": db_id, "version": None,
+    assert seen[-1] == {"type": "note_changed", "transcript_id": db_id, "job_id": None, "version": None,
                         "writer": {"kind": "editor", "name": None}}
 
 

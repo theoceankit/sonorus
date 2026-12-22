@@ -10,17 +10,20 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket
 
 import app.config as config
-from app.api.dependencies import get_transcription_queue
+from app.api.dependencies import get_storage_service, get_transcription_queue
 from app.api.refusals import Refusal
 from app.api.required_models import job_language, require_models
 from app.api.schemas import (
     JobDeleted, JobIdsRequest, JobsDeleted, JobUpdateRequest, JobWaveformResponse, LiveTextResponse, QueueJob, QueueOrderRequest, QueueSettingsRequest,
     QueueSnapshot, RefusalResponse, TranscribeRequest,
 )
+from app.api.routers.transcripts import _NOTE_CONFLICT, _note_conflict
+from app.api.schemas import NoteRequest, NoteResponse, NoteSaved, NoteWriterKind
 from app.api.ws_send import send_until_closed
 from app.config import WHISPER_MODEL
 from app.logger import get_logger
 from app.services.audio_store import discard_import, import_audio
+from app.services.transcript_storage_service import ANY_VERSION, NoteVersionConflict, TranscriptStorageService
 from app.services.transcription_queue import (
     JobNotFailed, JobNotFound, JobRunning, TranscriptionQueue,
 )
@@ -173,6 +176,74 @@ def get_job_live_text(job_id: str, queue: TranscriptionQueue = Depends(get_trans
     except JobNotFound:
         raise HTTPException(status_code=404, detail="Job not found")
     return LiveTextResponse(fragments=queue.live_text(job_id) or [])
+
+
+_JOB_NOTE_RESPONSES = {**_NOTE_CONFLICT, 404: {"description": "No such job"},
+                       409: {"model": RefusalResponse, "description": "The note is no longer at the version "
+                             "sent (note_version_conflict), or the job is over a finished recording (job_has_recording)"}}
+
+
+def _job_note_owner(job_id: str, queue: TranscriptionQueue, storage: TranscriptStorageService) -> None:
+    """A job may have a note of its own while it is a new file in the queue,
+    while it is the live recording (before it is a job), and once it has one
+    (its transcript has taken it, or it was kept as a recording without audio):
+    404 otherwise. A job over a finished recording writes the recording's note."""
+    try:
+        job = queue.get(job_id)
+    except JobNotFound:
+        job = None
+    if job is not None:
+        if job["kind"] != "transcribe":
+            raise Refusal("job_has_recording", "This job is over a finished recording: write that recording's note",
+                          status_code=409, extra={"transcript_id": job["transcript_id"]})
+        return
+    if queue.recording_job_id() == job_id or storage.job_note_exists(job_id):
+        return
+    raise HTTPException(status_code=404, detail="Job not found")
+
+
+@router.get("/queue/jobs/{job_id}/note", response_model=NoteResponse, responses=_JOB_NOTE_RESPONSES)
+def get_job_note(job_id: str, queue: TranscriptionQueue = Depends(get_transcription_queue),
+                 storage: TranscriptStorageService = Depends(get_storage_service)):
+    """The note of a new file in the queue, from a live recording's start on;
+    content and version are null without one. The transcript of the job takes
+    it as it is, and this route still reads it after that."""
+    _job_note_owner(job_id, queue, storage)
+    note = storage.get_job_note(job_id)
+    if note is None:
+        return NoteResponse(content=None, updated_at=None, version=None, writer=None)
+    return {k: v for k, v in note.items() if k != "transcript_id"}
+
+
+@router.put("/queue/jobs/{job_id}/note", response_model=NoteSaved, responses=_JOB_NOTE_RESPONSES)
+def save_job_note(job_id: str, body: NoteRequest, queue: TranscriptionQueue = Depends(get_transcription_queue),
+                  storage: TranscriptStorageService = Depends(get_storage_service)):
+    """As PUT /transcripts/{id}/note, for the note of a job (see GET)."""
+    _job_note_owner(job_id, queue, storage)
+    expected = body.version if "version" in body.model_fields_set else ANY_VERSION
+    writer = body.writer.model_dump() if body.writer else None
+    try:
+        return storage.save_job_note(job_id, body.content, expected=expected, writer=writer)
+    except NoteVersionConflict as conflict:
+        raise _note_conflict(conflict)
+
+
+@router.delete("/queue/jobs/{job_id}/note", status_code=204, responses=_JOB_NOTE_RESPONSES)
+def delete_job_note(
+    job_id: str,
+    version: int | None = Query(default=None, description="The version the deletion was decided on; left out, not checked"),
+    writer_kind: NoteWriterKind = Query(default="api"),
+    writer_name: str | None = Query(default=None, max_length=200),
+    queue: TranscriptionQueue = Depends(get_transcription_queue),
+    storage: TranscriptStorageService = Depends(get_storage_service),
+):
+    """As DELETE /transcripts/{id}/note, for the note of a job (see GET)."""
+    _job_note_owner(job_id, queue, storage)
+    try:
+        storage.delete_job_note(job_id, expected=ANY_VERSION if version is None else version,
+                                writer={"kind": writer_kind, "name": writer_name})
+    except NoteVersionConflict as conflict:
+        raise _note_conflict(conflict)
 
 
 @router.get(

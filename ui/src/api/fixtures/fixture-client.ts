@@ -191,12 +191,12 @@ export function createFixtureClient({
       throw new ApiError(409, 'The note changed since this version: read it again', 'note_version_conflict')
     }
     if (content === null) {
-      if (notes.delete(id) && heard) tellApp({ type: 'note_changed', transcript_id: id, version: null, writer })
+      if (notes.delete(id) && heard) tellApp({ type: 'note_changed', transcript_id: id, job_id: null, version: null, writer })
       return null
     }
     const saved = { version: ++lastNoteVersion, updated_at: FIXTURE_NOW.toISOString() }
     notes.set(id, { content: structuredClone(content), ...saved, writer })
-    if (heard) tellApp({ type: 'note_changed', transcript_id: id, version: saved.version, writer })
+    if (heard) tellApp({ type: 'note_changed', transcript_id: id, job_id: null, version: saved.version, writer })
     return saved
   }
   const listeners = new Set<(event: QueueUpdate) => void>()
@@ -702,6 +702,7 @@ export function createFixtureClient({
         started_at: startedAt === null ? null : new Date(startedAt * 1000).toISOString(),
         ended_at: new Date().toISOString(),
         has_live_text: text !== null,
+        has_note: false,
       }
       const resume = queue.paused_by_recording && queue.start_mode === 'auto'
       emit({ ...queue, jobs: [...queue.jobs, job], recording: null, paused_by_recording: false, paused: resume ? false : queue.paused })
@@ -761,6 +762,7 @@ export function createFixtureClient({
       started_at: null,
       ended_at: null,
       has_live_text: false,
+      has_note: false,
     }
     emit({ ...queue, jobs: [...queue.jobs, added] })
     return added
@@ -1165,6 +1167,7 @@ export function createFixtureClient({
         started_at: null,
         ended_at: null,
         has_live_text: false,
+        has_note: false,
       }
       emit({ ...queue, jobs: [...queue.jobs, job] })
       return job

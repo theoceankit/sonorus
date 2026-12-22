@@ -22,7 +22,7 @@ def test_add_returns_a_waiting_job_with_all_fields(store):
     job = _add(store, "a", language="ru")
     assert set(job) == {"id", "audio_path", "title", "whisper_model", "language", "diarize", "status",
                         "error", "error_code", "error_language", "created_at", "kind", "transcript_id",
-                        "started_at", "ended_at", "has_live_text"}
+                        "started_at", "ended_at", "has_live_text", "has_note"}
     assert job["status"] == "waiting"
     assert job["kind"] == "transcribe" and job["transcript_id"] is None
     assert job["audio_path"] == "/rec/a.wav" and job["title"] == "a"

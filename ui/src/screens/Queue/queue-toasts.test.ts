@@ -43,7 +43,7 @@ test('snapshots say nothing', () => {
 })
 
 test('a recording that could not be saved, or lost a source, says so', () => {
-  expect(queueEventToast({ type: 'recording_failed', title: 'Standup', error: 'No audio was captured from the microphone.' }, () => {}))
+  expect(queueEventToast({ type: 'recording_failed', title: 'Standup', error: 'No audio was captured from the microphone.', transcript_id: null }, () => {}))
     .toEqual({ message: 'Recording error: No audio was captured from the microphone.', type: 'error' })
   expect(queueEventToast({ type: 'recording_source_lost', source: 'mic', title: 'Standup' }, () => {})?.message)
     .toBe('The microphone was disconnected. The recording was stopped and saved.')

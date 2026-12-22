@@ -204,9 +204,9 @@ describe('changes', () => {
     await client.deleteNote(DESIGN_REVIEW_ID, theirs)
     await vi.waitFor(() => expect(events).toContainEqual({ type: 'connected' }))
     expect(events.filter(e => (e as { type: string }).type === 'note_changed')).toEqual([
-      { type: 'note_changed', transcript_id: DESIGN_REVIEW_ID, version, writer: { kind: 'editor', name: null } },
-      { type: 'note_changed', transcript_id: DESIGN_REVIEW_ID, version: theirs, writer: { kind: 'mcp', name: 'Claude Code' } },
-      { type: 'note_changed', transcript_id: DESIGN_REVIEW_ID, version: null, writer: { kind: 'editor', name: null } },
+      { type: 'note_changed', transcript_id: DESIGN_REVIEW_ID, job_id: null, version, writer: { kind: 'editor', name: null } },
+      { type: 'note_changed', transcript_id: DESIGN_REVIEW_ID, job_id: null, version: theirs, writer: { kind: 'mcp', name: 'Claude Code' } },
+      { type: 'note_changed', transcript_id: DESIGN_REVIEW_ID, job_id: null, version: null, writer: { kind: 'editor', name: null } },
     ])
     stop()
   })

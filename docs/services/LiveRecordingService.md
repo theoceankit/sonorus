@@ -19,7 +19,8 @@ start(request)                         mic / mic_device, system / system_source,
   → phase starting, job_id = a new id for the job it becomes:
     queue.recording_started(state) — a running queue pauses, its job stops
   → start_capture(mic_device, kind="mic"), then start_capture(system_source)
-      a track that cannot start: the other is discarded, the queue let go, the error raised
+      a track that cannot start: the other is discarded, a note written while starting kept as
+      on a failure (below), the queue let go, the error raised
   → phase live, started_at = the earliest track start (Unix time, s): queue.recording_updated(state)
   → with live_model: the light pass on the tracks (LiveTranscription); live = starting → on, or
     model_missing (not downloaded), or failed with the reason; the recording goes on in each
@@ -63,8 +64,10 @@ watcher, every 2 s: what the tracks added since the last look (SilenceWatch)
   → told once, again only after a track was loud and then quiet for 5 minutes more
 
 failure while stopping or queuing
-  → a recording_failed event {title, error}; the temp files and the live text are gone, the
-    queue is let go
+  → the note written to the recording (its job id), if not empty, kept as a recording without
+    audio (TranscriptStorageService.save_lost_recording: title, started_at, the moment of the
+    stop, the note); a recording_failed event {title, error, transcript_id: that recording or
+    null}; the temp files and the live text are gone, the queue is let go
 
 levels()                               how loud each source is now, for WS /ws/recording/levels
   → per capture running, a LevelMeter on its file: the peak (dBFS) of what it wrote since the
@@ -75,7 +78,7 @@ levels()                               how loud each source is now, for WS /ws/r
 
 shutdown()                             the backend goes down (app lifespan)
   → the captures, the ended segments and the light pass are discarded; a recording still
-    running is not saved
+    running is not saved, its note kept as a recording without audio as on a failure
 ```
 
 The phase, title, start time, the future job's id, the light pass (`live`: `state`, `error`, or null) and each source (`mic`, `system`: `on`, `device`, `available`) are `recording` in the queue snapshot; the light pass's text goes out through the queue as `text_fragments` of the recording (`TranscriptionQueue.recording_text()`), and the events go out with the queue's over `WS /ws/queue`. The models a job needs are checked by the route before `start()`, so a recording that could not be queued does not start.

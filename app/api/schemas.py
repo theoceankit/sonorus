@@ -296,7 +296,7 @@ RefusalCode = Literal[
     "transcript_not_diarized", "note_version_conflict",
     "transcript_busy", "transcript_already_diarized", "transcript_without_language", "job_settings_fixed",
     "mic_permission_denied", "mic_permission_unanswered",
-    "pin_order_stale", "merge_needs_two", "merge_speakers_differ",
+    "pin_order_stale", "merge_needs_two", "merge_speakers_differ", "job_has_recording",
 ]
 
 HandleFormat = Literal["first.last", "f.last", "first.l"]
@@ -451,6 +451,9 @@ class QueueJob(BaseModel):
     ended_at: str | None
     # Made from a live recording whose light pass left text (GET /queue/jobs/{id}/live-text).
     has_live_text: bool
+    # A new file with a note of its own (GET /queue/jobs/{id}/note), which its
+    # transcript takes; deleting the job deletes it.
+    has_note: bool
 
 
 class RecordingSource(BaseModel):
@@ -575,6 +578,9 @@ class RecordingFailedEvent(BaseModel):
     type: Literal["recording_failed"]
     title: str
     error: str
+    # The recording without audio that keeps the note written while it
+    # recorded; null when it had none.
+    transcript_id: int | None = None
 
 
 class RecordingSourceLostEvent(BaseModel):
@@ -630,7 +636,12 @@ class EventsConnectedEvent(BaseModel):
 class NoteChangedEvent(BaseModel):
     """WS /ws/events: a note was written or deleted (version null), by anyone."""
     type: Literal["note_changed"]
-    transcript_id: int
+    # The recording whose note it is; null for the note of a job that has no
+    # transcript yet (a new file in the queue, a live recording).
+    transcript_id: int | None
+    # The job the note was written to (GET /queue/jobs/{id}/note), also once its
+    # transcript has taken it; null for a note never written to a job.
+    job_id: str | None
     version: int | None
     writer: NoteWriterResponse
 

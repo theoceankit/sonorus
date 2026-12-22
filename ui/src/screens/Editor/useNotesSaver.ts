@@ -58,7 +58,8 @@ export function useNotesSaver(shownId: number | null): NoteAutosave {
       saver.recheck()
       return
     }
-    if (event.type !== 'note_changed') return
+    // The note of a job without a transcript yet is not one of these.
+    if (event.type !== 'note_changed' || event.transcript_id === null) return
     setHasNote(queries, event.transcript_id, event.version !== null)
     if (!saver.heard(event.transcript_id, event.version)) {
       queries.removeQueries({ queryKey: queryKeys.note(event.transcript_id), exact: true })

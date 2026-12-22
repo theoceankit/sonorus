@@ -84,6 +84,8 @@ async def lifespan(app: FastAPI):
     remove_orphan_photos(config.SPEAKER_PHOTOS_DIR, memory.photo_names())
     # The temporary mp3 of an export the backend was stopped in the middle of.
     remove_orphan_exports()
+    # The notes of live recordings the backend went down in the middle of.
+    storage.keep_orphaned_job_notes(config.RECORDINGS_DIR)
     # Before the queue commits anything: profiles of an older way of averaging
     # voices are recomputed. On failure the memory stays unmarked and the next
     # start tries again; recognition works meanwhile on the old profiles.
