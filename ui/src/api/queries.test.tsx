@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { onlineManager } from '@tanstack/react-query'
+import { onlineManager, useQueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { ApiProvider, useApi } from './ApiProvider'
@@ -8,11 +8,13 @@ import { QUEUE_JOB, SPEAKER_IDS, WEEKLY_SYNC_ID, queueSnapshot } from './fixture
 import { EVENT_SCRIPTS } from './fixtures/event-scripts'
 import { createFixtureClient, type FixtureClient, type FixtureOptions } from './fixtures/fixture-client'
 import {
-  AddToQueueError, useAddToQueue, useAssignSpeaker, useBackendConnected, useHandleSuggestion, useDeleteQueueJob, useDeleteSpeaker, useMergeSpeaker, useDeleteTranscripts, useSetOpened, useKeepNote, useModels, useNote, useReadNote, useWriteNote, useQueue, useQueueControl, useQueueEventsSync,
-  useReorderQueue, useRetryQueueJob, useSearch, SEARCH_PAGE, useSpeakerCandidates, useSpeakers, useSpeakerTranscripts, useTranscript, useTranscripts,
+  AddToQueueError, useAddToQueue, useAssignSpeaker, useBackendConnected, useHandleSuggestion, useDeleteQueueJob, useDeleteSpeaker, useMergeSpeaker, useDeleteTranscripts, useSetOpened, useSetPinned, useKeepNote, useModels, useNote, useReadNote, useWriteNote, useQueue, useQueueControl, useQueueEventsSync,
+  useReorderPinned, useReorderQueue, useRetryQueueJob, useSearch, SEARCH_PAGE, useSpeakerCandidates, useSpeakers, useSpeakerTranscripts, useTranscript, useTranscripts,
   useUndoSpeakerAssignment, useUpdateSegmentText, useUpdateTranscriptTitle, useWaveform,
+  queryKeys,
 } from './queries'
-import { effectiveSpeaker, type QueueUpdate, type SearchResponse } from './types'
+import { effectiveSpeaker, type QueueUpdate, type SearchResponse, type TranscriptListItem } from './types'
+import { pinnedIdsOf } from './pins'
 import { onMentionChange } from './note-mentions'
 import { createMockElectronAPI } from '../platform/electron-api-mock'
 
@@ -345,6 +347,86 @@ describe('marking recordings read or unread', () => {
     const before = openedOf(result.current.list.data, ids)
     await act(async () => { await expect(result.current.mark.mutateAsync({ transcriptIds: ids, opened: !before![0] })).rejects.toThrow() })
     await waitFor(() => expect(openedOf(result.current.list.data, ids)).toEqual(before))
+  })
+})
+
+describe('changing the pinned recordings', () => {
+  // Three pinned on a backend whose first new order waits for its answer; every order
+  // the list takes is noted.
+  const setup = async () => {
+    const backend = createFixtureClient({ pinned: [1, 2, 3] })
+    const sent: string[] = []
+    let answerFirst!: (error?: Error) => void
+    const first = new Promise<void>((resolve, reject) => { answerFirst = error => (error ? reject(error) : resolve()) })
+    const client: ApiClient = {
+      ...backend,
+      reorderPinned: async ids => {
+        sent.push(`order ${ids.join()}`)
+        if (sent.length === 1) await first
+        return backend.reorderPinned(ids)
+      },
+      setTranscriptsPinned: (ids, pinned) => {
+        sent.push(`${pinned ? 'pin' : 'unpin'} ${ids.join()}`)
+        return backend.setTranscriptsPinned(ids, pinned)
+      },
+    }
+    const { result } = renderHook(() => ({
+      order: pinnedIdsOf(useTranscripts().data ?? []).join(),
+      reorder: useReorderPinned(),
+      pin: useSetPinned(),
+      queries: useQueryClient(),
+    }), { wrapper: wrapperFor(client) })
+    await waitFor(() => expect(result.current.order).toBe('1,2,3'))
+    // From the cache: act() puts renders together and would hide an order shown briefly.
+    const shown: string[] = []
+    const { queries } = result.current
+    queries.getQueryCache().subscribe(() => {
+      const order = pinnedIdsOf(queries.getQueryData<TranscriptListItem[]>(queryKeys.transcripts) ?? []).join()
+      if (order !== (shown.at(-1) ?? '1,2,3')) shown.push(order)
+    })
+    const kept = async () => pinnedIdsOf(await backend.listTranscripts()).join()
+    return { result, sent, shown, answerFirst, kept }
+  }
+
+  test('a change made while another is on its way goes after it, and the list keeps the newest order', async () => {
+    const { result, sent, shown, answerFirst, kept } = await setup()
+    let changes!: Promise<unknown>
+    act(() => { changes = result.current.reorder.mutateAsync([3, 1, 2]) })
+    await waitFor(() => expect(result.current.order).toBe('3,1,2'))
+    act(() => { changes = Promise.all([changes, result.current.reorder.mutateAsync([1, 3, 2])]) })
+    await waitFor(() => expect(result.current.order).toBe('1,3,2'))
+    act(() => { changes = Promise.all([changes, result.current.pin.mutateAsync({ transcriptIds: [2], pinned: false })]) })
+    await waitFor(() => expect(result.current.order).toBe('1,3'))
+    expect(sent).toEqual(['order 3,1,2'])
+
+    await act(async () => { answerFirst(); await changes })
+    expect(sent).toEqual(['order 3,1,2', 'order 1,3,2', 'unpin 2'])
+    expect(await kept()).toBe('1,3')
+    // No older order in between, from a refresh of the list.
+    expect(shown).toEqual(['3,1,2', '1,3,2', '1,3'])
+  })
+
+  test('a refused change does not take back the one made after it', async () => {
+    const { result, shown, answerFirst, kept } = await setup()
+    let refused!: Promise<unknown>
+    let second!: Promise<unknown>
+    act(() => { refused = expect(result.current.reorder.mutateAsync([3, 1, 2])).rejects.toThrow('Busy') })
+    await waitFor(() => expect(result.current.order).toBe('3,1,2'))
+    act(() => { second = result.current.reorder.mutateAsync([1, 3, 2]) })
+    await waitFor(() => expect(result.current.order).toBe('1,3,2'))
+
+    await act(async () => { answerFirst(new ApiError(409, 'Busy')); await refused; await second })
+    expect(await kept()).toBe('1,3,2')
+    expect(shown).toEqual(['3,1,2', '1,3,2'])
+  })
+
+  test('a refused change alone goes back', async () => {
+    const { result, answerFirst } = await setup()
+    let refused!: Promise<unknown>
+    act(() => { refused = expect(result.current.reorder.mutateAsync([3, 1, 2])).rejects.toThrow('Busy') })
+    await waitFor(() => expect(result.current.order).toBe('3,1,2'))
+    await act(async () => { answerFirst(new ApiError(409, 'Busy')); await refused })
+    await waitFor(() => expect(result.current.order).toBe('1,2,3'))
   })
 })
 

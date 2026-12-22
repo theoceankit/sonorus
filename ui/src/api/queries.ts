@@ -416,11 +416,20 @@ export function useSetOpened() {
 }
 
 // Pin or Unpin, for one recording or several, and the order of Pinned: the list changes
-// at once and goes back if the request fails.
+// at once and goes back if the request fails. The requests go one after another, as the
+// changes were made: sent together, the backend could keep the older of two orders.
+// While a later change waits, the list is neither put back nor read again, either of
+// which would show an order without it; the last one reads what the backend has.
+const PINS_KEY = ['pins']
+
 function useChangePins<V>(send: (api: ApiClient, variables: V) => Promise<void>, change: (list: TranscriptListItem[], variables: V) => TranscriptListItem[]) {
   const api = useApi()
   const queries = useQueryClient()
+  // The change that is ending still counts itself.
+  const isLast = () => queries.isMutating({ mutationKey: PINS_KEY }) === 1
   return useMutation({
+    mutationKey: PINS_KEY,
+    scope: { id: 'pins' },
     mutationFn: (variables: V) => send(api, variables),
     onMutate: async (variables: V) => {
       await queries.cancelQueries({ queryKey: queryKeys.transcripts, exact: true })
@@ -429,10 +438,10 @@ function useChangePins<V>(send: (api: ApiClient, variables: V) => Promise<void>,
       return { listBefore }
     },
     onError: (_error, _variables, context) => {
-      if (context?.listBefore) queries.setQueryData(queryKeys.transcripts, context.listBefore)
+      if (context?.listBefore && isLast()) queries.setQueryData(queryKeys.transcripts, context.listBefore)
     },
     // Only the list: the key as a prefix would load the recording again.
-    onSettled: () => queries.invalidateQueries({ queryKey: queryKeys.transcripts, exact: true }),
+    onSettled: () => (isLast() ? queries.invalidateQueries({ queryKey: queryKeys.transcripts, exact: true }) : undefined),
   })
 }
 
