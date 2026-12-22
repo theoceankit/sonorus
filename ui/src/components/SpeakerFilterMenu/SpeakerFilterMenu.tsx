@@ -6,6 +6,7 @@ import { Icon } from '../Icon/Icon'
 import { MenuSurface } from '../Menu/Menu'
 import { ScrollBar } from '../ScrollBar/ScrollBar'
 import { SearchField } from '../SearchField/SearchField'
+import { useArrowRowTooltip } from '../Tooltip/arrow-row'
 import { Tooltip } from '../Tooltip/Tooltip'
 import styles from './SpeakerFilterMenu.module.css'
 
@@ -43,6 +44,7 @@ export function SpeakerFilterMenu({ speakers, selectedId, onSelect, initialQuery
   const list = useRef<HTMLDivElement>(null)
   const listId = useId()
   const rows = speakers.filter(speaker => matchesSpeaker(speaker, query))
+  const arrowRow = useArrowRowTooltip(rows[active]?.id)
 
   useEffect(() => {
     list.current?.querySelector('[data-active]')?.scrollIntoView({ block: 'nearest' })
@@ -88,8 +90,8 @@ export function SpeakerFilterMenu({ speakers, selectedId, onSelect, initialQuery
               onClick={() => onSelect(speaker)}
             >
               <Avatar size="small" name={speaker.name} color={speaker.color} photo={speaker.photo} aria-hidden />
-              <Tooltip text={speaker.name} whenCut><span className={styles.name}>{speaker.name}</span></Tooltip>
-              <Tooltip text={`@${speaker.handle}`} whenCut><span className={styles.handle}>@{speaker.handle}</span></Tooltip>
+              <Tooltip text={speaker.name} whenCut {...arrowRow.slot(index === active, 0)}><span className={styles.name}>{speaker.name}</span></Tooltip>
+              <Tooltip text={`@${speaker.handle}`} whenCut {...arrowRow.slot(index === active, 1)}><span className={styles.handle}>@{speaker.handle}</span></Tooltip>
               <span className={styles.check}>{selected && <Icon name="check" size={12} />}</span>
             </div>
           )

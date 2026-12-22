@@ -20,6 +20,10 @@ export const Segment: Story = { args: { ...segment } }
 export const Title: Story = { args: { ...weekly.hits[0] } }
 export const Note: Story = { args: { ...interview.hits[1] } }
 export const Active: Story = { args: { ...segment, active: true } }
+// The arrow keys reached it with its speaker's name cut: the list shows the name whole at once.
+export const ActiveCutNameByArrowKeys: Story = {
+  args: { ...segment, active: true, speaker: { name: 'Maximilian Alexander von Hohenberg-Lichtenstein', color: 3 }, nameTooltip: { open: true } },
+}
 
 // The speakers a segment can have, as the transcript shows them.
 export const Speakers: Story = {

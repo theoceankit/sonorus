@@ -1,6 +1,6 @@
-import { render as renderBare, screen } from '@testing-library/react'
+import { fireEvent, render as renderBare, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import { describe, expect, test, vi } from 'vitest'
 import { OverlayProvider } from '../../OverlayProvider'
 import css from './SearchPanel.module.css?raw'
@@ -144,5 +144,90 @@ describe('without words', () => {
     renderPanel({ status: 'empty' }, { byFilters: true, query: 'l', speakerFilter: SPEAKERS[0] })
     expect(screen.getByText('No recordings match the filters').classList.contains('lead')).toBe(true)
     expect(screen.getByRole('button', { name: 'Clear filters' })).toBeTruthy()
+  })
+})
+
+describe('a cut name the arrow keys reach in the results', () => {
+  const LONG_TITLE = 'Quarterly planning with the whole product and design team'
+  const LONG_NAME = 'Maximiliane Alexandra von Hohenberg-Schwarzenfels'
+  const long = { id: 'long', name: LONG_NAME, handle: 'maxi', color: 3 as const }
+  const recordings: PanelRecording[] = [
+    {
+      id: 1, key: '1', title: LONG_TITLE, date: '4 Oct 2026', duration: '52:10', hitCount: 2,
+      hits: [
+        { key: '1-0', kind: 'segment', snippet: 'The launch is on Friday.', highlights: [[4, 10]], speaker: SPEAKERS[0], time: '00:10' },
+        { key: '1-1', kind: 'segment', snippet: 'Then the launch moves.', highlights: [[9, 15]], speaker: long, time: '01:20' },
+      ],
+    },
+    { id: 2, key: '2', title: 'Roadmap planning for the twelve months of the next year', date: '2 Oct 2026', duration: '38:02', hitCount: 0, hits: [] },
+    { id: 3, key: '3', title: 'Standup', date: '1 Oct 2026', duration: '12:02', hitCount: 0, hits: [] },
+  ]
+  const KEYS = ['1-0', '1-1', '2', '3']
+  const cut = new Set([LONG_TITLE, LONG_NAME, 'Roadmap planning for the twelve months of the next year'])
+
+  function Results() {
+    const [active, setActive] = useState<string | null>(null)
+    return (
+      <SearchPanel
+        field={(
+          <input
+            aria-label="Search transcripts"
+            onKeyDown={event => {
+              const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+              if (step) setActive(at => KEYS[Math.max(0, Math.min(KEYS.length - 1, (at === null ? -1 : KEYS.indexOf(at)) + step))])
+            }}
+          />
+        )}
+        state={{ status: 'results', recordings, more: 'none' }}
+        query="launch"
+        activeHit={active}
+        onActiveHit={setActive}
+        speakers={SPEAKERS}
+        speakerFilter={null}
+        dateFilter={null}
+        firstDay={1}
+        onSpeakerFilter={() => {}}
+        onDateFilter={() => {}}
+        sort="relevance"
+        onSort={() => {}}
+        listId="results"
+      />
+    )
+  }
+
+  function renderResults() {
+    render(<Results />)
+    for (const text of [LONG_TITLE, LONG_NAME, 'Anna Petrova', 'Roadmap planning for the twelve months of the next year', 'Standup']) {
+      const element = screen.getByText(text, { selector: 'span' })
+      Object.defineProperty(element, 'scrollWidth', { configurable: true, value: cut.has(text) ? 300 : 40 })
+      Object.defineProperty(element, 'clientWidth', { configurable: true, value: 120 })
+    }
+  }
+
+  const key = (name: string) => fireEvent.keyDown(screen.getByRole('textbox', { name: 'Search transcripts' }), { key: name })
+  const tooltips = () => screen.queryAllByRole('tooltip').map(tooltip => tooltip.textContent)
+
+  test('the speaker of a match, and not the title of its recording', () => {
+    renderResults()
+    key('ArrowDown')
+    expect(tooltips()).toEqual([])
+    key('ArrowDown')
+    expect(tooltips()).toEqual([LONG_NAME])
+  })
+
+  test('the title of a recording shown without matches', () => {
+    renderResults()
+    key('ArrowDown')
+    key('ArrowDown')
+    key('ArrowDown')
+    expect(tooltips()).toEqual(['Roadmap planning for the twelve months of the next year'])
+    key('ArrowDown')
+    expect(tooltips()).toEqual([])
+  })
+
+  test('none on a match the pointer highlights, until it waits', () => {
+    renderResults()
+    fireEvent.pointerMove(screen.getAllByRole('option')[1], { clientX: 4, clientY: 4 })
+    expect(tooltips()).toEqual([])
   })
 })

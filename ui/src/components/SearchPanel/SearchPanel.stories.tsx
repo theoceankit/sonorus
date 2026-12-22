@@ -74,6 +74,20 @@ export const MentionOffered: Story = {
     mentions: <SpeakerMentionList id="mentions" speakers={SPEAKERS.slice(0, 2)} activeId="anna" onSelect={() => {}} />,
   },
 }
+// The arrow keys reach a match whose speaker's name is cut: it shows whole at once.
+export const CutNameByArrowKeys: Story = {
+  args: {
+    state: {
+      status: 'results',
+      more: 'none',
+      recordings: [{
+        ...RECORDINGS[0],
+        hits: [{ ...RECORDINGS[0].hits[1], speaker: { name: 'Maximiliane Alexandra von Hohenberg-Schwarzenfels', color: 3 } }, ...RECORDINGS[0].hits.slice(2)],
+      }, ...RECORDINGS.slice(1)],
+    },
+  },
+  play: () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' })) },
+}
 // The backend's own words for a query it cannot run.
 export const QueryRefused: Story = { args: { state: { status: 'refused', message: 'Unclosed quote: close it with " or remove it' }, query: '"launch plan' } }
 export const BackendDown: Story = { args: { state: { status: 'failed' } } }

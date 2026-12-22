@@ -2,6 +2,7 @@ import type { ComponentPropsWithRef, ReactNode } from 'react'
 import { cx } from '../../styles/cx'
 import { Avatar, avatarOf, type LabelledSpeaker } from '../Avatar/Avatar'
 import { Icon } from '../Icon/Icon'
+import type { ArrowRowSlot } from '../Tooltip/arrow-row'
 import { Tooltip } from '../Tooltip/Tooltip'
 import styles from './SearchHit.module.css'
 
@@ -17,6 +18,8 @@ type SearchHitProps = Omit<ComponentPropsWithRef<'div'>, 'children'> & {
   time?: string
   // Under the arrow keys or the pointer.
   active?: boolean
+  // For the list: the cut name shown as the arrow keys reach the hit.
+  nameTooltip?: ArrowRowSlot
 }
 
 // The snippet with its matches marked. Ranges out of order or past the text are
@@ -43,7 +46,7 @@ const PLACES: Record<Exclude<SearchHitKind, 'segment'>, { icon: 'waveform' | 'ed
 
 // One match in the results of a search: who said it and when, or where in the
 // recording it is, over the text around it. An option of the results' listbox.
-export function SearchHit({ kind, snippet, highlights, speaker, time, active, className, ...props }: SearchHitProps) {
+export function SearchHit({ kind, snippet, highlights, speaker, time, active, nameTooltip, className, ...props }: SearchHitProps) {
   const place = kind === 'segment' ? null : PLACES[kind]
   return (
     <div
@@ -59,7 +62,7 @@ export function SearchHit({ kind, snippet, highlights, speaker, time, active, cl
       </span>
       <span className={styles.body}>
         <span className={styles.where}>
-          <Tooltip text={(place ? place.label : speaker?.name) ?? ''} whenCut><span className={styles.who}>{place ? place.label : speaker?.name}</span></Tooltip>
+          <Tooltip text={(place ? place.label : speaker?.name) ?? ''} whenCut {...nameTooltip}><span className={styles.who}>{place ? place.label : speaker?.name}</span></Tooltip>
           {time && <span className={styles.time}>{time}</span>}
         </span>
         <span className={styles.snippet}>{markMatches(snippet, highlights)}</span>
