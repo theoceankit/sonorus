@@ -66,8 +66,6 @@ export interface SidebarSection {
   reorderable?: boolean
   // It lists by date what is in no folder: recordings dragged out of a folder drop here.
   byDate?: boolean
-  // A button at the end of its header, not there while the section is folded.
-  action?: ReactNode
 }
 
 // What a dragged recording carries. A drag without it, such as files from outside, is
@@ -700,8 +698,8 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
             return (
               <section key={section.title} aria-label={section.title} className={styles.section} data-by-date={section.byDate || undefined} data-drop={litSections.has(section.title) || undefined}>
                 {folds
-                  ? <SectionHeader data-flight={`head:${section.title}`} title={section.title} {...(folded ? { meta: String(section.rows.length) } : { action: section.action })} expanded={!folded} onExpandedChange={expanded => fold(section, expanded)} />
-                  : <SectionHeader data-flight={`head:${section.title}`} title={section.title} action={section.action} />}
+                  ? <SectionHeader data-flight={`head:${section.title}`} title={section.title} meta={folded ? String(section.rows.length) : undefined} expanded={!folded} onExpandedChange={expanded => fold(section, expanded)} />
+                  : <SectionHeader data-flight={`head:${section.title}`} title={section.title} />}
                 {/* A row flying to another section is seen past the box it folds in. */}
                 {folds ? <Reveal open={!folded} overflowAtRest="visible">{list}</Reveal> : list}
               </section>

@@ -5,7 +5,6 @@ import { useApi } from '../../api/ApiProvider'
 import type { Note, NoteOwner, TranscriptListItem } from '../../api/types'
 import { pinnedIdsOf } from '../../api/pins'
 import { queryKeys, useMergeRecordings, useFolders, useMergingIds, useQueue, useReorderFolder, useReorderPinned, useSetOpened, useSetPinned, useSpeakers, useTranscripts, useUpdateTranscriptTitle } from '../../api/queries'
-import { IconButton } from '../../components/IconButton/IconButton'
 import { MenuAction, MenuDivider, MenuSub } from '../../components/Menu/Menu'
 import { PanelResizer } from '../../components/PanelResizer/PanelResizer'
 import { Sidebar, type SidebarFolder, type SidebarRecording, type SidebarSection, type SidebarSlotState } from '../../components/Sidebar/Sidebar'
@@ -554,7 +553,6 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
   const sections: SidebarSection[] = placed.map(({ title, rows, folders: placedFolders }) => (placedFolders
     ? {
       title,
-      action: <Tooltip text="New folder"><IconButton size="xs" icon="add" label="New folder" onClick={() => newFolder([])} /></Tooltip>,
       rows: placedFolders.map(({ folder, rows: inside }): SidebarFolder => ({ kind: 'folder', ...folder, expanded: expandedFolders.includes(folder.id), rows: inside.map(sidebarRow) })),
     }
     : { title, reorderable: title === 'Pinned', byDate: title !== 'Pinned', rows: rows.map(sidebarRow) }))

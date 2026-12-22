@@ -12,7 +12,7 @@ export default meta
 type Story = StoryObj<typeof SectionHeader>
 
 const TRAILING = ['None', 'Meta', 'Action'] as const
-const FOLDING = ['Expanded', 'Expanded with an action', 'Folded with a count'] as const
+const FOLDING = ['Expanded', 'Folded with a count'] as const
 
 export const Matrix: Story = {
   render: () => (
@@ -39,13 +39,9 @@ export const Folding: Story = {
       wideCells
       rows={[{
         label: 'Folding',
-        render: state => {
-          if (state === 'Expanded') return <SectionHeader title="Section title" expanded onExpandedChange={() => {}} />
-          if (state === 'Expanded with an action') {
-            return <SectionHeader title="Section title" expanded onExpandedChange={() => {}} action={<IconButton size="xs" icon="add" label="Add" />} />
-          }
-          return <SectionHeader title="Section title" meta="13" expanded={false} onExpandedChange={() => {}} />
-        },
+        render: state => (state === 'Expanded'
+          ? <SectionHeader title="Section title" expanded onExpandedChange={() => {}} />
+          : <SectionHeader title="Section title" meta="13" expanded={false} onExpandedChange={() => {}} />),
       }]}
     />
   ),

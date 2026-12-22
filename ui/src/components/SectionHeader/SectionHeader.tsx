@@ -9,9 +9,9 @@ type SectionHeaderProps = Omit<ComponentPropsWithRef<'div'>, 'title' | 'children
   | { meta?: never; action?: ReactNode }
 ) & (
   // With onExpandedChange the whole header is a button that folds what is under it,
-  // with a chevron before the title; an action stands beside that button.
+  // with a chevron before the title; it holds no action then.
   | { expanded?: never; onExpandedChange?: never }
-  | { expanded: boolean; onExpandedChange: (expanded: boolean) => void }
+  | { expanded: boolean; onExpandedChange: (expanded: boolean) => void; action?: never }
 )
 
 export function SectionHeader({ title, meta, action, expanded, onExpandedChange, className, ...props }: SectionHeaderProps) {
@@ -29,7 +29,6 @@ export function SectionHeader({ title, meta, action, expanded, onExpandedChange,
           <span className={styles.title}>{title}</span>
           {meta !== undefined && <span>{meta}</span>}
         </button>
-        {action && <span className={styles.action}>{action}</span>}
       </div>
     )
   }

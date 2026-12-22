@@ -73,8 +73,8 @@ export function RecordingFolderOptions({ ids, onNewFolder }: { ids: readonly num
   )
 }
 
-// What the sidebar does with folders themselves: New folder, with recordings that go
-// into it or empty, a new name, and Delete folder, which asks unless the folder is empty.
+// What the sidebar does with folders themselves: New folder, with the
+// recordings that go into it, a new name, and Delete folder, which asks unless it is empty.
 export function useFolderActions(): {
   newFolder: (ids: number[]) => void
   renameFolder: (id: number, typed: string | null) => void
@@ -124,8 +124,8 @@ export function useFolderActions(): {
             const made = await create({ name, transcriptIds: ids })
             setMaking(null)
             // What went into it stays in sight.
-            if (ids.length > 0) expandFolder(made.id, true)
-            if (ids.length > 0) toast({ message: `Moved ${what} to "${name}".` })
+            expandFolder(made.id, true)
+            toast({ message: `Moved ${what} to "${name}".` })
           }}
           onClose={() => setMaking(null)}
           onExited={newDialog.exited}

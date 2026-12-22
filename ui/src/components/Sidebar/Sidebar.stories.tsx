@@ -116,7 +116,7 @@ const FOLDER_ROWS = {
 }
 const withFolders = (folders: SidebarFolder[]): SidebarSection[] => [
   PINNED,
-  { title: 'Folders', action: <IconButton size="xs" icon="add" label="New folder" />, rows: folders },
+  { title: 'Folders', rows: folders },
   WEEK,
   earlier(4),
 ]

@@ -9,7 +9,7 @@ export default meta
 
 type Story = StoryObj<typeof NewFolderModal>
 
-// From the plus of Folders in the sidebar.
+// With no recordings to move.
 export const Empty: Story = {}
 export const Filled: Story = { args: { initialName: 'Acme' } }
 export const NameTaken: Story = { args: { initialName: 'product team' } }

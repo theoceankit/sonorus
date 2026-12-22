@@ -27,8 +27,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  flex: 1;
-  min-width: 0;
+  width: 100%;
   height: 100%;
   padding-inline: var(--space-2);
   border-radius: var(--radius-md);
@@ -42,13 +41,6 @@
 .fold:focus-visible {
   outline: var(--border-width-strong) solid var(--color-focus);
   outline-offset: calc(var(--border-width-strong) * -1);
-}
-
-/* Its icon ends where a count and the avatars of the rows do. */
-.action {
-  flex: none;
-  display: flex;
-  padding-inline: var(--space-1);
 }
 
 .chevron {

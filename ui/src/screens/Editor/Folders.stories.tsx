@@ -1,12 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { FolderOptions, type Folder } from '../../components/FolderOptions/FolderOptions'
-import { IconButton } from '../../components/IconButton/IconButton'
 import { MenuAction, MenuDivider, MenuSub } from '../../components/Menu/Menu'
 import { NewFolderModal } from '../../components/NewFolderModal/NewFolderModal'
 import { Sidebar, type SidebarFolder, type SidebarRecording, type SidebarSection } from '../../components/Sidebar/Sidebar'
 import { toast } from '../../components/Toast/toast-store'
-import { Tooltip } from '../../components/Tooltip/Tooltip'
 import { TranscriptHeader } from '../../components/TranscriptHeader/TranscriptHeader'
 import { placeIds, reorderIds } from '../../reorder'
 import { DeleteFolderDialog } from './DeleteFolderDialog'
@@ -87,7 +85,6 @@ function Prototype({ initialFolders }: { initialFolders: Folder[] }) {
     { title: 'Pinned', reorderable: true, rows: recordings.filter(item => item.pinned) },
     {
       title: 'Folders',
-      action: <Tooltip text="New folder"><IconButton size="xs" icon="add" label="New folder" onClick={() => newFolder([])} /></Tooltip>,
       rows: sorted.map((folder): SidebarFolder => ({
         kind: 'folder',
         ...folder,
@@ -215,7 +212,7 @@ function Prototype({ initialFolders }: { initialFolders: Folder[] }) {
 
 // Everything works: right click a recording for Move to folder, or a folder for Rename and
 // Delete; click the folder over the title; drag a recording, or several selected, onto a
-// folder; the plus of Folders makes an empty one.
+// folder or between its recordings.
 export const TryIt: Story = { render: () => <Prototype initialFolders={FOLDERS} /> }
 
 // No folders yet: no such section; the first one is made from Move to folder or from

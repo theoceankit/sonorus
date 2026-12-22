@@ -1729,6 +1729,7 @@ describe('folders', () => {
     await open()
     const rows = within(screen.getByRole('region', { name: 'Folders' })).getAllByRole('button', { expanded: false })
     expect(rows.map(row => row.textContent)).toEqual(['Acme1', 'Hiring1'])
+    expect(screen.queryByRole('button', { name: 'New folder' })).toBeNull()
     expect(sidebar().queryByText(/Call with Mark/)).toBeNull()
   })
 
@@ -1848,14 +1849,6 @@ describe('folders', () => {
     await userEvent.type(within(await screen.findByRole('dialog', { name: 'New folder' })).getByRole('textbox'), 'Board{Enter}')
     await waitFor(() => expect(unfolded('Board')).toBe(true))
     expect(inside('Board')).toHaveLength(1)
-  })
-
-  test('the plus of Folders makes an empty one', async () => {
-    await open()
-    await userEvent.click(within(screen.getByRole('region', { name: 'Folders' })).getByRole('button', { name: 'New folder' }))
-    const dialog = await screen.findByRole('dialog', { name: 'New folder' })
-    await userEvent.type(within(dialog).getByRole('textbox'), 'Board{Enter}')
-    await waitFor(() => expect(folderRow('Board').textContent).toBe('Board0'))
   })
 
   test('Rename of a folder; a name another has is refused', async () => {
