@@ -186,6 +186,14 @@ def test_a_backend_started_by_the_app_ends_when_the_app_is_gone(backend):
     assert "Application shutdown complete" in b.output()
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc")
+def test_child_processes_of_a_backend_started_by_the_app_get_an_empty_stdin(backend):
+    """Not the app's pipe: on Windows a child that gets it never starts."""
+    b = backend(SONORUS_LIFELINE="stdin")
+
+    assert os.readlink(f"/proc/{b.proc.pid}/fd/0") == os.devnull
+
+
 def test_a_backend_started_by_hand_does_not_watch_its_stdin(backend):
     b = backend()
 

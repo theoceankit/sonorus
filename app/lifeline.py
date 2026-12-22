@@ -15,6 +15,21 @@ import time
 GRACE_SECONDS = 10
 
 
+def take_stdin():
+    """The pipe on stdin, moved to a descriptor of its own; stdin itself reads
+    as empty from now on. To be called before any child process starts.
+
+    Child processes get their parent's stdin. On Windows a Python that starts
+    with a pipe another thread is reading waits for that read to end, which is
+    when the app quits: no model download and no transcription ever began.
+    """
+    pipe = os.fdopen(os.dup(0), "rb", buffering=0)
+    null = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(null, 0)
+    os.close(null)
+    return pipe
+
+
 def request_shutdown(grace=GRACE_SECONDS, raise_signal=signal.raise_signal, sleep=time.sleep, hard_exit=os._exit):
     """The usual shutdown (uvicorn's SIGTERM handler), then a hard exit if the
     process is still there after grace seconds."""
