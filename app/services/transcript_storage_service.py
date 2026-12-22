@@ -60,6 +60,10 @@ class FolderNotFound(Exception):
     """There is no folder with the id."""
 
 
+class FolderOrderStale(Exception):
+    """An order of a folder's transcripts that does not list exactly those in it."""
+
+
 def _folder_key(name: str) -> str:
     """A folder's name as names are compared."""
     return unicodedata.normalize("NFC", unicodedata.normalize("NFC", name).casefold())
@@ -381,7 +385,7 @@ class TranscriptStorageService:
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             self._require_folder(conn, folder_id)
-            conn.execute("UPDATE transcriptions SET folder_id = NULL WHERE folder_id = ?", (folder_id,))
+            conn.execute("UPDATE transcriptions SET folder_id = NULL, folder_position = NULL WHERE folder_id = ?", (folder_id,))
             conn.execute("DELETE FROM folders WHERE id = ?", (folder_id,))
 
     def set_folder_many(self, db_ids: list[int], folder_id: int | None) -> None:
@@ -395,7 +399,22 @@ class TranscriptStorageService:
 
     @staticmethod
     def _move_to_folder(conn, db_ids, folder_id: int | None) -> None:
-        conn.executemany("UPDATE transcriptions SET folder_id = ? WHERE id = ?", [(folder_id, db_id) for db_id in db_ids])
+        # One in the folder already keeps its place there; the others have none yet.
+        conn.executemany("UPDATE transcriptions SET folder_id = ?, folder_position = NULL WHERE id = ? AND folder_id IS NOT ?",
+                         [(folder_id, db_id, folder_id) for db_id in db_ids])
+
+    def set_folder_order(self, folder_id: int, db_ids: list[int]) -> None:
+        """Set the order of the transcripts in the folder, top first. db_ids must
+        be exactly those in it, pinned ones too, each once (FolderOrderStale
+        otherwise). One moved in later has no place until the next order."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            self._require_folder(conn, folder_id)
+            current = {row[0] for row in conn.execute("SELECT id FROM transcriptions WHERE folder_id = ?", (folder_id,))}
+            if len(db_ids) != len(set(db_ids)) or set(db_ids) != current:
+                raise FolderOrderStale("The recordings of the folder changed: read them again")
+            conn.executemany("UPDATE transcriptions SET folder_position = ? WHERE id = ?",
+                             [(i, db_id) for i, db_id in enumerate(db_ids)])
 
     @staticmethod
     def _require_folder(conn, folder_id: int) -> None:
@@ -488,19 +507,21 @@ class TranscriptStorageService:
         confirmed yet: that guess stays one (is_possible_match), so it does not
         enter the profile unseen. The notes follow one another with an empty
         paragraph between, as a new version; the event is the earlier's, else
-        the later's, and so is the folder; pinned if either was, at the higher place.
+        the later's, and so is the folder with the place in it; pinned if either was,
+        at the higher place.
 
         Returns {speakers: the speaker ids of both parts, audio_files: the
         earlier's and the later's audio before}. ValueError if either is gone."""
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             rows = {r[0]: r[1:] for r in conn.execute(
-                "SELECT id, audio_file, title, ended_at, pin_position, folder_id FROM transcriptions WHERE id IN (?, ?)",
+                "SELECT id, audio_file, title, ended_at, pin_position, folder_id, folder_position FROM transcriptions "
+                "WHERE id IN (?, ?)",
                 (earlier_id, later_id))}
             if earlier_id == later_id or len(rows) != 2:
                 raise ValueError(f"Transcriptions {earlier_id} and {later_id} cannot be merged")
-            early_audio, early_title, _, early_pin, early_folder = rows[earlier_id]
-            late_audio, _, late_ended, late_pin, late_folder = rows[later_id]
+            early_audio, early_title, _, early_pin, *early_folder = rows[earlier_id]
+            late_audio, _, late_ended, late_pin, *late_folder = rows[later_id]
             speakers = {r[0] for r in conn.execute(
                 "SELECT DISTINCT speaker_id FROM segments WHERE transcription_id IN (?, ?) AND speaker_id IS NOT NULL",
                 (earlier_id, later_id))}
@@ -521,8 +542,9 @@ class TranscriptStorageService:
             title = search_index.shown_title(early_title, early_audio)
             conn.execute(
                 "UPDATE transcriptions SET audio_file = ?, title = ?, ended_at = ?, opened = 1, pin_position = ?, "
-                "folder_id = ? WHERE id = ?", (audio_file, title, late_ended, min(pins) if pins else None,
-                                               late_folder if early_folder is None else early_folder, earlier_id))
+                "folder_id = ?, folder_position = ? WHERE id = ?",
+                (audio_file, title, late_ended, min(pins) if pins else None,
+                 *(late_folder if early_folder[0] is None else early_folder), earlier_id))
             conn.execute("DELETE FROM transcriptions WHERE id = ?", (later_id,))
             conn.execute("DELETE FROM search_titles WHERE rowid = ?", (later_id,))
             search_index.index_title(conn, earlier_id, title, audio_file)
@@ -1160,6 +1182,7 @@ class TranscriptStorageService:
                           t.ended_at,
                           t.pin_position,
                           t.folder_id,
+                          t.folder_position,
                           COUNT(s.id) > 0                     AS has_speech,
                           MAX(s.end)                         AS duration_sec,
                           GROUP_CONCAT(DISTINCT s.speaker_id) AS speaker_ids,
@@ -1179,8 +1202,8 @@ class TranscriptStorageService:
         records = []
         for r in rows:
             (db_id, audio_file, title_db, created_at_str, status, opened, diarized, language, started_at,
-             ended_at, pin_position, folder_id, has_speech, duration_sec, speaker_ids_str, has_note, edited_segments,
-             event_title) = r
+             ended_at, pin_position, folder_id, folder_position, has_speech, duration_sec, speaker_ids_str, has_note,
+             edited_segments, event_title) = r
 
             created = date.fromisoformat(created_at_str[:10]) if created_at_str else today
             if created == today:
@@ -1207,6 +1230,7 @@ class TranscriptStorageService:
                 "opened":     bool(opened),
                 "pinned":     pin_position,
                 "folder_id":  folder_id,
+                "folder_position": folder_position,
                 "has_note":   bool(has_note),
                 "edited_segments": edited_segments,
                 "event_title": event_title,

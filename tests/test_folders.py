@@ -13,7 +13,9 @@ from app.db.migrations import ensure_schema
 from app.models.segment import Segment
 from app.models.transcript import Transcript
 from app.services.speaker_memory_service import SpeakerMemoryService
-from app.services.transcript_storage_service import FolderNameTaken, FolderNotFound, TranscriptStorageService
+from app.services.transcript_storage_service import (
+    FolderNameTaken, FolderNotFound, FolderOrderStale, TranscriptStorageService,
+)
 
 
 @pytest.fixture
@@ -111,6 +113,54 @@ def test_a_pin_and_a_folder_do_not_touch_each_other(storage):
     assert row["folder_id"] == folder and row["pinned"] is not None
 
 
+# ── The order in a folder ────────────────────────────────────────────────────
+
+def _places(storage) -> dict:
+    return {row["id"]: row["folder_position"] for row in storage.list_all()}
+
+
+def test_a_folder_keeps_the_order_given_and_a_recording_put_in_later_has_no_place(storage):
+    a, b, c = (_save(storage, name) for name in "abc")
+    folder = storage.create_folder("One", [a, b])
+    assert _places(storage) == {a: None, b: None, c: None}
+    storage.set_folder_order(folder, [b, a])
+    storage.set_folder_many([a, c], folder)
+    assert _places(storage) == {b: 0, a: 1, c: None}
+
+
+def test_an_order_that_is_not_of_exactly_those_in_the_folder_is_refused(storage):
+    a, b, c = (_save(storage, name) for name in "abc")
+    folder = storage.create_folder("One", [a, b])
+    for ids in ([a], [a, a, b], [a, b, c]):
+        with pytest.raises(FolderOrderStale):
+            storage.set_folder_order(folder, ids)
+    assert _places(storage) == {a: None, b: None, c: None}
+    with pytest.raises(FolderNotFound):
+        storage.set_folder_order(999, [])
+
+
+@pytest.mark.parametrize("leave", [
+    lambda storage, a, other: storage.set_folder_many([a], None),
+    lambda storage, a, other: storage.set_folder_many([a], other),
+    lambda storage, a, other: storage.delete_folder(storage.list_folders()[0]["id"]),
+])
+def test_a_recording_that_leaves_its_folder_leaves_its_place_there(storage, leave):
+    a = _save(storage)
+    folder, other = storage.create_folder("One", [a]), storage.create_folder("Two")
+    storage.set_folder_order(folder, [a])
+    leave(storage, a, other)
+    assert _places(storage) == {a: None}
+
+
+@pytest.mark.parametrize("early_in", [True, False])
+def test_a_merge_keeps_the_place_in_the_folder_it_keeps(storage, early_in):
+    early, late, other = (_save(storage, name) for name in "abc")
+    folder = storage.create_folder("One", [late, other, *([early] if early_in else [])])
+    storage.set_folder_order(folder, [other, late, *([early] if early_in else [])])
+    storage.merge(early, late, "/rec/m.flac", 2.0)
+    assert _places(storage) == {other: 0, early: 2 if early_in else 1}
+
+
 # ── What else touches a recording ────────────────────────────────────────────
 
 @pytest.mark.parametrize("early_in, late_in, expected", [
@@ -166,6 +216,16 @@ def test_the_routes_of_a_folder(client, storage):
     assert client.get("/transcripts").json()[0]["folder_id"] is None
     assert client.delete(f"/folders/{folder['id']}").status_code == 204
     assert client.get("/folders").json() == []
+
+
+def test_the_route_of_the_order(client, storage):
+    a, b = _save(storage, "a"), _save(storage, "b")
+    folder = storage.create_folder("One", [a, b])
+    assert client.put(f"/folders/{folder}/order", json={"ids": [b, a]}).status_code == 204
+    assert {r["id"]: r["folder_position"] for r in client.get("/transcripts").json()} == {b: 0, a: 1}
+    stale = client.put(f"/folders/{folder}/order", json={"ids": [a]})
+    assert (stale.status_code, stale.json()["code"]) == (409, "folder_order_stale")
+    assert client.put("/folders/999/order", json={"ids": []}).status_code == 404
 
 
 def test_the_routes_refuse_a_taken_name(client):

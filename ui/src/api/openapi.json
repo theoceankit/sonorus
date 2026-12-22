@@ -426,6 +426,24 @@
         "title": "FolderCreateRequest",
         "type": "object"
       },
+      "FolderOrderRequest": {
+        "description": "Every recording of the folder, pinned ones too, top first.",
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 10000,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "FolderOrderRequest",
+        "type": "object"
+      },
       "FolderRenameRequest": {
         "properties": {
           "name": {
@@ -2190,7 +2208,8 @@
               "merge_needs_two",
               "merge_speakers_differ",
               "job_has_recording",
-              "folder_name_taken"
+              "folder_name_taken",
+              "folder_order_stale"
             ],
             "title": "Code",
             "type": "string"
@@ -3339,6 +3358,17 @@
               }
             ],
             "title": "Folder Id"
+          },
+          "folder_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Position"
           },
           "has_note": {
             "title": "Has Note",
@@ -4504,6 +4534,62 @@
           }
         },
         "summary": "Rename Folder",
+        "tags": [
+          "folders"
+        ]
+      }
+    },
+    "/folders/{folder_id}/order": {
+      "put": {
+        "description": "The order of the recordings in a folder, top first: every one in it once.\nA list that is not exactly those in it now is refused with folder_order_stale.",
+        "operationId": "set_folder_order_folders__folder_id__order_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "title": "Folder Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Folder Order",
         "tags": [
           "folders"
         ]

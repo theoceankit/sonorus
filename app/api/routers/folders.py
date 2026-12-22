@@ -2,8 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.dependencies import get_storage_service
 from app.api.refusals import Refusal
-from app.api.schemas import Folder, FolderCreateRequest, FolderRenameRequest, RefusalResponse
-from app.services.transcript_storage_service import FolderNameTaken, FolderNotFound, TranscriptStorageService
+from app.api.schemas import Folder, FolderCreateRequest, FolderOrderRequest, FolderRenameRequest, RefusalResponse
+from app.services.transcript_storage_service import (
+    FolderNameTaken, FolderNotFound, FolderOrderStale, TranscriptStorageService,
+)
 
 router = APIRouter(prefix="/folders", tags=["folders"])
 
@@ -43,6 +45,19 @@ def rename_folder(folder_id: int, body: FolderRenameRequest,
     except FolderNameTaken as exc:
         raise _name_taken(exc) from exc
     return Folder(id=folder_id, name=body.name)
+
+
+@router.put("/{folder_id}/order", status_code=204, responses={409: {"model": RefusalResponse}})
+def set_folder_order(folder_id: int, body: FolderOrderRequest,
+                     storage: TranscriptStorageService = Depends(get_storage_service)):
+    """The order of the recordings in a folder, top first: every one in it once.
+    A list that is not exactly those in it now is refused with folder_order_stale."""
+    try:
+        storage.set_folder_order(folder_id, body.ids)
+    except FolderNotFound as exc:
+        raise HTTPException(status_code=404, detail="Folder not found") from exc
+    except FolderOrderStale as exc:
+        raise Refusal("folder_order_stale", str(exc), status_code=409) from exc
 
 
 @router.delete("/{folder_id}", status_code=204)

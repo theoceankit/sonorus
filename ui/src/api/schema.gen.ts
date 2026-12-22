@@ -293,6 +293,27 @@ export interface paths {
         patch: operations["rename_folder_folders__folder_id__patch"];
         trace?: never;
     };
+    "/folders/{folder_id}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Folder Order
+         * @description The order of the recordings in a folder, top first: every one in it once.
+         *     A list that is not exactly those in it now is refused with folder_order_stale.
+         */
+        put: operations["set_folder_order_folders__folder_id__order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/gpu": {
         parameters: {
             query?: never;
@@ -1770,6 +1791,14 @@ export interface components {
              */
             transcript_ids: number[];
         };
+        /**
+         * FolderOrderRequest
+         * @description Every recording of the folder, pinned ones too, top first.
+         */
+        FolderOrderRequest: {
+            /** Ids */
+            ids: number[];
+        };
         /** FolderRenameRequest */
         FolderRenameRequest: {
             /** Name */
@@ -2473,7 +2502,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "whisper_model_missing" | "whisper_model_unknown" | "diarization_model_missing" | "alignment_model_missing" | "language_not_supported" | "audio_not_found" | "audio_not_readable" | "audio_copy_failed" | "job_running" | "handle_invalid" | "handle_taken" | "handle_needs_name" | "photo_needs_name" | "merge_into_self" | "email_invalid" | "email_taken" | "email_needs_name" | "transcript_not_diarized" | "note_version_conflict" | "transcript_busy" | "transcript_already_diarized" | "transcript_without_language" | "job_settings_fixed" | "mic_permission_denied" | "mic_permission_unanswered" | "pin_order_stale" | "merge_needs_two" | "merge_speakers_differ" | "job_has_recording" | "folder_name_taken";
+            code: "whisper_model_missing" | "whisper_model_unknown" | "diarization_model_missing" | "alignment_model_missing" | "language_not_supported" | "audio_not_found" | "audio_not_readable" | "audio_copy_failed" | "job_running" | "handle_invalid" | "handle_taken" | "handle_needs_name" | "photo_needs_name" | "merge_into_self" | "email_invalid" | "email_taken" | "email_needs_name" | "transcript_not_diarized" | "note_version_conflict" | "transcript_busy" | "transcript_already_diarized" | "transcript_without_language" | "job_settings_fixed" | "mic_permission_denied" | "mic_permission_unanswered" | "pin_order_stale" | "merge_needs_two" | "merge_speakers_differ" | "job_has_recording" | "folder_name_taken" | "folder_order_stale";
             /** Detail */
             detail: string;
         };
@@ -2946,6 +2975,8 @@ export interface components {
             event_title?: string | null;
             /** Folder Id */
             folder_id?: number | null;
+            /** Folder Position */
+            folder_position?: number | null;
             /** Has Note */
             has_note: boolean;
             /** Has Speech */
@@ -3709,6 +3740,48 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Folder"];
                 };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_folder_order_folders__folder_id__order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FolderOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Conflict */
             409: {

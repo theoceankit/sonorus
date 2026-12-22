@@ -150,6 +150,7 @@ def list_transcripts(storage: TranscriptStorageService = Depends(get_storage_ser
             opened=row["opened"],
             pinned=row["pinned"],
             folder_id=row["folder_id"],
+            folder_position=row["folder_position"],
             has_note=row["has_note"],
             edited_segments=row["edited_segments"],
             event_title=row.get("event_title"),

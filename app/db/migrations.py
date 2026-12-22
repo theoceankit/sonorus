@@ -550,7 +550,8 @@ def _step_13(conn) -> None:
     is in one, or in none: folder_id NULL, as every recording before this step.
     name_key is the name as it is compared, in one case and one Unicode form
     (SQLite's NOCASE knows ASCII letters only). Ids are never given again: the
-    UI keeps the ids of the unfolded folders."""
+    UI keeps the ids of the unfolded folders. folder_position is the place the
+    user gave a recording in its folder, the smallest on top; NULL until then."""
     conn.execute("""
         CREATE TABLE IF NOT EXISTS folders (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -561,6 +562,8 @@ def _step_13(conn) -> None:
     """)
     if "folder_id" not in _columns(conn, "transcriptions"):
         conn.execute("ALTER TABLE transcriptions ADD COLUMN folder_id INTEGER REFERENCES folders(id)")
+    if "folder_position" not in _columns(conn, "transcriptions"):
+        conn.execute("ALTER TABLE transcriptions ADD COLUMN folder_position INTEGER")
 
 
 def _drop_old_counters(conn) -> None:
