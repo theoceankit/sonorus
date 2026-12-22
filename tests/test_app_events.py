@@ -93,10 +93,10 @@ def test_ws_sends_note_changed_for_a_put_and_a_delete(api):
         saved = _note_event(ws)
         client.delete(f"/transcripts/{db_id}/note", params={"writer_kind": "editor"})
         deleted = _note_event(ws)
-    assert saved == {"type": "note_changed", "transcript_id": db_id, "version": v,
+    assert saved == {"type": "note_changed", "transcript_id": db_id, "job_id": None, "version": v,
                      "writer": {"kind": "mcp", "name": "Claude Code"}}
     assert NoteChangedEvent.model_validate(saved).model_dump() == saved
-    assert deleted == {"type": "note_changed", "transcript_id": db_id, "version": None,
+    assert deleted == {"type": "note_changed", "transcript_id": db_id, "job_id": None, "version": None,
                        "writer": {"kind": "editor", "name": None}}
 
 

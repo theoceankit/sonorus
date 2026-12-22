@@ -26,7 +26,7 @@ from app.logger import get_logger
 
 log = get_logger("DB")
 
-LATEST = 11
+LATEST = 12
 
 # Made once, before a database of an earlier release is first brought up to
 # the chain; never overwritten.
@@ -532,6 +532,19 @@ def _step_11(conn) -> None:
         conn.execute("ALTER TABLE segments ADD COLUMN text_auto TEXT")
 
 
+def _step_12(conn) -> None:
+    """The note of a new file in the queue, before its transcript exists: a
+    live recording's from its start, an import's while it waits. job_id is
+    the job's id (the id a live recording takes at its start); the note gets
+    transcription_id once the transcript is saved and keeps job_id, so a write
+    to the job a moment after that still finds it. NULL for every note of a
+    transcript before this step."""
+    if "job_id" not in _columns(conn, "notes"):
+        conn.execute("ALTER TABLE notes ADD COLUMN job_id TEXT")
+    # NULLs are distinct in a UNIQUE index: notes of transcripts alone do not clash.
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_notes_job ON notes(job_id)")
+
+
 def _drop_old_counters(conn) -> None:
     conn.execute("DROP TABLE _ts_schema_version")
     conn.execute("DELETE FROM _meta WHERE key IN ('schema_version', 'm001_uuid_speakers')")
@@ -549,4 +562,5 @@ STEPS = {
     9: _step_9,
     10: _step_10,
     11: _step_11,
+    12: _step_12,
 }

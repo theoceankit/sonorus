@@ -1225,9 +1225,27 @@
       "NoteChangedEvent": {
         "description": "WS /ws/events: a note was written or deleted (version null), by anyone.",
         "properties": {
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
           "transcript_id": {
-            "title": "Transcript Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transcript Id"
           },
           "type": {
             "const": "note_changed",
@@ -1252,6 +1270,7 @@
         "required": [
           "type",
           "transcript_id",
+          "job_id",
           "version",
           "writer"
         ],
@@ -1541,6 +1560,10 @@
             "title": "Has Live Text",
             "type": "boolean"
           },
+          "has_note": {
+            "title": "Has Note",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -1621,7 +1644,8 @@
           "created_at",
           "started_at",
           "ended_at",
-          "has_live_text"
+          "has_live_text",
+          "has_note"
         ],
         "title": "QueueJob",
         "type": "object"
@@ -1839,6 +1863,18 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "transcript_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Transcript Id"
           },
           "type": {
             "const": "recording_failed",
@@ -2067,7 +2103,8 @@
               "mic_permission_unanswered",
               "pin_order_stale",
               "merge_needs_two",
-              "merge_speakers_differ"
+              "merge_speakers_differ",
+              "job_has_recording"
             ],
             "title": "Code",
             "type": "string"
@@ -4866,6 +4903,223 @@
           }
         },
         "summary": "Get Job Live Text",
+        "tags": [
+          "transcription"
+        ]
+      }
+    },
+    "/queue/jobs/{job_id}/note": {
+      "delete": {
+        "description": "As DELETE /transcripts/{id}/note, for the note of a job (see GET).",
+        "operationId": "delete_job_note_queue_jobs__job_id__note_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The version the deletion was decided on; left out, not checked",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version the deletion was decided on; left out, not checked",
+              "title": "Version"
+            }
+          },
+          {
+            "in": "query",
+            "name": "writer_kind",
+            "required": false,
+            "schema": {
+              "default": "api",
+              "enum": [
+                "editor",
+                "mcp",
+                "api"
+              ],
+              "title": "Writer Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "writer_name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Writer Name"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such job"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "The note is no longer at the version sent (note_version_conflict), or the job is over a finished recording (job_has_recording)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Job Note",
+        "tags": [
+          "transcription"
+        ]
+      },
+      "get": {
+        "description": "The note of a new file in the queue, from a live recording's start on;\ncontent and version are null without one. The transcript of the job takes\nit as it is, and this route still reads it after that.",
+        "operationId": "get_job_note_queue_jobs__job_id__note_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such job"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "The note is no longer at the version sent (note_version_conflict), or the job is over a finished recording (job_has_recording)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Job Note",
+        "tags": [
+          "transcription"
+        ]
+      },
+      "put": {
+        "description": "As PUT /transcripts/{id}/note, for the note of a job (see GET).",
+        "operationId": "save_job_note_queue_jobs__job_id__note_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteSaved"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such job"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "The note is no longer at the version sent (note_version_conflict), or the job is over a finished recording (job_has_recording)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Job Note",
         "tags": [
           "transcription"
         ]

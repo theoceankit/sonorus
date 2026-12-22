@@ -94,6 +94,11 @@ export interface ApiClient {
   saveNote(transcriptId: number, content: NoteDocument, version: number | null): Promise<NoteSaved>
   // Deletes the note, from version as saveNote; null: not checked.
   deleteNote(transcriptId: number, version: number | null): Promise<void>
+  // The same for the note of a new file in the queue, by its job id, the live
+  // recording's before its job exists; its transcript takes it as it is.
+  getJobNote(jobId: string): Promise<Note>
+  saveJobNote(jobId: string, content: NoteDocument, version: number | null): Promise<NoteSaved>
+  deleteJobNote(jobId: string, version: number | null): Promise<void>
   updateSegmentText(transcriptId: number, segmentStart: number, text: string): Promise<void>
   deleteSegment(transcriptId: number, segmentStart: number): Promise<void>
   // The highlights of the recording in reading order. Adding and removing take the

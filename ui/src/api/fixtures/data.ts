@@ -287,6 +287,7 @@ export const QUEUE_JOB: QueueJob = {
   started_at: null,
   ended_at: null,
   has_live_text: false,
+  has_note: false,
 }
 
 // What the job in the event scripts turns into.

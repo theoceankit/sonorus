@@ -572,6 +572,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/queue/jobs/{job_id}/note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Job Note
+         * @description The note of a new file in the queue, from a live recording's start on;
+         *     content and version are null without one. The transcript of the job takes
+         *     it as it is, and this route still reads it after that.
+         */
+        get: operations["get_job_note_queue_jobs__job_id__note_get"];
+        /**
+         * Save Job Note
+         * @description As PUT /transcripts/{id}/note, for the note of a job (see GET).
+         */
+        put: operations["save_job_note_queue_jobs__job_id__note_put"];
+        post?: never;
+        /**
+         * Delete Job Note
+         * @description As DELETE /transcripts/{id}/note, for the note of a job (see GET).
+         */
+        delete: operations["delete_job_note_queue_jobs__job_id__note_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/queue/jobs/{job_id}/retry": {
         parameters: {
             query?: never;
@@ -1977,8 +2007,10 @@ export interface components {
          * @description WS /ws/events: a note was written or deleted (version null), by anyone.
          */
         NoteChangedEvent: {
+            /** Job Id */
+            job_id: string | null;
             /** Transcript Id */
-            transcript_id: number;
+            transcript_id: number | null;
             /**
              * Type
              * @constant
@@ -2089,6 +2121,8 @@ export interface components {
             error_language: string | null;
             /** Has Live Text */
             has_live_text: boolean;
+            /** Has Note */
+            has_note: boolean;
             /** Id */
             id: string;
             /**
@@ -2198,6 +2232,11 @@ export interface components {
             /** Title */
             title: string;
             /**
+             * Transcript Id
+             * @default null
+             */
+            transcript_id: number | null;
+            /**
              * Type
              * @constant
              */
@@ -2306,7 +2345,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "whisper_model_missing" | "whisper_model_unknown" | "diarization_model_missing" | "alignment_model_missing" | "language_not_supported" | "audio_not_found" | "audio_not_readable" | "audio_copy_failed" | "job_running" | "handle_invalid" | "handle_taken" | "handle_needs_name" | "photo_needs_name" | "merge_into_self" | "email_invalid" | "email_taken" | "email_needs_name" | "transcript_not_diarized" | "note_version_conflict" | "transcript_busy" | "transcript_already_diarized" | "transcript_without_language" | "job_settings_fixed" | "mic_permission_denied" | "mic_permission_unanswered" | "pin_order_stale" | "merge_needs_two" | "merge_speakers_differ";
+            code: "whisper_model_missing" | "whisper_model_unknown" | "diarization_model_missing" | "alignment_model_missing" | "language_not_supported" | "audio_not_found" | "audio_not_readable" | "audio_copy_failed" | "job_running" | "handle_invalid" | "handle_taken" | "handle_needs_name" | "photo_needs_name" | "merge_into_self" | "email_invalid" | "email_taken" | "email_needs_name" | "transcript_not_diarized" | "note_version_conflict" | "transcript_busy" | "transcript_already_diarized" | "transcript_without_language" | "job_settings_fixed" | "mic_permission_denied" | "mic_permission_unanswered" | "pin_order_stale" | "merge_needs_two" | "merge_speakers_differ" | "job_has_recording";
             /** Detail */
             detail: string;
         };
@@ -3972,6 +4011,154 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_job_note_queue_jobs__job_id__note_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteResponse"];
+                };
+            };
+            /** @description No such job */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The note is no longer at the version sent (note_version_conflict), or the job is over a finished recording (job_has_recording) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_job_note_queue_jobs__job_id__note_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteSaved"];
+                };
+            };
+            /** @description No such job */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The note is no longer at the version sent (note_version_conflict), or the job is over a finished recording (job_has_recording) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_job_note_queue_jobs__job_id__note_delete: {
+        parameters: {
+            query?: {
+                /** @description The version the deletion was decided on; left out, not checked */
+                version?: number | null;
+                writer_kind?: "editor" | "mcp" | "api";
+                writer_name?: string | null;
+            };
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such job */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The note is no longer at the version sent (note_version_conflict), or the job is over a finished recording (job_has_recording) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
             };
             /** @description Validation Error */
             422: {

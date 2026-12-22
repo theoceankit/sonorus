@@ -3,6 +3,7 @@ import re
 import sqlite3
 from collections.abc import Collection
 from datetime import datetime, date, timedelta
+from pathlib import Path
 
 from app.models.transcript import Transcript
 from app.models.segment import Segment, UNASSIGNED
@@ -12,6 +13,7 @@ from app.db.migrations import ensure_schema
 from app.db.serializers import serialize_embedding, deserialize_embedding
 from app.services.app_events import AppEvents, app_events
 from app.services import edited_text, highlight_ranges
+from app.services.note_text import note_blocks
 from app.services.highlight_ranges import Span
 from app.services.speaker_candidates import is_possible_match
 
@@ -129,7 +131,9 @@ class TranscriptStorageService:
 
         job_id: the queued job that made the transcript leaves the queue in
         the same transaction (jobs live in this database file too), so a
-        backend that stops right after saving never runs the job again."""
+        backend that stops right after saving never runs the job again. Its
+        note, if it has one (save_job_note), becomes the transcript's in that
+        transaction, at the same version, and is announced."""
         with self._connect() as conn:
             cursor = conn.execute(
                 "INSERT INTO transcriptions (audio_file, language, status, created_at, title, diarized,"
@@ -143,8 +147,12 @@ class TranscriptStorageService:
             search_index.index_title(conn, db_id, transcript.title, transcript.audio_path)
             if event is not None:
                 self._write_event(conn, db_id, event)
+            taken = None
             if job_id is not None:
+                taken = self._take_job_note(conn, db_id, job_id)
                 conn.execute("DELETE FROM transcription_jobs WHERE id = ?", (job_id,))
+        if taken is not None:
+            self._announce_note(db_id, taken["version"], taken["writer"], job_id)
 
         log.info(f"INSERT transcriptions id={db_id} audio={transcript.audio_path}")
         log.info(f"INSERT segments {len(transcript.segments)} rows for transcription {db_id}")
@@ -587,8 +595,15 @@ class TranscriptStorageService:
         conn.execute("UPDATE note_version_seq SET last = last + 1")
         return conn.execute("SELECT last FROM note_version_seq").fetchone()[0]
 
-    def _announce_note(self, db_id: int, version: int | None, writer: dict) -> None:
-        self.events.publish({"type": "note_changed", "transcript_id": db_id, "version": version, "writer": writer})
+    def _announce_note(self, db_id: int | None, version: int | None, writer: dict, job_id: str | None = None) -> None:
+        """note_changed; job_id for a note written to a job, before its transcript or after."""
+        self.events.publish({"type": "note_changed", "transcript_id": db_id, "job_id": job_id,
+                             "version": version, "writer": writer})
+
+    @staticmethod
+    def _note_job(conn, db_id: int) -> str | None:
+        row = conn.execute("SELECT job_id FROM notes WHERE transcription_id = ?", (db_id,)).fetchone()
+        return row[0] if row else None
 
     def save_note(self, db_id: int, content: dict, *, expected=ANY_VERSION, writer: dict | None = None) -> dict | None:
         """Store the note of a transcript, replacing the one it had, and announce it.
@@ -613,7 +628,8 @@ class TranscriptStorageService:
                 (db_id, json.dumps(content, ensure_ascii=False), now, now, version, json.dumps(writer, ensure_ascii=False)),
             )
             search_index.index_note(conn, db_id, content)
-        self._announce_note(db_id, version, writer)
+            job_id = self._note_job(conn, db_id)
+        self._announce_note(db_id, version, writer, job_id)
         return {"version": version, "updated_at": now}
 
     def delete_note(self, db_id: int, *, expected=ANY_VERSION, writer: dict | None = None) -> None:
@@ -623,10 +639,146 @@ class TranscriptStorageService:
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             self._check_note_version(conn, db_id, expected)
+            job_id = self._note_job(conn, db_id)
             deleted = conn.execute("DELETE FROM notes WHERE transcription_id = ?", (db_id,)).rowcount
             search_index.index_note(conn, db_id, None)
         if deleted:
-            self._announce_note(db_id, None, writer)
+            self._announce_note(db_id, None, writer, job_id)
+
+    # ── Notes of jobs ─────────────────────────────────────────────────────────
+    #
+    # A new file in the queue has a note of its own before its transcript does:
+    # written to its job id (a live recording's from its start). save() makes it
+    # the transcript's; the note keeps its job_id, so the job id still reaches it.
+
+    def job_note_exists(self, job_id: str) -> bool:
+        with self._connect() as conn:
+            return conn.execute("SELECT 1 FROM notes WHERE job_id = ?", (job_id,)).fetchone() is not None
+
+    def get_job_note(self, job_id: str) -> dict | None:
+        """The note written to a job as get_note() gives it, with transcript_id:
+        None until the job's transcript has taken it. None without one."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT content, updated_at, version, writer, transcription_id FROM notes WHERE job_id = ?", (job_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "content": json.loads(row[0]), "updated_at": row[1], "version": row[2],
+            "writer": json.loads(row[3]) if row[3] else None, "transcript_id": row[4],
+        }
+
+    @staticmethod
+    def _check_job_note_version(conn, job_id: str, expected) -> tuple | None:
+        """The note's row (id, version, transcription_id), or None; checks expected."""
+        row = conn.execute("SELECT id, version, transcription_id FROM notes WHERE job_id = ?", (job_id,)).fetchone()
+        if expected is not ANY_VERSION and (row[1] if row else None) != expected:
+            raise NoteVersionConflict(row[1] if row else None)
+        return row
+
+    def save_job_note(self, job_id: str, content: dict, *, expected=ANY_VERSION, writer: dict | None = None) -> dict:
+        """Store the note of a job, as save_note() does a transcript's: whether
+        the job may have one is the caller's to say (the API's job note routes).
+        A note its transcript has taken is written as the transcript's, in search
+        too. Returns {version, updated_at}."""
+        writer = {**API_WRITER, **(writer or {})}
+        now = datetime.now().isoformat()
+        stored = json.dumps(content, ensure_ascii=False)
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = self._check_job_note_version(conn, job_id, expected)
+            version = self._next_note_version(conn)
+            db_id = row[2] if row else None
+            if row is None:
+                conn.execute(
+                    """INSERT INTO notes (job_id, content, created_at, updated_at, version, writer)
+                       VALUES (?, ?, ?, ?, ?, ?)""",
+                    (job_id, stored, now, now, version, json.dumps(writer, ensure_ascii=False)),
+                )
+            else:
+                conn.execute(
+                    "UPDATE notes SET content = ?, updated_at = ?, version = ?, writer = ? WHERE id = ?",
+                    (stored, now, version, json.dumps(writer, ensure_ascii=False), row[0]),
+                )
+                if db_id is not None:
+                    search_index.index_note(conn, db_id, content)
+        self._announce_note(db_id, version, writer, job_id)
+        return {"version": version, "updated_at": now}
+
+    def delete_job_note(self, job_id: str, *, expected=ANY_VERSION, writer: dict | None = None) -> None:
+        """The job no longer has a note; announced if it had one. expected as for save_note."""
+        writer = {**API_WRITER, **(writer or {})}
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = self._check_job_note_version(conn, job_id, expected)
+            if row is None:
+                return
+            conn.execute("DELETE FROM notes WHERE id = ?", (row[0],))
+            if row[2] is not None:
+                search_index.index_note(conn, row[2], None)
+        self._announce_note(row[2], None, writer, job_id)
+
+    @staticmethod
+    def _take_job_note(conn, db_id: int, job_id: str) -> dict | None:
+        """The note of job_id becomes the note of db_id, as it is: {version, writer}, or None."""
+        row = conn.execute(
+            "SELECT id, content, version, writer FROM notes WHERE job_id = ? AND transcription_id IS NULL", (job_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        conn.execute("UPDATE notes SET transcription_id = ? WHERE id = ?", (db_id, row[0]))
+        search_index.index_note(conn, db_id, row[1])
+        return {"version": row[2], "writer": json.loads(row[3]) if row[3] else dict(API_WRITER)}
+
+    def save_lost_recording(self, job_id: str, title: str, audio_path: str, started_at: str | None = None,
+                            ended_at: str | None = None, created_at: str | None = None) -> int | None:
+        """A live recording whose audio was not saved (it failed, or the backend
+        went down) keeps the note written to it: a recording without audio and
+        without segments, with title and the times, that takes the note. Its
+        id, or None when the job has no note of its own or an empty one (which
+        is deleted). audio_path: where the recording would have been; there is
+        no file. created_at: when it was made, now if None."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT id, content FROM notes WHERE job_id = ? AND transcription_id IS NULL", (job_id,)
+            ).fetchone()
+            if row is None:
+                return None
+            if not note_blocks(json.loads(row[1])):
+                conn.execute("DELETE FROM notes WHERE id = ?", (row[0],))
+                return None
+            cursor = conn.execute(
+                "INSERT INTO transcriptions (audio_file, language, status, created_at, title, diarized,"
+                " started_at, ended_at) VALUES (?, NULL, 'draft', ?, ?, 0, ?, ?)",
+                (audio_path, created_at or datetime.now().isoformat(), title, started_at, ended_at),
+            )
+            db_id = cursor.lastrowid
+            search_index.index_title(conn, db_id, title, audio_path)
+            taken = self._take_job_note(conn, db_id, job_id)
+        log.info(f"INSERT transcriptions id={db_id} without audio: the note of the lost recording {job_id}")
+        self._announce_note(db_id, taken["version"], taken["writer"], job_id)
+        return db_id
+
+    def keep_orphaned_job_notes(self, recordings_dir) -> list[int]:
+        """At start-up: the notes of live recordings the backend went down in
+        the middle of (no job, no transcript) become recordings without audio
+        (save_lost_recording), named after when the note was begun. The ids made."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT job_id, created_at FROM notes WHERE job_id IS NOT NULL AND transcription_id IS NULL"
+                " AND job_id NOT IN (SELECT id FROM transcription_jobs) ORDER BY id"
+            ).fetchall()
+        made = []
+        for job_id, created_at in rows:
+            begun = datetime.fromisoformat(created_at)
+            db_id = self.save_lost_recording(
+                job_id, title=f"{begun.day} {begun:%b %H:%M}",
+                audio_path=str(Path(recordings_dir) / f"sonorus-rec-{job_id}.wav"), created_at=created_at)
+            if db_id is not None:
+                made.append(db_id)
+        return made
 
     def rewrite_note_mentions(self, speaker_id: str, into_id: str | None = None, name: str | None = None) -> int:
         """Make the notes follow a speaker who is gone. With into_id (a merge) every

@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { useApi } from '../../api/ApiProvider'
-import type { TranscriptListItem } from '../../api/types'
+import type { Note, NoteOwner, TranscriptListItem } from '../../api/types'
 import { pinnedIdsOf } from '../../api/pins'
 import { queryKeys, useMergeRecordings, useMergingIds, useQueue, useReorderPinned, useSetOpened, useSetPinned, useSpeakers, useTranscripts, useUpdateTranscriptTitle } from '../../api/queries'
 import { MenuAction, MenuDivider } from '../../components/Menu/Menu'
@@ -38,7 +38,7 @@ import { SpeakersDialog } from '../Speakers/SpeakersDialog'
 import type { Playback } from '../../media/playback'
 import { DeleteRecordingDialog, type RecordingToDelete } from './DeleteRecordingDialog'
 import { MergeRecordingsDialog, type RecordingToMerge } from './MergeRecordingsDialog'
-import { EditorNotes } from './EditorNotes'
+import { EditorNotes, type NoteTime } from './EditorNotes'
 import { restoreTranscriptPlace, transcriptPlace } from './swap-place'
 import { useNotesSaver } from './useNotesSaver'
 import { EditorPlayer, useTranscriptPlayback } from './EditorPlayer'
@@ -129,9 +129,6 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
   useEffect(() => {
     if (startedHere !== null) select({ type: 'showRecording', jobId: startedHere })
   }, [startedHere])
-  useEffect(() => {
-    if (jobDone) select({ type: 'jobDone', ...jobDone })
-  }, [jobDone])
   const { follow } = selection
   useEffect(() => {
     onFollow?.(follow)
@@ -152,10 +149,30 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
   }, [chosenInCentre, savedInCentre])
   // The tab of the right panel, for the recording shown: another one opens on Speakers,
   // or on Transcript if the transcript was in view there.
-  const [notesState, setNotesState] = useState<{ id: number | null; tab: string }>({ id: shownId, tab: initialNotes?.tab ?? 'speakers' })
-  const notesView = notesState.id === shownId ? notesState : { id: shownId, tab: notesInCentre && notesState.tab === 'transcript' ? 'transcript' : 'speakers' }
+  // The page of a new file in the queue, or of the recording in progress, has a note too,
+  // written to its job until the transcript takes it. Its Speakers tab has nobody yet, so
+  // it opens on Notes.
+  const noteOwner: NoteOwner | null = jobId ?? shownId
+  const [notesState, setNotesState] = useState<{ id: NoteOwner | null; tab: string }>({ id: noteOwner, tab: initialNotes?.tab ?? 'speakers' })
+  const notesView = notesState.id === noteOwner
+    ? notesState
+    : { id: noteOwner, tab: notesInCentre && (jobId !== null || notesState.tab === 'transcript') ? 'transcript' : jobId !== null ? 'notes' : 'speakers' }
   const setInspectorTab = useCallback((tab: string) => setNotesState({ id: notesView.id, tab }), [notesView.id])
-  const notesSaver = useNotesSaver(shownId)
+  const notesSaver = useNotesSaver(noteOwner)
+  // The job is done: its transcript has taken its note as it is, and so does what the
+  // screen keeps of it, saved or not, before the recording opens in its place, on the tab
+  // it was on.
+  const latestNotesView = useRef(notesView)
+  latestNotesView.current = notesView
+  useEffect(() => {
+    if (!jobDone) return
+    const { jobId: from, transcriptId: to } = jobDone
+    notesSaver.rekey(from, to)
+    const kept = queries.getQueryData<Note>(queryKeys.note(from))
+    if (kept && queries.getQueryData(queryKeys.note(to)) === undefined) queries.setQueryData(queryKeys.note(to), kept)
+    if (latestNotesView.current.id === from) setNotesState({ id: to, tab: latestNotesView.current.tab })
+    select({ type: 'jobDone', ...jobDone })
+  }, [jobDone, notesSaver, queries])
   // Quotes from the transcript on their way into the note of their recording: the Notes
   // tab takes them once its editor is there.
   const [quoting, setQuoting] = useState<{ id: number; quotes: NoteQuote[] } | null>(null)
@@ -166,7 +183,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
   // the open one alone, as after a plain click; one of them is null at least. Escape
   // clears them before it closes anything.
   const empty = transcripts.data?.length === 0 || selection.closed
-  const noteInCentre = !transcript && shownId !== null && jobId === null && !empty && notesInCentre
+  const noteInCentre = !transcript && notesInCentre && (jobId !== null || (shownId !== null && !empty))
   const [picked, setPicked] = useState<number[] | null>(null)
   const [pickedJobs, setPickedJobs] = useState<string[] | null>(null)
   useEffect(() => {
@@ -401,7 +418,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
     const apply = () => {
       setChosenInCentre(next)
       void settingsStore().patch({ notesInCentre: next })
-      setNotesState({ id: shownId, tab: next ? 'transcript' : 'notes' })
+      setNotesState({ id: noteOwner, tab: next ? 'transcript' : 'notes' })
       if (!visible.inspector) setPanels(current => togglePanel(current, 'inspector', width))
     }
     const settle = () => restoreTranscriptPlace(area, place)
@@ -574,57 +591,86 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
   // most expensive thing to render.
   // Only an answer with no recordings is empty: loading and failing are the sidebar's to say.
   // A recording closed by the user leaves the same: how to make a new one (empty, above).
-  const shownTitle = transcripts.data?.find(item => item.id === shownId)?.title
+  // The note's title and the time of its clock: the recording's and its player, or before
+  // there is one, the live recording's and the time since it started, or the job's and no
+  // time at all.
+  const shownTitle = jobId === null
+    ? transcripts.data?.find(item => item.id === shownId)?.title
+    : livePage ? recording.title : queue.data?.jobs.find(job => job.id === jobId)?.title
+  const liveStartedAt = livePage && recording.phase === 'live' ? recording.startedAt : null
+  const noteTime = useMemo<NoteTime>(() => (
+    jobId === null ? { kind: 'player', playback } : livePage ? { kind: 'recording', startedAt: liveStartedAt } : { kind: 'none' }
+  ), [jobId, livePage, liveStartedAt, playback])
+  const quotesFor = (owner: NoteOwner | null) => (quoting !== null && quoting.id === owner ? quoting.quotes : null)
   const center = useMemo(
-    () => transcript ?? (jobId !== null
-      ? livePage ? <LiveRecordingPanel /> : <QueueJobPanel jobId={jobId} onGone={clearJob} />
-      : empty
-        ? <EmptyState onOpenSettings={() => settingsDialog.open('models')} />
-        : noteInCentre && selectedId !== null
-          ? (
-            <div data-swap="notes" className={styles.swapItem}>
-              <EditorNotes
-                transcriptId={selectedId}
-                mode="expanded"
-                title={shownTitle}
-                saver={notesSaver}
-                playback={playback}
-                quotes={quoting?.id === selectedId ? quoting.quotes : null}
-                onQuoted={quoted}
-                onSwap={onSwap}
-              />
-            </div>
-          )
-          : (
-            <div data-swap="transcript" className={styles.swapItem}>
-              <TranscriptPanel transcriptId={selectedId} playback={playback} highlight={highlight} onShowAllSpeakers={showAllSpeakers} onDelete={deleteOne} onQuote={onQuote} />
-            </div>
-          )),
-    [transcript, jobId, livePage, clearJob, empty, selectedId, playback, highlight, showAllSpeakers, settingsDialog, onQuote, noteInCentre, shownTitle, notesSaver, onSwap, deleteOne, quoting, quoted],
+    () => {
+      if (transcript) return transcript
+      if (noteInCentre && noteOwner !== null) {
+        return (
+          <div data-swap="notes" className={styles.swapItem}>
+            <EditorNotes
+              owner={noteOwner}
+              mode="expanded"
+              title={shownTitle}
+              saver={notesSaver}
+              time={noteTime}
+              quotes={quoting?.id === noteOwner ? quoting.quotes : null}
+              onQuoted={quoted}
+              onSwap={onSwap}
+            />
+          </div>
+        )
+      }
+      if (jobId !== null) {
+        return (
+          <div data-swap="transcript" className={styles.swapItem}>
+            {livePage ? <LiveRecordingPanel /> : <QueueJobPanel jobId={jobId} onGone={clearJob} />}
+          </div>
+        )
+      }
+      if (empty) return <EmptyState onOpenSettings={() => settingsDialog.open('models')} />
+      return (
+        <div data-swap="transcript" className={styles.swapItem}>
+          <TranscriptPanel transcriptId={selectedId} playback={playback} highlight={highlight} onShowAllSpeakers={showAllSpeakers} onDelete={deleteOne} onQuote={onQuote} />
+        </div>
+      )
+    },
+    [transcript, jobId, livePage, clearJob, empty, selectedId, playback, highlight, showAllSpeakers, settingsDialog, onQuote, noteInCentre, noteOwner, shownTitle, notesSaver, noteTime, onSwap, deleteOne, quoting, quoted],
   )
-  // The second tab of the right panel: the note, or with the note in the centre the transcript.
-  const notesTab = shownId === null || noteInCentre
+  // The second tab of the right panel: the note, or with the note in the centre the
+  // transcript, or what stands for it before there is one.
+  const notesTab = noteOwner === null || noteInCentre
     ? null
     : (
         <div data-swap="notes" className={styles.swapItem}>
           <EditorNotes
-            transcriptId={shownId}
+            owner={noteOwner}
             mode="tab"
             saver={notesSaver}
-            playback={playback}
-            quotes={quoting?.id === shownId ? quoting.quotes : null}
+            time={noteTime}
+            quotes={quotesFor(noteOwner)}
             onQuoted={quoted}
             onSwap={onSwap}
           />
         </div>
       )
-  const transcriptTab = noteInCentre && selectedId !== null
-    ? (
-        <div data-swap="transcript" className={styles.swapItem}>
-          <TranscriptPanel transcriptId={selectedId} placement="side" playback={playback} highlight={highlight} onShowAllSpeakers={showAllSpeakers} onDelete={deleteOne} onQuote={onQuote} onSwap={onSwap} />
-        </div>
-      )
-    : undefined
+  const transcriptTab = !noteInCentre
+    ? undefined
+    : jobId !== null
+      ? (
+          <div data-swap="transcript" className={styles.swapItem}>
+            {livePage
+              ? <LiveRecordingPanel placement="side" onSwap={onSwap} />
+              : <QueueJobPanel jobId={jobId} onGone={clearJob} placement="side" onSwap={onSwap} />}
+          </div>
+        )
+      : selectedId !== null
+        ? (
+            <div data-swap="transcript" className={styles.swapItem}>
+              <TranscriptPanel transcriptId={selectedId} placement="side" playback={playback} highlight={highlight} onShowAllSpeakers={showAllSpeakers} onDelete={deleteOne} onQuote={onQuote} onSwap={onSwap} />
+            </div>
+          )
+        : undefined
 
   // A refresh that fails leaves what was loaded on the screen.
   const failed = (transcripts.isError && !transcripts.data) || (speakers.isError && !speakers.data)
@@ -696,6 +742,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
                 transcriptTab={transcriptTab}
                 tab={notesView.tab}
                 onTabChange={setInspectorTab}
+                beforeTranscript={jobId !== null}
               />
             )}
           </div>

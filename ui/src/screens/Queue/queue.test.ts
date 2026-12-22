@@ -128,6 +128,13 @@ describe('job card', () => {
     expect(prompt.body).toMatch(/original file is kept/)
   })
 
+  test('deleteJobPrompt: the note of a new file goes with it', () => {
+    expect(deleteJobPrompt(job({ has_note: true })).body).toBe("The job, its notes and the app's copy of the file will be deleted. Your original file is kept.")
+    expect(deleteJobPrompt(job({ has_note: true, audio_path: '/data/recordings/sonorus-rec-1.webm' })).body).toBe('The recording and its notes will be deleted. This cannot be undone.')
+    expect(deleteJobsPrompt([job({ id: 'a', has_note: true }), job({ id: 'b' })], null).body).toMatch(/Their notes are deleted too\./)
+    expect(deleteJobsPrompt([job({ id: 'a' }), job({ id: 'b' })], null).body).not.toMatch(/notes/)
+  })
+
   test('deleteJobPrompt: a live recording is gone for good', () => {
     const prompt = deleteJobPrompt(job({ audio_path: '/data/recordings/sonorus-rec-1.webm', title: 'Call' }))
     expect(prompt.title).toBe('Remove "Call" from the queue?')

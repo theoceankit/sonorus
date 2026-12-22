@@ -9,7 +9,7 @@ sidebar_position: 6
 Used in two scenarios:
 - **Write** — after the transcription pipeline (`save`)
 - **Read** — when opening past recordings from the sidebar (`load`, `list_all`) and when assigning speakers (`set_segments_speaker`)
-- **Notes** — the note of a recording (`get_note`, `save_note`, `delete_note`)
+- **Notes** — the note of a recording (`get_note`, `save_note`, `delete_note`), and of a new file in the queue before its transcript (`get_job_note`, `save_job_note`, `delete_job_note`, `save_lost_recording`, `keep_orphaned_job_notes`)
 - **Search index** — keeps the full-text index of segments, titles and notes in step with every write (see [Search index](#search-index))
 - **Speakers section** — usage statistics, a speaker's transcripts and voice-sample candidates (`speaker_stats`, `transcripts_for_speaker`, `speaker_segments`), detaching a deleted speaker (`unassign_speaker`) and moving a merged one (`move_speaker`)
 
@@ -63,7 +63,8 @@ CREATE TABLE notes (
     created_at       TEXT NOT NULL,
     updated_at       TEXT NOT NULL,
     version          INTEGER NOT NULL DEFAULT 0,
-    writer           TEXT                                               -- JSON
+    writer           TEXT,                                              -- JSON
+    job_id           TEXT                                               -- UNIQUE index idx_notes_job
 )
 
 CREATE TABLE note_version_seq (last INTEGER NOT NULL)                   -- one row
@@ -97,7 +98,7 @@ CREATE TABLE highlights (                                               -- see D
 
 `search_segments`, `search_titles`, `search_notes` — the full-text search index, see [Search index](#search-index).
 
-`notes` — the note of a recording: `content` is the editor's document as JSON (see [Note](../data-models.md#note)), `format` its version. At most one note per transcript. A note has its own `id` and `transcription_id` may be `NULL`, so a note can exist before its transcript does; today every note has a transcript. An empty note has no row.
+`notes` — the note of a recording: `content` is the editor's document as JSON (see [Note](../data-models.md#note)), `format` its version. At most one note per transcript. A note has its own `id` and `transcription_id` may be `NULL`, so a note can exist before its transcript does: the note of a new file in the queue has `job_id`, its job's id (a live recording's from its start), and `transcription_id` `NULL` until the transcript is saved; it keeps `job_id` after that (see [Notes of jobs](#notes-of-jobs)). Deleting a job deletes its note without a transcript (`JobStore.delete()`, `clear()`). An empty note has no row.
 
 ---
 
@@ -128,7 +129,7 @@ CREATE VIRTUAL TABLE search_notes    USING fts5(text, shown UNINDEXED,
 
 Inserts a row into `transcriptions` (`created_at` = now; `started_at`, `ended_at` as given: the job of a live recording passes when it started and was stopped, an import passes none), all segments into `segments` (an `unassigned` segment is stored with `speaker_id = NULL`), `transcript.match_scores` into `speaker_matches`, the title into the search index and `event`, the snapshot of the calendar event a live recording was made in, into `recording_events` ([EventLinkService](./EventLinkService.md)). Sets `transcript.db_id`. Returns the new `id`.
 
-With `job_id`, the queued job that made the transcript is deleted from `transcription_jobs` in the same transaction (jobs live in the same database file, [Transcription Queue](./TranscriptionQueue.md)). A transcript and its job never exist together: a backend that stops right after saving does not run the job again, and a save that fails keeps the job.
+With `job_id`, the queued job that made the transcript is deleted from `transcription_jobs` in the same transaction (jobs live in the same database file, [Transcription Queue](./TranscriptionQueue.md)). A transcript and its job never exist together: a backend that stops right after saving does not run the job again, and a save that fails keeps the job. The job's note, if it has one, becomes the transcript's in that transaction, as it is, version and writer included, and is indexed for search; after the commit it is announced as `note_changed` with `transcript_id`, `job_id` and that version.
 
 ```python
 db_id = TranscriptStorageService().save(transcript, job_id=job["id"])
@@ -283,13 +284,21 @@ Stores the editor's document as the transcript's note, replacing the one it had 
 
 `expected` is the version the writer started from, `None` for no note. It is checked in the same `BEGIN IMMEDIATE` transaction as the write: a note at another version raises `NoteVersionConflict` with `current`, the version it has (`None`: no note), and nothing is written. `ANY_VERSION` writes without a check.
 
-After the commit it publishes `{"type": "note_changed", "transcript_id", "version", "writer"}` on its `AppEvents` (the app's [bus](AppEvents.md) unless one is given to the constructor).
+After the commit it publishes `{"type": "note_changed", "transcript_id", "job_id", "version", "writer"}` on its `AppEvents`, `job_id` the note's job (`None` for a note never written to one), (the app's [bus](AppEvents.md) unless one is given to the constructor).
 
 ---
 
 ### `delete_note(db_id, *, expected=ANY_VERSION, writer=None)`
 
 Deletes the transcript's note, if it has one, and its blocks in the search index. `expected` as for `save_note()`. A note deleted is announced as `note_changed` with `version` `None`; deleting no note announces nothing.
+
+---
+
+### Notes of jobs
+
+A new file in the queue has a note before its transcript does, written to its job id: the route `GET`/`PUT`/`DELETE /queue/jobs/{id}/note` says which jobs may have one ([API](../api/endpoints.md#get-queuejobsidnote)). `get_job_note(job_id)` gives it as `get_note()` does, with `transcript_id` (`None` until a transcript has taken it); `job_note_exists(job_id)` says whether there is one. `save_job_note(job_id, content, *, expected, writer)` and `delete_job_note(job_id, *, expected, writer)` work as `save_note()` and `delete_note()`, on the same counter of versions, and announce `note_changed` with `job_id`. A note no transcript has taken yet is not in the search index; one that has is written as the transcript's, its blocks indexed.
+
+`save_lost_recording(job_id, title, audio_path, started_at=None, ended_at=None, created_at=None) → int | None` keeps the note of a live recording that was not saved ([LiveRecordingService](LiveRecordingService.md)): a row in `transcriptions` without segments, `audio_file` where the file would have been (there is none), `diarized` 0 and no language, that takes the note as `save()` does, announced the same way. `None`, writing nothing, without a note of the job; a note with no text in it (`note_text.note_blocks()` empty) is deleted instead. `keep_orphaned_job_notes(recordings_dir)`, at the API's start, does it for every note whose job is not in the queue and that has no transcript, left by a backend that crashed mid-recording: titled by when the note was begun (`22 Dec 10:04`), dated then.
 
 ---
 

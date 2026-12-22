@@ -49,10 +49,13 @@ export interface InspectorPanelProps {
   transcriptTab?: ReactNode
   tab?: string
   onTabChange?: (tab: string) => void
+  // The page of a recording before it has a transcript (recording, or in the queue):
+  // its speakers come with the transcript.
+  beforeTranscript?: boolean
 }
 
 // Nothing shows until the recording has loaded, as in the transcript.
-export function InspectorPanel({ transcriptId, playback, open = true, onClose, onChooseSpeaker, initialSpeakerId, highlight, notes, transcriptTab, tab, onTabChange }: InspectorPanelProps) {
+export function InspectorPanel({ transcriptId, playback, open = true, onClose, onChooseSpeaker, initialSpeakerId, highlight, notes, transcriptTab, tab, onTabChange, beforeTranscript = false }: InspectorPanelProps) {
   const tabs = { notes, transcript: transcriptTab, tab, onTabChange }
   const transcript = useTranscript(transcriptId)
   const speakers = useSpeakers()
@@ -60,7 +63,13 @@ export function InspectorPanel({ transcriptId, playback, open = true, onClose, o
   const held = jobHoldsRecording(useTranscriptJob(transcriptId))
   const candidates = useSpeakerCandidates(diarized && !held ? transcriptId : null)
 
-  if (transcriptId === null) return <Inspector onClose={onClose} {...tabs} />
+  if (transcriptId === null) {
+    return (
+      <Inspector onClose={onClose} {...tabs}>
+        {beforeTranscript && <span className={styles.message}>Speakers will be here once the recording is transcribed</span>}
+      </Inspector>
+    )
+  }
   // The job replaces the speakers: until it is done they stay as they are.
   if (held) {
     return <Inspector onClose={onClose} {...tabs}><span className={styles.message}>Speakers can be changed once the recording leaves the queue</span></Inspector>

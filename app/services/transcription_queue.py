@@ -427,6 +427,11 @@ class TranscriptionQueue:
                 self._paused_by_recording = True
         self._publish()
 
+    def recording_job_id(self) -> str | None:
+        """The id of the job the live recording will become, while there is one."""
+        with self._cond:
+            return None if self._recording is None else self._recording.get("job_id")
+
     def recording_updated(self, state: dict) -> None:
         with self._cond:
             self._recording = dict(state)

@@ -27,8 +27,14 @@ _EDITABLE = {"title", "whisper_model", "language", "diarize", "status", "error",
 
 
 # A job's columns as get() and list() read them: the live text only says
-# whether there is one, it is read on its own (live_text()).
-_COLUMNS = ", ".join(_FIELDS) + ", live_text IS NOT NULL AS has_live_text"
+# whether there is one, it is read on its own (live_text()); has_note whether
+# the job has a note (TranscriptStorageService.save_job_note), from the same
+# database file.
+_COLUMNS = (", ".join(f"transcription_jobs.{f}" for f in _FIELDS)
+            + ", live_text IS NOT NULL AS has_live_text"
+            + ", EXISTS (SELECT 1 FROM notes n WHERE n.job_id = transcription_jobs.id) AS has_note")
+# The note of a job that has no transcript yet goes with the job.
+_DELETE_JOB_NOTE = "DELETE FROM notes WHERE job_id = ? AND transcription_id IS NULL"
 
 
 class JobStore:
@@ -44,7 +50,7 @@ class JobStore:
     @staticmethod
     def _job(row) -> dict:
         return {**{f: row[f] for f in _FIELDS}, "diarize": bool(row["diarize"]),
-                "has_live_text": bool(row["has_live_text"])}
+                "has_live_text": bool(row["has_live_text"]), "has_note": bool(row["has_note"])}
 
     # ── Jobs ────────────────────────────────────────────────────────────────
 
@@ -126,7 +132,9 @@ class JobStore:
                              [(i, job_id) for i, job_id in enumerate(job_ids)])
 
     def delete(self, job_id: str) -> bool:
+        """Delete a job and its note, if its transcript has not taken it."""
         with self._connect() as conn:
+            conn.execute(_DELETE_JOB_NOTE, (job_id,))
             return conn.execute("DELETE FROM transcription_jobs WHERE id = ?", (job_id,)).rowcount > 0
 
     def reset_running(self) -> int:
@@ -137,7 +145,9 @@ class JobStore:
             ).rowcount
 
     def clear(self) -> int:
+        """Delete every job and the notes of jobs."""
         with self._connect() as conn:
+            conn.execute("DELETE FROM notes WHERE job_id IS NOT NULL AND transcription_id IS NULL")
             return conn.execute("DELETE FROM transcription_jobs").rowcount
 
     def audio_paths(self) -> set[str]:

@@ -35,6 +35,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 
 from app.logger import get_logger
 from app.services.track_silence import LevelMeter, SilenceWatch
@@ -97,11 +98,16 @@ def local_time(t: float) -> str:
 class LiveRecordingService:
     def __init__(self, capture, queue, poll_interval: float = 0.5,
                  silence_after: float = SILENCE_AFTER_SEC, silence_check: float = SILENCE_CHECK_SEC,
-                 live_factory=None):
+                 live_factory=None, storage=None, recordings_dir=None):
         """live_factory(model, language, on_text, on_state) makes the light pass
         of a recording started with a live model (LiveTranscription), or
-        raises LiveModelMissing; None: recordings get no live text."""
+        raises LiveModelMissing; None: recordings get no live text. storage:
+        where a recording that is not saved keeps the note written to it, as a
+        recording without audio (TranscriptStorageService.save_lost_recording);
+        None: the note goes. recordings_dir: where its audio would have been."""
         self._capture = capture
+        self._storage = storage
+        self._recordings_dir = recordings_dir
         self._live_factory = live_factory
         self._live = None
         self._queue = queue
@@ -167,6 +173,7 @@ class LiveRecordingService:
         except Exception:
             for job_id in self._jobs.values():
                 self._capture.discard(job_id)
+            self._keep_note(starting["job_id"], request.title, None, time.time())
             self._let_go()
             raise
         with self._lock:
@@ -265,9 +272,11 @@ class LiveRecordingService:
         return levels
 
     def shutdown(self) -> None:
-        """The backend goes down: the captures are let go, nothing is saved."""
+        """The backend goes down: the captures are let go, no audio is saved;
+        the note written to the recording is kept (_keep_note)."""
         self._wake.set()
         with self._lock:
+            state, request = self._state, self._request
             jobs, ended = list(self._jobs.values()), list(self._ended)
             self._state, self._request, self._jobs, self._ended = None, None, {}, []
             live, self._live = self._live, None
@@ -277,8 +286,25 @@ class LiveRecordingService:
             self._capture.discard(job_id)
         for segment in ended:
             self._capture.discard_segment(segment)
+        if state is not None and request is not None:
+            self._keep_note(state["job_id"], request.title, state.get("started_at"), time.time())
 
     # ── Internals ───────────────────────────────────────────────────────────
+
+    def _keep_note(self, job_id: str, title: str, started: float | None, stopped: float) -> int | None:
+        """The recording is not saved: the note written to it, if any, becomes a
+        recording without audio. Its id, or None. A failure here is logged: the
+        recording is lost either way."""
+        if self._storage is None:
+            return None
+        audio = Path(self._recordings_dir or ".") / f"sonorus-rec-{job_id}.wav"
+        try:
+            return self._storage.save_lost_recording(
+                job_id, title=title, audio_path=str(audio),
+                started_at=None if started is None else local_time(started), ended_at=local_time(stopped))
+        except Exception:
+            log.exception("The note of the lost recording could not be kept")
+            return None
 
     def _begin_stop(self) -> dict | None:
         """live → stopping, once; None if there is no live recording."""
@@ -357,7 +383,9 @@ class LiveRecordingService:
                 events.append({"type": "recording_system_silent", "title": request.title})
         except Exception as exc:
             log.exception("The recording could not be saved")
-            events.append({"type": "recording_failed", "title": request.title, "error": str(exc)})
+            kept = self._keep_note(job_id, request.title, started, stopped)
+            events.append({"type": "recording_failed", "title": request.title, "error": str(exc),
+                           "transcript_id": kept})
         finally:
             # Last: the recording is queued before the queue may run again.
             self._let_go(*events)

@@ -171,6 +171,38 @@ export const Recording: Story = recording('live')
 export const RecordingStarting: Story = recording('starting')
 export const RecordingStopping: Story = recording('stopping')
 
+// Notes written while it records: on the Notes tab, with the time since it started for
+// the clock, then swapped into the centre, the recording's page in the right panel.
+const RECORDING_NOTE = {
+  type: 'doc',
+  content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'Agenda: launch date, pricing page' }] },
+    { type: 'paragraph', content: [{ type: 'timecode', attrs: { seconds: 312 } }, { type: 'text', text: ' Launch moves to May' }] },
+  ],
+}
+const recordingWithNote = (inCentre: boolean) => ({
+  args: { initialSelectedId: WEEKLY_SYNC_ID, initialNotes: { tab: inCentre ? 'transcript' : 'notes', inCentre } },
+  parameters: {
+    api: {
+      overrides: {
+        getJobNote: () => Promise.resolve({ content: RECORDING_NOTE, updated_at: null, version: 1, writer: { kind: 'editor', name: null } }),
+        saveJobNote: () => Promise.resolve({ version: 2, updated_at: '' }),
+        deleteJobNote: () => Promise.resolve(),
+      },
+    },
+  },
+  decorators: [
+    (Story: ComponentType) => (
+      <RecordingProvider initial={{ phase: 'live', title: '7 Nov 18:30 Meeting', startedAt: Date.now() - 754_000, jobId: 'recording', live: null }}>
+        <Story />
+      </RecordingProvider>
+    ),
+  ],
+}) as Story
+
+export const RecordingWithNote: Story = recordingWithNote(false)
+export const RecordingNoteInCentre: Story = recordingWithNote(true)
+
 // A recording above a long queue: the Recording row stays above the list, and the jobs
 // scroll with the recordings.
 function OverLongQueue() {

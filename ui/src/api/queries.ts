@@ -4,7 +4,7 @@ import type { JSONContent } from '@tiptap/react'
 import { rewriteMentions, type MentionChange } from '../components/NoteEditor/note-content'
 import { useApi } from './ApiProvider'
 import { ApiError, type ApiClient, type SearchParams, type SpeakerAssignment, type SpeakerUndo, type TranscribeAgain, type WaveformStretch } from './client'
-import type { HandleFormat, RecordingEventKey, Highlight, HighlightPoint, Note, NoteDocument, QueueJob, TextFragment, QueueJobUpdate, QueueStartMode, QueueUpdate, Speaker, SpeakerCreate, SpeakerUpdate, Transcript, TranscriptListItem } from './types'
+import type { HandleFormat, RecordingEventKey, Highlight, HighlightPoint, Note, NoteDocument, NoteOwner, QueueJob, QueueSnapshot, TextFragment, QueueJobUpdate, QueueStartMode, QueueUpdate, Speaker, SpeakerCreate, SpeakerUpdate, Transcript, TranscriptListItem } from './types'
 import { withTextEvent } from './job-text'
 import { withPinOrder, withPins } from './pins'
 import { announceMentionChange } from './note-mentions'
@@ -20,7 +20,8 @@ export const queryKeys = {
   // Not under the transcript: a refresh of the list must not load the note again
   // under the text being typed.
   notes: ['note'],
-  note: (id: number) => ['note', id],
+  // A recording's by its id, a job's by its id (NoteOwner).
+  note: (owner: NoteOwner) => ['note', owner],
   speakers: ['speakers'],
   sample: (speakerId: string, transcriptId?: number) => ['speakers', speakerId, 'sample', transcriptId],
   speakerTranscripts: (speakerId: string) => ['speakers', speakerId, 'transcripts'],
@@ -503,14 +504,22 @@ export function useMergingIds(): number[] {
   }).flat()
 }
 
-// The note of a recording. The cache holds what the editor has, saved or not
-// (useKeepNote), so it is never asked for again while the recording is open.
-export function useNote(id: number | null) {
+// A note's owner is a job (its id, a string) until its transcript takes the note.
+export const isJobNote = (owner: NoteOwner): owner is string => typeof owner === 'string'
+
+// The note of a recording or of a new file in the queue, from its route.
+export function readNote(api: ApiClient, owner: NoteOwner): Promise<Note> {
+  return isJobNote(owner) ? api.getJobNote(owner) : api.getNote(owner)
+}
+
+// The note of a recording, or of a job before its recording. The cache holds what the
+// editor has, saved or not (useKeepNote), so it is never asked for again while it is open.
+export function useNote(owner: NoteOwner | null) {
   const api = useApi()
   return useQuery({
-    queryKey: queryKeys.note(id ?? -1),
-    queryFn: () => api.getNote(id!),
-    enabled: id !== null,
+    queryKey: queryKeys.note(owner ?? -1),
+    queryFn: () => readNote(api, owner!),
+    enabled: owner !== null,
     staleTime: Infinity,
     gcTime: Infinity,
   })
@@ -532,8 +541,8 @@ export function useReadNote() {
 // with it in the tab or expanded, whether or not it has been saved yet.
 export function useKeepNote() {
   const queries = useQueryClient()
-  return useCallback((transcriptId: number, content: NoteDocument) => {
-    queries.setQueryData<Note>(queryKeys.note(transcriptId), before => ({
+  return useCallback((owner: NoteOwner, content: NoteDocument) => {
+    queries.setQueryData<Note>(queryKeys.note(owner), before => ({
       content, updated_at: before?.updated_at ?? null, version: before?.version ?? null, writer: before?.writer ?? null,
     }))
   }, [queries])
@@ -545,18 +554,31 @@ export function useKeepNote() {
 export function useWriteNote() {
   const api = useApi()
   const queries = useQueryClient()
-  return useCallback(async (transcriptId: number, content: NoteDocument | null, version: number | null) => {
-    const saved = content ? (await api.saveNote(transcriptId, content, version)).version : null
-    if (!content) await api.deleteNote(transcriptId, version)
-    setHasNote(queries, transcriptId, content !== null)
+  return useCallback(async (owner: NoteOwner, content: NoteDocument | null, version: number | null) => {
+    let saved: number | null = null
+    if (isJobNote(owner)) {
+      if (content) saved = (await api.saveJobNote(owner, content, version)).version
+      else await api.deleteJobNote(owner, version)
+    } else {
+      if (content) saved = (await api.saveNote(owner, content, version)).version
+      else await api.deleteNote(owner, version)
+    }
+    setHasNote(queries, owner, content !== null)
     return saved
   }, [api, queries])
 }
 
-// Whether a recording has a note, in the list, as a write here or elsewhere left it.
-export function setHasNote(queries: QueryClient, transcriptId: number, hasNote: boolean) {
+// Whether a recording has a note, in the list, or a job in the queue, as a write here or
+// elsewhere left it.
+export function setHasNote(queries: QueryClient, owner: NoteOwner, hasNote: boolean) {
+  if (isJobNote(owner)) {
+    queries.setQueryData<QueueSnapshot>(queryKeys.queue, snapshot => snapshot && ({
+      ...snapshot, jobs: snapshot.jobs.map(job => (job.id === owner ? { ...job, has_note: hasNote } : job)),
+    }))
+    return
+  }
   queries.setQueryData<TranscriptListItem[]>(queryKeys.transcripts, items => items?.map(item => (
-    item.id === transcriptId ? { ...item, has_note: hasNote } : item
+    item.id === owner ? { ...item, has_note: hasNote } : item
   )))
 }
 

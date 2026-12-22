@@ -156,8 +156,12 @@ export function deleteJobPrompt(job: QueueJob, title = job.title): { title: stri
   return {
     title: `Remove "${title}" from the queue?`,
     body: isImport(job)
-      ? "The job and the app's copy of the file will be deleted. Your original file is kept."
-      : 'The recording will be deleted. This cannot be undone.',
+      ? job.has_note
+        ? "The job, its notes and the app's copy of the file will be deleted. Your original file is kept."
+        : "The job and the app's copy of the file will be deleted. Your original file is kept."
+      : job.has_note
+        ? 'The recording and its notes will be deleted. This cannot be undone.'
+        : 'The recording will be deleted. This cannot be undone.',
   }
 }
 
@@ -171,6 +175,7 @@ export function deleteJobsPrompt(jobs: readonly QueueJob[], runningJobId: string
     jobs.some(job => job.id === runningJobId) && 'The transcription in progress stops.',
     newFiles.some(job => !isImport(job)) && 'New recordings among them will be deleted. This cannot be undone.',
     newFiles.some(isImport) && "For imported files, the app's copy is deleted. Your original files are kept.",
+    newFiles.some(job => job.has_note) && 'Their notes are deleted too.',
     overRecordings.length > 0 && 'Recordings already transcribed stay as they are.',
   ].filter(Boolean).join(' ')
   return { title: `Remove ${jobs.length} jobs from the queue?`, body }

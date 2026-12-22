@@ -147,11 +147,12 @@ Transcription jobs are persisted in the database and run one at a time by the qu
   "created_at": "2026-09-28T13:00:17.512300",
   "started_at": null,             // a live recording's job: when it started, local time with offset
   "ended_at": null,               // ... and when it was stopped
-  "has_live_text": false          // a live recording's job with text of its light pass
+  "has_live_text": false,         // a live recording's job with text of its light pass
+  "has_note": false               // a new file with a note of its own
 }
 ```
 
-A finished job leaves the queue (it is a transcript now, see `job_done` below). A live recording's job has the `id` the recording got at its start (`job_id` of the snapshot's `recording`), when it started and was stopped (`started_at`, `ended_at`, kept by its transcript; `null` for every other job) and, if the recording had a light pass, `has_live_text` ([`GET /queue/jobs/{id}/live-text`](#get-queuejobsidlive-text)). A failed job moves to the end of the queue and is skipped until it is retried.
+A finished job leaves the queue (it is a transcript now, see `job_done` below). A live recording's job has the `id` the recording got at its start (`job_id` of the snapshot's `recording`), when it started and was stopped (`started_at`, `ended_at`, kept by its transcript; `null` for every other job) and, if the recording had a light pass, `has_live_text` ([`GET /queue/jobs/{id}/live-text`](#get-queuejobsidlive-text)). `has_note` is true for a new file with a note ([`GET /queue/jobs/{id}/note`](#get-queuejobsidnote)). A failed job moves to the end of the queue and is skipped until it is retried.
 
 `kind` says what the job does. `transcribe` makes a new recording. The other two work on the finished recording `transcript_id` and replace its segments when done, keeping its id, title and note ([`POST /transcripts/{id}/transcribe-again`](#post-transcriptsidtranscribe-again), [`POST /transcripts/{id}/identify-speakers`](#post-transcriptsididentify-speakers)); `job_done` then carries that id. A recording has one such job at most, and its `audio_path` is the recording's own file: deleting the job leaves it. `title` is the recording's title when the job was made. An `identify_speakers` job has an empty `whisper_model`: it runs no Whisper.
 
@@ -246,7 +247,7 @@ Changes `title`, `whisper_model` and/or `language` — only the fields sent (`la
 
 ### `DELETE /queue/jobs/{id}`
 
-Deletes the job **and its audio** — the live recording, or the copy of an imported file (the user's original stays). The audio of a job over a finished recording belongs to the recording and stays. A running job is stopped first. `{"deleted": true}`, or `404` for an unknown job.
+Deletes the job **and its audio** — the live recording, or the copy of an imported file (the user's original stays) — and its note ([`GET /queue/jobs/{id}/note`](#get-queuejobsidnote)). The audio of a job over a finished recording belongs to the recording and stays. A running job is stopped first. `{"deleted": true}`, or `404` for an unknown job.
 
 ### `POST /queue/jobs/delete`
 
@@ -260,6 +261,20 @@ A failed job becomes `waiting` again at the end of the queue, its error cleared.
 
 The text the light pass of a live recording made while it was recorded, kept with the job the recording became until its transcript is saved or the job is deleted ([Live Transcription](../services/LiveTranscription.md)): `{"fragments": [{start, end, text}, …]}`, in seconds of the recording; a stretch skipped to keep up is `{start, end, "text": "", "skipped": true}`. A job without such text gives an empty list. `404` unknown job.
 
+### `GET /queue/jobs/{id}/note`
+
+The note of a new file in the queue, before it is a recording: the note written on the recording's page while a live recording records or its job waits, runs or failed, or while an import waits. As [`GET /transcripts/{id}/note`](#get-transcriptsidnote), with `PUT` and `DELETE` (versions, `409 note_version_conflict`, the writer) as there, and announced as `note_changed` with `job_id` over [`WS /ws/events`](#ws-wsevents). A job's note is in no search until its transcript has it.
+
+It may be written for:
+
+- a job of `kind` `transcribe` in the queue, waiting, running or failed (Retry leaves the note as it is);
+- the live recording, by the `job_id` of the snapshot's `recording`, from its start, before its job exists;
+- a job whose note is already there: the transcript the job made takes the note as it is, at the same version, in the transaction that saves it, and the note keeps its job, so a write to the job a moment after that still reaches it, as the recording's note. A recording kept without audio (below) has it the same way.
+
+Any other id is `404`; a job over a finished recording is `409 job_has_recording`, with its `transcript_id`: that recording's note is written through its own route. Deleting a job deletes its note, unless its transcript has taken it.
+
+A live recording that is not saved — it failed while stopping or queuing, its start failed, or the backend went down in the middle of it — keeps a note written to it that is not empty as a **recording without audio**: the title, when it started and ended, the note, no segments and no file (its `audio_file` is where the file would have been). A backend that crashed leaves such notes behind; the next start keeps them the same way, titled by when the note was begun, such as `22 Dec 10:04`. Its player has no audio, and Transcribe again, Identify speakers and Merge recordings are refused with `audio_not_found`.
+
 ### `GET /queue/jobs/{id}/waveform?bars=N`
 
 The player's waveform of a job's audio: `{"levels": [N heights, 0…1], "duration": seconds}`, the levels over the whole audio as `GET /transcripts/{id}/waveform` gives them. A running job works them out as it starts; if they are not cached yet, the request waits. `404` unknown job or audio file gone, `500` audio ffmpeg cannot read.
@@ -272,7 +287,8 @@ Sends the current snapshot on connect, and the live recording's and the running 
 { "type": "job_done",   "job_id": "…", "title": "Weekly sync", "transcript_id": 42 }
 { "type": "job_failed", "job_id": "…", "title": "Weekly sync",
   "error": "CUDA out of memory", "error_code": null, "error_language": null }
-{ "type": "recording_failed", "title": "Standup", "error": "No audio was captured from the microphone." }
+{ "type": "recording_failed", "title": "Standup", "error": "No audio was captured from the microphone.",
+  "transcript_id": null }   // or the recording without audio that keeps its note
 { "type": "recording_source_lost", "source": "mic", "title": "Standup" }   // stopped, saved and queued
 { "type": "recording_system_silent", "title": "Standup" }   // saved and queued; macOS system audio held zeros only
 { "type": "mic_app_active", "app_id": "discord", "name": "Discord" }   // a call may have started
@@ -302,8 +318,9 @@ What changed in the app's data, whoever changed it, for the UI to follow ([AppEv
 
 ```json
 { "type": "connected" }
-{ "type": "note_changed", "transcript_id": 42, "version": 18, "writer": { "kind": "mcp", "name": "Claude Code" } }
-{ "type": "note_changed", "transcript_id": 42, "version": null, "writer": { "kind": "editor", "name": null } }   // deleted
+{ "type": "note_changed", "transcript_id": 42, "job_id": null, "version": 18, "writer": { "kind": "mcp", "name": "Claude Code" } }
+{ "type": "note_changed", "transcript_id": 42, "job_id": null, "version": null, "writer": { "kind": "editor", "name": null } }   // deleted
+{ "type": "note_changed", "transcript_id": null, "job_id": "…", "version": 19, "writer": { "kind": "editor", "name": null } }   // a job's note
 { "type": "text_fragments", "owner": { "job_id": "…" }, "at": 3, "reset": false,
   "fragments": [ { "start": 81.2, "end": 109.6, "text": "…" } ] }   // Whisper's text as it comes
 { "type": "heartbeat" }   // every 10 s while nothing changes — ignore
@@ -311,7 +328,7 @@ What changed in the app's data, whoever changed it, for the UI to follow ([AppEv
 
 `text_fragments` carries the running job's text before alignment and speakers, a chunk of up to 30 s at a time, without the chunks the no-speech check drops: the fragments from index `at` of its text. With `reset` they are its whole text (on connect), or an empty list when the job ends, paused or not. A fragment at an index the window already has came with the whole text: skip it. No snapshot follows a text event.
 
-`note_changed` comes after every write and delete of a note, through any route, the writer's own included: a writer knows its own by the version it got back. Mentions rewritten after a speaker is merged or deleted change no version and send nothing. Closing the socket changes nothing.
+`note_changed` comes after every write and delete of a note, through any route, the writer's own included: a writer knows its own by the version it got back. `job_id` is the job the note was written to ([`GET /queue/jobs/{id}/note`](#get-queuejobsidnote)), `null` for one never written to a job; `transcript_id` is `null` while the job has no transcript. When the transcript is saved, or a recording without audio is kept, the note is announced with both and the version it had. Mentions rewritten after a speaker is merged or deleted change no version and send nothing. Closing the socket changes nothing.
 
 `calendars_changed` comes after every change of a calendar or of its events ([Calendars](#calendars)), the background refreshes of Electron included.
 

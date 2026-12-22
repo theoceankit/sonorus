@@ -35,15 +35,20 @@ interface LiveRecordingViewProps {
   text: readonly TextPiece[]
   // Starting on macOS, the system's prompt for the microphone waits for an answer.
   micPrompt?: boolean
+  // In the right panel, with the note in the centre (QueueJobView).
+  placement?: 'centre' | 'side'
+  onSwap?: () => void
 }
 
 // The page of the recording in progress, laid out as a new file in the queue: its
 // header, what it is doing, and its text as the light pass makes it.
-export function LiveRecordingView({ title, phase, date, elapsed, live, text, micPrompt = false }: LiveRecordingViewProps) {
+export function LiveRecordingView({ title, phase, date, elapsed, live, text, micPrompt = false, placement, onSwap }: LiveRecordingViewProps) {
   return (
     <QueueJobView
       title={title}
       date={date}
+      placement={placement}
+      onSwap={onSwap}
       job={{
         status: 'running',
         statusText: STATUS[phase],
@@ -59,7 +64,7 @@ export function LiveRecordingView({ title, phase, date, elapsed, live, text, mic
 }
 
 // The centre for the recording in progress, from the provider and WS /ws/queue.
-export function LiveRecordingPanel() {
+export function LiveRecordingPanel({ placement, onSwap }: Pick<LiveRecordingViewProps, 'placement' | 'onSwap'> = {}) {
   const { phase, title, startedAt, live, micPrompt } = useRecording()
   const elapsed = formatElapsed(useElapsedSeconds(startedAt))
   const text = useRecordingText()
@@ -73,6 +78,8 @@ export function LiveRecordingPanel() {
       live={live}
       text={text}
       micPrompt={micPrompt}
+      placement={placement}
+      onSwap={onSwap}
     />
   )
 }
