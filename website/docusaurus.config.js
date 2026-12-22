@@ -170,7 +170,7 @@ const config = {
             ],
           },
         ],
-        copyright: `© ${new Date().getFullYear()} Sonorus`,
+        copyright: `© ${new Date().getFullYear()} The Sonorus authors. Released under the <a href="https://github.com/theoceankit/sonorus/blob/main/LICENSE">MIT License</a>.`,
       },
       prism: {
         theme: prismTheme,

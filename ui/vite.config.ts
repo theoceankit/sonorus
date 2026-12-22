@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
@@ -17,10 +19,39 @@ function devCsp(): Plugin {
   }
 }
 
+// Lists the packages from node_modules whose code is in the build, with their
+// licences, as third-party.json in ui/dist; scripts/collect-licenses.js puts
+// them into the installers' THIRD_PARTY_NOTICES.txt.
+function thirdPartyList(): Plugin {
+  return {
+    name: 'sonorus-third-party',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const dirs = new Set<string>()
+      for (const output of Object.values(bundle)) {
+        if (output.type !== 'chunk') continue
+        for (const [id, module] of Object.entries(output.modules)) {
+          if (module.renderedLength === 0) continue
+          const match = id.replace(/\\/g, '/').match(/^\0?(.*\/node_modules\/(?:@[^/]+\/)?[^/]+)\//)
+          if (match) dirs.add(match[1])
+        }
+      }
+      const packages = [...dirs].map(dir => {
+        const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+        const file = readdirSync(dir).find(name => /^(licen[cs]e|copying)/i.test(name))
+        const license = typeof pkg.license === 'string' ? pkg.license : pkg.license?.type ?? null
+        return { name: pkg.name, version: pkg.version, license, text: file ? readFileSync(join(dir, file), 'utf8') : null }
+      })
+      packages.sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version))
+      this.emitFile({ type: 'asset', fileName: 'third-party.json', source: `${JSON.stringify(packages, null, 1)}\n` })
+    },
+  }
+}
+
 export default defineConfig({
   // Relative asset URLs: the packaged app loads index.html through file://.
   base: './',
-  plugins: [react(), devCsp()],
+  plugins: [react(), devCsp(), thirdPartyList()],
   server: { host: 'localhost', port: DEV_PORT, strictPort: true },
   // The CSP allows no data: URLs, so fonts stay files however small they are.
   build: { modulePreload: { polyfill: false }, assetsInlineLimit: 0 },

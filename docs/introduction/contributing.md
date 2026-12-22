@@ -128,6 +128,8 @@ explains *why*, the diff already shows what.
   and Windows. If you could test only one, say so, that is fine.
 - Expect review comments. Push follow-up commits to the same branch, history is cleaned up on merge
   if needed.
+- By opening a pull request you agree that your contribution is released under the MIT License, like
+  the rest of Sonorus ([LICENSE](https://github.com/theoceankit/sonorus/blob/main/LICENSE)).
 
 ## Using AI tools
 

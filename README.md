@@ -215,3 +215,10 @@ cd website && npm ci && npm start
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). If you work with an AI coding tool, it reads [AGENTS.md](AGENTS.md).
+
+---
+
+## License
+
+Sonorus is released under the [MIT License](LICENSE). The installers also carry components made by
+others under their own licences, listed in [Third-party components](docs/third-party-components.md).
