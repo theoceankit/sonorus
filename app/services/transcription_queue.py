@@ -91,7 +91,8 @@ class QueueBusy(Exception):
 
 
 class TranscriptBusy(Exception):
-    """The recording already has a job (to transcribe it again or identify its speakers)."""
+    """The recording already has a job (to transcribe it again or identify its
+    speakers), or is being merged with another (hold_for_merge())."""
 
 
 class TranscriptionQueue:
@@ -121,6 +122,8 @@ class TranscriptionQueue:
         self._shared_at = 0.0
         self._cancel: threading.Event | None = None
         self._deleting: set[str] = set()
+        # Recordings being merged (hold_for_merge()): no job may start over them meanwhile.
+        self._merging: set[int] = set()
         self._delete_results: dict[str, bool] = {}
         self._held = 0
         # time.monotonic() until which a prepared restart holds the queue.
@@ -471,7 +474,7 @@ class TranscriptionQueue:
         job_id, live_text, started_at and ended_at: a live recording's id, its
         light pass's text and when it started and was stopped."""
         with self._cond:
-            if transcript_id is not None and self._store.job_for_transcript(transcript_id) is not None:
+            if transcript_id is not None and self._busy(transcript_id):
                 raise TranscriptBusy(transcript_id)
             job = self._store.add(audio_path=audio_path, title=title, whisper_model=whisper_model,
                                   language=language, diarize=diarize, kind=kind, transcript_id=transcript_id,
@@ -487,7 +490,7 @@ class TranscriptionQueue:
         with self._cond:
             for job in jobs:
                 transcript_id = job.get("transcript_id")
-                if transcript_id is not None and self._store.job_for_transcript(transcript_id) is not None:
+                if transcript_id is not None and self._busy(transcript_id):
                     raise TranscriptBusy(transcript_id)
             added = [self._store.add(**job) for job in jobs]
             self._cond.notify_all()
@@ -577,6 +580,33 @@ class TranscriptionQueue:
         if not running:
             self._publish()
         return deleted
+
+    def _busy(self, transcript_id: int) -> bool:
+        return transcript_id in self._merging or self._store.job_for_transcript(transcript_id) is not None
+
+    @contextmanager
+    def hold_for_merge(self, transcript_ids):
+        """Keep jobs off the recordings while they are merged: add() refuses
+        them with TranscriptBusy until the block ends. TranscriptBusy at once,
+        holding none, if one of them has a job (a failed one included) or is
+        held already; checked and taken under the queue's lock, so no job
+        slips in between."""
+        ids = list(dict.fromkeys(transcript_ids))
+        with self._cond:
+            for transcript_id in ids:
+                if self._busy(transcript_id):
+                    raise TranscriptBusy(transcript_id)
+            self._merging.update(ids)
+        try:
+            yield
+        finally:
+            with self._cond:
+                self._merging.difference_update(ids)
+
+    def is_merging(self, transcript_id: int) -> bool:
+        """Whether the recording is being merged (hold_for_merge())."""
+        with self._cond:
+            return transcript_id in self._merging
 
     def job_for_transcript(self, transcript_id: int) -> dict | None:
         """The job over a finished recording (waiting, running or failed), if any."""

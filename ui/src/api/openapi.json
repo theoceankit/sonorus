@@ -1138,6 +1138,20 @@
         "title": "McpSettings",
         "type": "object"
       },
+      "MergedRecording": {
+        "description": "The recording two became (POST /transcripts/merge): the earlier one's id.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "MergedRecording",
+        "type": "object"
+      },
       "MicAppActiveEvent": {
         "description": "Another app has held a microphone for a while and no recording runs:\na call may have started. Once per hold; app_id is stable across holds,\nname is null where the system does not say which app it is.",
         "properties": {
@@ -2051,7 +2065,9 @@
               "job_settings_fixed",
               "mic_permission_denied",
               "mic_permission_unanswered",
-              "pin_order_stale"
+              "pin_order_stale",
+              "merge_needs_two",
+              "merge_speakers_differ"
             ],
             "title": "Code",
             "type": "string"
@@ -6033,6 +6049,71 @@
         ]
       }
     },
+    "/transcripts/merge": {
+      "post": {
+        "description": "Make one recording of two, in the order they were recorded: the earlier\none stays, with the later one's text, speakers, highlights, note and audio\nafter its own. All or nothing; it cannot be undone.",
+        "operationId": "merge_transcripts_transcripts_merge_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscriptIdsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergedRecording"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "No such transcript"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Merge Transcripts",
+        "tags": [
+          "transcripts"
+        ]
+      }
+    },
     "/transcripts/opened": {
       "post": {
         "description": "Mark several transcripts as opened or not, as Mark as read and Mark as\nunread do for one. Ids that are not there are skipped. Only this flag changes.",
@@ -6336,7 +6417,7 @@
     },
     "/transcripts/{transcript_id}/audio": {
       "get": {
-        "description": "The audio file of a recording, with Range requests for seeking. The path\ncomes from the database only.",
+        "description": "The audio file of a recording, with Range requests for seeking. The path\ncomes from the database only. no-cache: a merge gives a recording a new file at\nthe same address, so the window checks before it plays what it has.",
         "operationId": "get_transcript_audio_transcripts__transcript_id__audio_get",
         "parameters": [
           {

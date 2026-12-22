@@ -1,4 +1,5 @@
 import json
+import re
 import sqlite3
 from collections.abc import Collection
 from datetime import datetime, date, timedelta
@@ -12,6 +13,7 @@ from app.db.serializers import serialize_embedding, deserialize_embedding
 from app.services.app_events import AppEvents, app_events
 from app.services import edited_text, highlight_ranges
 from app.services.highlight_ranges import Span
+from app.services.speaker_candidates import is_possible_match
 
 log = get_logger("DB")
 
@@ -25,6 +27,9 @@ API_WRITER = {"kind": "api", "name": None}
 # made before the start was kept). Every list, filter and order by date of a
 # recording goes by it; the API gives it as created_at.
 RECORDED_AT = "COALESCE(t.started_at, t.created_at)"
+
+# A raw diarization label, as in SPEAKER_03.
+_RAW_LABEL = re.compile(r"SPEAKER_(\d+)")
 
 
 class NoteVersionConflict(Exception):
@@ -386,6 +391,127 @@ class TranscriptStorageService:
                 conn.execute("DELETE FROM search_titles WHERE rowid = ?", (db_id,))
                 search_index.index_note(conn, db_id, None)
         log.info(f"DELETE transcriptions ids={db_ids} and their segments")
+
+    def merge(self, earlier_id: int, later_id: int, audio_file: str, offset: float) -> dict:
+        """Make one recording of two, in one transaction: the later one's
+        segments, highlights, speaker matches, note and event go to the earlier,
+        which keeps its id, title, start and language, takes the later's end
+        and audio_file (both parts joined, the later from offset seconds) and
+        counts as opened; the later one is gone. Segments keep their ids and
+        corrections, moved by offset; the later part's raw labels are numbered
+        after the earlier's, so that two speakers diarization told apart in
+        different recordings do not become one.
+
+        A speaker matched in both parts keeps the higher score, confirmed if
+        confirmed in either, unless one of the two was a possible match not
+        confirmed yet: that guess stays one (is_possible_match), so it does not
+        enter the profile unseen. The notes follow one another with an empty
+        paragraph between, as a new version; the event is the earlier's, else
+        the later's; pinned if either was, at the higher place.
+
+        Returns {speakers: the speaker ids of both parts, audio_files: the
+        earlier's and the later's audio before}. ValueError if either is gone."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            rows = {r[0]: r[1:] for r in conn.execute(
+                "SELECT id, audio_file, title, ended_at, pin_position FROM transcriptions WHERE id IN (?, ?)",
+                (earlier_id, later_id))}
+            if earlier_id == later_id or len(rows) != 2:
+                raise ValueError(f"Transcriptions {earlier_id} and {later_id} cannot be merged")
+            early_audio, early_title, _, early_pin = rows[earlier_id]
+            late_audio, _, late_ended, late_pin = rows[later_id]
+            speakers = {r[0] for r in conn.execute(
+                "SELECT DISTINCT speaker_id FROM segments WHERE transcription_id IN (?, ?) AND speaker_id IS NOT NULL",
+                (earlier_id, later_id))}
+
+            self._renumber_raw_labels(conn, earlier_id, later_id)
+            conn.execute("UPDATE segments SET transcription_id = ?, start = start + ?, end = end + ? "
+                         "WHERE transcription_id = ?", (earlier_id, offset, offset, later_id))
+            conn.execute("UPDATE highlights SET transcription_id = ? WHERE transcription_id = ?", (earlier_id, later_id))
+            self._merge_matches(conn, earlier_id, later_id)
+            note_version = self._merge_notes(conn, earlier_id, later_id)
+            if conn.execute("SELECT 1 FROM recording_events WHERE transcription_id = ?", (earlier_id,)).fetchone():
+                conn.execute("DELETE FROM recording_events WHERE transcription_id = ?", (later_id,))
+            else:
+                conn.execute("UPDATE recording_events SET transcription_id = ? WHERE transcription_id = ?",
+                             (earlier_id, later_id))
+
+            pins = [p for p in (early_pin, late_pin) if p is not None]
+            title = search_index.shown_title(early_title, early_audio)
+            conn.execute(
+                "UPDATE transcriptions SET audio_file = ?, title = ?, ended_at = ?, opened = 1, pin_position = ? "
+                "WHERE id = ?", (audio_file, title, late_ended, min(pins) if pins else None, earlier_id))
+            conn.execute("DELETE FROM transcriptions WHERE id = ?", (later_id,))
+            conn.execute("DELETE FROM search_titles WHERE rowid = ?", (later_id,))
+            search_index.index_title(conn, earlier_id, title, audio_file)
+        if note_version is not None:
+            self._announce_note(earlier_id, note_version, API_WRITER)
+            self._announce_note(later_id, None, API_WRITER)
+        log.info(f"MERGE transcription {later_id} into {earlier_id} from {offset:.3f} s")
+        return {"speakers": speakers, "audio_files": [early_audio, late_audio]}
+
+    @staticmethod
+    def _renumber_raw_labels(conn, earlier_id: int, later_id: int) -> None:
+        def number(label):
+            match = _RAW_LABEL.fullmatch(label or "")
+            return int(match.group(1)) if match else None
+
+        earlier = [number(r[0]) for r in conn.execute(
+            "SELECT DISTINCT speaker_raw FROM segments WHERE transcription_id = ?", (earlier_id,))]
+        later = sorted({n for (label,) in conn.execute(
+            "SELECT DISTINCT speaker_raw FROM segments WHERE transcription_id = ?", (later_id,))
+            if (n := number(label)) is not None})
+        first = max((n for n in earlier if n is not None), default=-1) + 1
+        renamed = {f"SPEAKER_{n:02d}": f"SPEAKER_{first + i:02d}" for i, n in enumerate(later)}
+        # Through a placeholder, so that one label renamed to another the part has is not renamed twice.
+        for old in renamed:
+            conn.execute("UPDATE segments SET speaker_raw = ? WHERE transcription_id = ? AND speaker_raw = ?",
+                         (f"\0{old}", later_id, old))
+        for old, new in renamed.items():
+            conn.execute("UPDATE segments SET speaker_raw = ? WHERE transcription_id = ? AND speaker_raw = ?",
+                         (new, later_id, f"\0{old}"))
+
+    @staticmethod
+    def _merge_matches(conn, earlier_id: int, later_id: int) -> None:
+        def read(db_id):
+            return {spk: {"score": score, "confirmed": bool(confirmed)} for spk, score, confirmed in conn.execute(
+                "SELECT speaker_id, score, confirmed FROM speaker_matches WHERE transcription_id = ?", (db_id,))}
+
+        earlier, later = read(earlier_id), read(later_id)
+        merged = {**later, **earlier}
+        for spk in earlier.keys() & later.keys():
+            a, b = earlier[spk], later[spk]
+            guesses = [m for m in (a, b) if is_possible_match(m)]
+            merged[spk] = (min(guesses, key=lambda m: m["score"]) if guesses else
+                           {"score": max(a["score"], b["score"]), "confirmed": a["confirmed"] or b["confirmed"]})
+        conn.execute("DELETE FROM speaker_matches WHERE transcription_id IN (?, ?)", (earlier_id, later_id))
+        conn.executemany(
+            "INSERT INTO speaker_matches (transcription_id, speaker_id, score, confirmed) VALUES (?, ?, ?, ?)",
+            [(earlier_id, spk, m["score"], int(m["confirmed"])) for spk, m in merged.items()])
+
+    def _merge_notes(self, conn, earlier_id: int, later_id: int) -> int | None:
+        """The notes of both as the earlier's, a new version; None without notes."""
+        notes = dict(conn.execute(
+            "SELECT transcription_id, content FROM notes WHERE transcription_id IN (?, ?)", (earlier_id, later_id)))
+        if not notes:
+            return None
+        docs = [json.loads(notes[i]) for i in (earlier_id, later_id) if i in notes]
+        content = docs[0] if len(docs) == 1 else {
+            **docs[0], "content": [*docs[0].get("content", []), {"type": "paragraph"}, *docs[1].get("content", [])]}
+        now = datetime.now().isoformat()
+        version = self._next_note_version(conn)
+        conn.execute("DELETE FROM notes WHERE transcription_id = ?", (later_id,))
+        conn.execute(
+            """INSERT INTO notes (transcription_id, content, created_at, updated_at, version, writer)
+               VALUES (?, ?, ?, ?, ?, ?)
+               ON CONFLICT(transcription_id) DO UPDATE
+               SET content = excluded.content, updated_at = excluded.updated_at,
+                   version = excluded.version, writer = excluded.writer""",
+            (earlier_id, json.dumps(content, ensure_ascii=False), now, now, version,
+             json.dumps(API_WRITER, ensure_ascii=False)))
+        search_index.index_note(conn, earlier_id, content)
+        search_index.index_note(conn, later_id, None)
+        return version
 
     # ── Calendar event ────────────────────────────────────────────────────────
 

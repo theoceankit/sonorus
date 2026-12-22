@@ -110,7 +110,7 @@ The user confirms a possible match (`POST /transcripts/{id}/possible-matches/{sp
 
 ### `recompute_or_remove(speaker_id)`
 
-After a recording or a segment is deleted, recomputes the speaker from what remains. With nothing left, an unnamed speaker is removed from memory entirely; a named one keeps their profile, so deleting a recording does not make the app forget a person. No-op for raw `SPEAKER_*` labels and the `UNASSIGNED` pseudo-id.
+After a recording or a segment is deleted, or two recordings are merged ([Recording merge](RecordingMerge.md)), recomputes the speaker from what remains. With nothing left, an unnamed speaker is removed from memory entirely; a named one keeps their profile, so deleting a recording does not make the app forget a person. No-op for raw `SPEAKER_*` labels and the `UNASSIGNED` pseudo-id.
 
 ---
 

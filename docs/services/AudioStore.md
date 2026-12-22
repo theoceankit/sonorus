@@ -16,6 +16,7 @@ All audio referenced by `transcriptions.audio_file` lives in `RECORDINGS_DIR` (`
 |---|---|
 | `sonorus-rec-<uuid>.wav` | Live recording, written by the capture service (older recordings made in the window may be `.webm`) |
 | `sonorus-import-<uuid>.<ext>` | Copy of an imported file; the extension is kept, lower-cased |
+| `sonorus-merged-<uuid>.flac` | Two recordings made one, their audio joined by `app/services/audio_merge.py` ([Recording merge](RecordingMerge.md)) |
 | `<audio file name>.levels` | The loudness of the audio for the player's waveform ([Waveform](Waveform.md)); goes wherever its audio goes |
 
 The user's original file is never modified or deleted.

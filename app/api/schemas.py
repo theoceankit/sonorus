@@ -138,6 +138,11 @@ class TranscriptIdsRequest(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=10000)
 
 
+class MergedRecording(BaseModel):
+    """The recording two became (POST /transcripts/merge): the earlier one's id."""
+    id: int
+
+
 class TranscriptsOpenedRequest(TranscriptIdsRequest):
     opened: bool
 
@@ -291,7 +296,7 @@ RefusalCode = Literal[
     "transcript_not_diarized", "note_version_conflict",
     "transcript_busy", "transcript_already_diarized", "transcript_without_language", "job_settings_fixed",
     "mic_permission_denied", "mic_permission_unanswered",
-    "pin_order_stale",
+    "pin_order_stale", "merge_needs_two", "merge_speakers_differ",
 ]
 
 HandleFormat = Literal["first.last", "f.last", "first.l"]
