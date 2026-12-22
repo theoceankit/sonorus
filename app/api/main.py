@@ -20,7 +20,7 @@ from app.api.dependencies import (
     get_transcription_queue,
 )
 from app.db.migrations import SchemaRefused, ensure_schema
-from app.lifeline import watch_lifeline
+from app.lifeline import take_stdin, watch_lifeline
 from app.mcp.endpoint import McpEndpoint
 from app.services.app_settings import MCP_ENABLED
 from app.services.audio_export import remove_orphan_exports
@@ -93,12 +93,12 @@ async def lifespan(app: FastAPI):
         CommitService(memory, storage).recompute_outdated_profiles()
     except Exception as exc:
         log.error(f"Recomputing voice profiles failed: {exc}")
+    if config.LIFELINE == "stdin":
+        watch_lifeline(take_stdin())  # before anything starts a child process
     queue.start_worker()
     mic_activity = get_mic_activity_service()
     if config.MIC_WATCH:
         mic_activity.start()
-    if config.LIFELINE == "stdin":
-        watch_lifeline(sys.stdin.buffer)
     device_warmup = warm_up_device()
     async with mcp_endpoint.running():
         yield
