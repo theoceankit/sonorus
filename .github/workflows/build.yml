@@ -56,8 +56,12 @@ jobs:
       - name: Collect licences
         run: node scripts/collect-licenses.js
 
+      # Signing opens the files of the bundle at once, past the default limit (EMFILE).
       - name: Build Electron app
-        run: npx electron-builder --mac --arm64 --publish never
+        run: |
+          ulimit -n 65536 2>/dev/null || ulimit -n "$(ulimit -Hn)"
+          echo "open files limit: $(ulimit -n)"
+          npx electron-builder --mac --arm64 --publish never
 
       - name: Check code signature
         run: node scripts/check-mac-signature.js dist

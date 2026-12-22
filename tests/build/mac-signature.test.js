@@ -125,3 +125,14 @@ test('the usage descriptions must be in the built Info.plist', () => {
   const full = info.replace('</dict>', '<key>NSAudioCaptureUsageDescription</key>\n<string>…</string>\n</dict>')
   assert.deepEqual(missingInfoKeys(full, REQUIRED_INFO_KEYS), [])
 })
+
+// Signing walks every file of the app bundle at once; the bundled tzdata alone has
+// some 600 files, past the runner's default limit of open files (EMFILE).
+test('build-mac raises the limit of open files before electron-builder signs the app', () => {
+  const build = read('.github/workflows/build.yml')
+  const mac = build.slice(build.indexOf('build-mac:'), build.indexOf('build-win:'))
+  const limit = mac.indexOf('ulimit -n')
+  assert.ok(limit > 0, 'build-mac does not raise the limit of open files')
+  const step = mac.slice(limit, mac.indexOf('electron-builder --mac'))
+  assert.ok(step.length > 0 && !step.includes('- name:'), 'the limit must be raised in the step that runs electron-builder')
+})
