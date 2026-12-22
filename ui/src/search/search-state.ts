@@ -57,13 +57,14 @@ function hitSpeaker(hit: SearchHit, known: readonly Speaker[]) {
 
 // A recording of the answer as the panel shows it: dates and times written as the
 // app writes them, speakers with their colour and photo.
-export function panelRecording(recording: SearchRecording, known: readonly Speaker[]): PanelRecording {
+export function panelRecording(recording: SearchRecording, known: readonly Speaker[], folders?: ReadonlyMap<number, string>): PanelRecording {
   return {
     id: recording.recording_id,
     key: recordingKey(recording.recording_id),
     title: recording.title,
     date: formatDay(recording.created_at.slice(0, 10)),
     duration: formatDuration(recording.duration_sec),
+    folder: folders?.get(recording.recording_id),
     hitCount: recording.hit_count,
     hits: recording.hits.map((hit, index) => ({
       key: hitKey(recording.recording_id, index),
@@ -99,14 +100,15 @@ export interface SearchStatus {
 }
 
 // What the panel shows: the hint under two characters, then the first answer, its
-// refusal or its failure, then the recordings with what comes after them.
-export function panelState(status: SearchStatus, known: readonly Speaker[]): SearchPanelState {
+// refusal or its failure, then the recordings with what comes after them. folders: the
+// name of the folder of each recording in one.
+export function panelState(status: SearchStatus, known: readonly Speaker[], folders?: ReadonlyMap<number, string>): SearchPanelState {
   if (status.query.trim().length < MIN_QUERY && !status.filtered) return { status: 'hint' }
   if (status.error && !status.nextPageError) {
     return status.error instanceof ApiError && status.error.status === 400 ? { status: 'refused', message: status.error.message } : { status: 'failed' }
   }
   if (!status.pages) return status.pending ? { status: 'loading' } : { status: 'hint' }
-  const recordings = status.pages.flatMap(page => page.recordings.map(recording => panelRecording(recording, known)))
+  const recordings = status.pages.flatMap(page => page.recordings.map(recording => panelRecording(recording, known, folders)))
   if (recordings.length === 0) return { status: 'empty' }
   const more = status.fetchingNextPage ? 'loading' : status.nextPageError ? 'failed' : status.hasNextPage ? 'idle' : 'none'
   return { status: 'results', recordings, more }

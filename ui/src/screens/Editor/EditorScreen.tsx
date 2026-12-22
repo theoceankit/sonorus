@@ -4,15 +4,16 @@ import { flushSync } from 'react-dom'
 import { useApi } from '../../api/ApiProvider'
 import type { Note, NoteOwner, TranscriptListItem } from '../../api/types'
 import { pinnedIdsOf } from '../../api/pins'
-import { queryKeys, useMergeRecordings, useMergingIds, useQueue, useReorderPinned, useSetOpened, useSetPinned, useSpeakers, useTranscripts, useUpdateTranscriptTitle } from '../../api/queries'
-import { MenuAction, MenuDivider } from '../../components/Menu/Menu'
+import { queryKeys, useMergeRecordings, useFolders, useMergingIds, useQueue, useReorderPinned, useSetOpened, useSetPinned, useSpeakers, useTranscripts, useUpdateTranscriptTitle } from '../../api/queries'
+import { IconButton } from '../../components/IconButton/IconButton'
+import { MenuAction, MenuDivider, MenuSub } from '../../components/Menu/Menu'
 import { PanelResizer } from '../../components/PanelResizer/PanelResizer'
-import { Sidebar, type SidebarRecording, type SidebarSection, type SidebarSlotState } from '../../components/Sidebar/Sidebar'
+import { Sidebar, type SidebarFolder, type SidebarRecording, type SidebarSection, type SidebarSlotState } from '../../components/Sidebar/Sidebar'
 import { stillListed } from '../../components/Sidebar/multi-select'
 import { toast } from '../../components/Toast/toast-store'
 import { TitlebarSearch, type SearchTarget } from '../../search/TitlebarSearch'
 import { Titlebar } from '../../components/Titlebar/Titlebar'
-import { returnFocus } from '../../components/Tooltip/Tooltip'
+import { returnFocus, Tooltip } from '../../components/Tooltip/Tooltip'
 import { prefersReducedMotion, useLingering } from '../../presence'
 import { cx } from '../../styles/cx'
 import { createKeyStore } from '../../media/active-segment'
@@ -21,7 +22,7 @@ import { ImportDialog } from '../Home/ImportDialog'
 import { NewRecordingDialog } from '../Home/NewRecordingDialog'
 import { StopRecordingDialog } from '../../recording/StopRecordingDialog'
 import type { WindowIntent } from '../../platform/electron-api'
-import { savedCollapsed, settingsStore, useCollapsedSections, useFirstDayOfWeek, useNotesInCentre, useSavedInspectorWidth, useSavedSidebarWidth } from '../../platform/settings'
+import { savedCollapsed, settingsStore, useCollapsedSections, useExpandedFolders, useFirstDayOfWeek, useNotesInCentre, useSavedInspectorWidth, useSavedSidebarWidth } from '../../platform/settings'
 import { MOVE_DURATION } from '../../styles/motion'
 import { useWindowIntent } from '../../platform/window-intent'
 import { pickRecording, useRecentRecordings } from '../Home/last-opened'
@@ -44,7 +45,8 @@ import { useNotesSaver } from './useNotesSaver'
 import { EditorPlayer, useTranscriptPlayback } from './EditorPlayer'
 import { InspectorPanel } from './InspectorPanel'
 import { INITIAL_PANELS, shownInspectorWidth, shownSidebarWidth, togglePanel, visiblePanels, type Panel } from './panels'
-import { goneFromList, groupRecordings, leftList, mergeOrder, mergeRefusal, placeJobs, stackSpeakers } from './recordings'
+import { goneFromList, groupRecordings, leftList, mergeOrder, mergeRefusal, placeJobs, shownRows, stackSpeakers, type ListRow } from './recordings'
+import { expandFolder, RecordingFolderOptions, useFolderActions, useMoveRecordings, useSortedFolders } from './folders'
 import { useEscapeClose } from './escape-close'
 import { useIdentifySpeakersOf } from './identify-speakers'
 import { TranscribeAgain } from './TranscribeAgainDialog'
@@ -110,6 +112,8 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
   const queries = useQueryClient()
   const transcripts = useTranscripts()
   const speakers = useSpeakers()
+  const folders = useFolders()
+  const sortedFolders = useSortedFolders()
   const [selection, select] = useReducer(selectionReducer, initialSelectedId, initialSelection)
   const { recordingId: selectedId, jobId } = selection
   const shownId = shownRecording(selection)
@@ -264,6 +268,10 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
   }, [transcripts.data])
   const mergeRef = useRef<(recordings: [RecordingToMerge, RecordingToMerge]) => void>(() => {})
 
+  const { newFolder, renameFolder, deleteFolder, dialogs: folderDialogs } = useFolderActions()
+  const moveToFolder = useMoveRecordings()
+  const [renamingFolderId, setRenamingFolderId] = useState<number | null>(null)
+
   // The menu of a recording in the sidebar, or of the recordings selected there. A right
   // click does not open it. With one new among them, all are marked read. Identify
   // speakers is there when none of them has speakers and each has speech, as in More.
@@ -292,6 +300,9 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
         >
           {anyUnpinned ? 'Pin' : 'Unpin'}
         </MenuAction>
+        <MenuSub icon="folder" label="Move to folder">
+          <RecordingFolderOptions ids={recordings.map(recording => recording.id)} onNewFolder={newFolder} />
+        </MenuSub>
         <MenuDivider />
         <MenuAction icon="retry" onSelect={() => setToTranscribeAgain(recordings)}>Transcribe again</MenuAction>
         {withoutSpeakers && (
@@ -311,7 +322,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
         </MenuAction>
       </>
     )
-  }, [setOpened, setPinned, transcripts.data, identifySpeakers, askMerge])
+  }, [setOpened, setPinned, transcripts.data, identifySpeakers, askMerge, newFolder])
   const renameDone = (id: number, typed: string | null) => {
     setRenamingId(null)
     const current = transcripts.data?.find(item => item.id === id)?.title ?? ''
@@ -526,17 +537,21 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
     }
   }
   const placed = useMemo(() => {
-    if (!transcripts.data || !speakers.data) return []
-    return placeJobs(groupRecordings(transcripts.data, api.now(), { firstDay, pinnedIds }), queueRows.jobs)
-  }, [api, transcripts.data, speakers.data, pinnedIds, firstDay, queueRows.jobs])
+    if (!transcripts.data || !speakers.data || !folders.data) return []
+    return placeJobs(groupRecordings(transcripts.data, api.now(), { firstDay, pinnedIds, folders: sortedFolders }), queueRows.jobs)
+  }, [api, transcripts.data, speakers.data, folders.data, sortedFolders, pinnedIds, firstDay, queueRows.jobs])
   const known = speakers.data
-  const sections: SidebarSection[] = placed.map(({ title, rows }) => ({
-    title,
-    reorderable: title === 'Pinned',
-    rows: rows.map(row => (row.kind === 'job'
-      ? { kind: 'slot' as const, key: row.job.id, selectable: true, row: (state: SidebarSlotState) => queueRows.rowOf(row.job, state) }
-      : { id: row.item.id, title: row.item.title, speakers: stackSpeakers(row.item.speakers, known ?? []), isNew: !row.item.opened })),
-  }))
+  const expandedFolders = useExpandedFolders()
+  const sidebarRow = (row: ListRow) => (row.kind === 'job'
+    ? { kind: 'slot' as const, key: row.job.id, selectable: true, row: (state: SidebarSlotState) => queueRows.rowOf(row.job, state) }
+    : { id: row.item.id, title: row.item.title, speakers: stackSpeakers(row.item.speakers, known ?? []), isNew: !row.item.opened, folderId: row.item.folder_id })
+  const sections: SidebarSection[] = placed.map(({ title, rows, folders: placedFolders }) => (placedFolders
+    ? {
+      title,
+      action: <Tooltip text="New folder"><IconButton size="xs" icon="add" label="New folder" onClick={() => newFolder([])} /></Tooltip>,
+      rows: placedFolders.map(({ folder, rows: inside }): SidebarFolder => ({ kind: 'folder', ...folder, expanded: expandedFolders.includes(folder.id), rows: inside.map(sidebarRow) })),
+    }
+    : { title, reorderable: title === 'Pinned', rows: rows.map(sidebarRow) }))
   // The job the centre shows, picked or of the open recording: the player follows it while it runs.
   const centreJobId = livePage ? null : jobId ?? (selectedId === null ? null : selectedQueueRow)
   // The sections the user folded, kept in the settings; the rows of a folded one cannot be selected.
@@ -545,7 +560,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
     const others = savedCollapsed(settingsStore().current()?.collapsedSections).filter(other => other !== title)
     void settingsStore().patch({ collapsedSections: fold ? [...others, title] : others })
   }, [])
-  // A recording opened in a folded section, from search, Back or a toast, unfolds it,
+  // A recording opened in a folded section or folder, from search, Back or a toast, unfolds it,
   // once: as soon as the list has it, which may be later than it opens.
   const lastShown = useRef<number | null | undefined>(undefined)
   const unfoldFor = useRef<number | null>(null)
@@ -556,20 +571,27 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
     }
     const id = unfoldFor.current
     if (id === null || settingsStore().current() === null) return
-    const section = placed.find(({ rows }) => rows.some(row => (row.kind === 'recording' ? row.item.id : row.job.transcript_id) === id))
+    const holds = ({ rows }: { rows: ListRow[] }) => rows.some(row => (row.kind === 'recording' ? row.item.id : row.job.transcript_id) === id)
+    const folder = placed.flatMap(section => section.folders ?? []).find(holds)?.folder
+    const section = placed.find(other => holds(other) || (folder !== undefined && other.folders !== undefined))
     if (!section) return
     unfoldFor.current = null
     if (collapsed.includes(section.title)) collapse(section.title, false)
-  }, [shownId, placed, collapsed, collapse])
-  const listOrder = useMemo(() => placed.flatMap(section => (collapsed.includes(section.title) ? [] : section.rows.flatMap(row => (row.kind === 'recording' ? [row.item.id] : [])))), [placed, collapsed])
-  const selectedIds = picked === null ? undefined : stillListed(listOrder, picked)
+    if (folder && !expandedFolders.includes(folder.id)) expandFolder(folder.id, true)
+  }, [shownId, placed, collapsed, collapse, expandedFolders])
+  const listOrder = useMemo(() => placed.flatMap(section => (collapsed.includes(section.title) ? [] : shownRows(section, expandedFolders).flatMap(row => (row.kind === 'recording' ? [row.item.id] : [])))), [placed, collapsed, expandedFolders])
+  const listedPicks = picked === null ? null : stillListed(listOrder, picked)
+  const selectedIds = listedPicks ?? undefined
+  // Those selected all went into a folded folder: the open row is selected alone again.
+  const picksGone = !!picked?.length && listedPicks?.length === 0
+  useEffect(() => { if (picksGone) setPicked(null) }, [picksGone])
   // Back to the open one alone is no selection of its own: Escape then closes it.
   const changeSelection = useCallback((ids: number[] | null) => {
     setPicked(ids !== null && ids.length === 1 && ids[0] === shownId ? null : ids)
   }, [shownId])
   // The jobs selected, of the sections not folded, without those gone from the queue: once
   // all of them went (removed, done), the open row is selected alone again.
-  const jobOrder = useMemo(() => placed.flatMap(section => (collapsed.includes(section.title) ? [] : section.rows.flatMap(row => (row.kind === 'job' ? [row.job.id] : [])))), [placed, collapsed])
+  const jobOrder = useMemo(() => placed.flatMap(section => (collapsed.includes(section.title) ? [] : shownRows(section, expandedFolders).flatMap(row => (row.kind === 'job' ? [row.job.id] : [])))), [placed, collapsed, expandedFolders])
   const listedJobs = pickedJobs === null ? [] : stillListed(jobOrder, pickedJobs)
   const selectedJobIds = listedJobs.length === 0 ? undefined : listedJobs
   const changeJobSelection = useCallback((ids: string[] | null) => {
@@ -631,11 +653,11 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
       if (empty) return <EmptyState onOpenSettings={() => settingsDialog.open('models')} />
       return (
         <div data-swap="transcript" className={styles.swapItem}>
-          <TranscriptPanel transcriptId={selectedId} playback={playback} highlight={highlight} onShowAllSpeakers={showAllSpeakers} onDelete={deleteOne} onQuote={onQuote} />
+          <TranscriptPanel transcriptId={selectedId} playback={playback} highlight={highlight} onShowAllSpeakers={showAllSpeakers} onDelete={deleteOne} onQuote={onQuote} onNewFolder={newFolder} />
         </div>
       )
     },
-    [transcript, jobId, livePage, clearJob, empty, selectedId, playback, highlight, showAllSpeakers, settingsDialog, onQuote, noteInCentre, noteOwner, shownTitle, notesSaver, noteTime, onSwap, deleteOne, quoting, quoted],
+    [transcript, jobId, livePage, clearJob, empty, selectedId, playback, highlight, showAllSpeakers, settingsDialog, onQuote, noteInCentre, noteOwner, shownTitle, notesSaver, noteTime, onSwap, deleteOne, quoting, quoted, newFolder],
   )
   // The second tab of the right panel: the note, or with the note in the centre the
   // transcript, or what stands for it before there is one.
@@ -673,8 +695,8 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
         : undefined
 
   // A refresh that fails leaves what was loaded on the screen.
-  const failed = (transcripts.isError && !transcripts.data) || (speakers.isError && !speakers.data)
-  const ready = transcripts.data && speakers.data
+  const failed = (transcripts.isError && !transcripts.data) || (speakers.isError && !speakers.data) || (folders.isError && !folders.data)
+  const ready = transcripts.data && speakers.data && folders.data
 
   return (
     <div ref={element} className={styles.screen}>
@@ -718,10 +740,25 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
               onMove={movePinned}
               onMerge={(id, targetId) => askMerge([id, targetId])}
               mergingIds={mergingIds}
+              onFolderExpandedChange={expandFolder}
+              folderMenu={folder => (
+                <>
+                  <MenuAction icon="edit" onSelect={() => setRenamingFolderId(folder.id)}>Rename</MenuAction>
+                  <MenuDivider />
+                  <MenuAction icon="delete" onSelect={() => deleteFolder(folder)}>Delete folder</MenuAction>
+                </>
+              )}
+              renamingFolderId={renamingFolderId}
+              onFolderRenameDone={(id, typed) => {
+                setRenamingFolderId(null)
+                renameFolder(id, typed)
+              }}
+              onMoveToFolder={(ids, folderId) => { void moveToFolder(ids, folderId) }}
               top={<LiveRecordingSection selected={livePage} onOpen={showRecording} />}
               onRetry={() => {
                 if (transcripts.isError) transcripts.refetch()
                 if (speakers.isError) speakers.refetch()
+                if (folders.isError) folders.refetch()
               }}
             />
           </div>
@@ -780,6 +817,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
       <ImportDialog {...newTranscription.importer} />
       <StopRecordingDialog open={askStop} onClose={closeAskStop} />
       {queueRows.dialogs}
+      {folderDialogs}
       {speakersWindow.value && (
         <SpeakersDialog
           key={speakersWindow.key}

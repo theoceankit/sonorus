@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { OverlayProvider } from '../../OverlayProvider'
+import { MenuAction } from '../Menu/Menu'
 import { TranscriptHeader } from './TranscriptHeader'
 import headerCss from './TranscriptHeader.module.css?raw'
 
@@ -20,9 +21,15 @@ test('shows the title, the date and the language', () => {
   expect(screen.getByText('English')).toBeTruthy()
 })
 
-test('the folder is there, and is not there yet', () => {
-  setup()
-  expect(screen.getByRole('button', { name: 'No folder' }).dataset.notImplemented).toBe('transcript.folder')
+test('over the title is the folder it is in, or that it is in none, with a menu', async () => {
+  setup({ folder: 'Acme', folderMenu: <MenuAction>New folder</MenuAction> })
+  await userEvent.click(screen.getByRole('button', { name: 'Folder: Acme' }))
+  expect(await screen.findByRole('menuitem', { name: 'New folder' })).toBeTruthy()
+})
+
+test('in no folder it says so', () => {
+  setup({ folder: null, folderMenu: <MenuAction>New folder</MenuAction> })
+  expect(screen.getByRole('button', { name: 'No folder' })).toBeTruthy()
 })
 
 test('the title shows it can be pressed with a layer, and no tooltip', async () => {

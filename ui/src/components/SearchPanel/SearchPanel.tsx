@@ -36,6 +36,8 @@ export interface PanelRecording {
   title: string
   date: string
   duration: string
+  // The name of the folder it is in.
+  folder?: string
   hitCount: number
   hits: readonly PanelHit[]
 }
@@ -167,6 +169,7 @@ export function SearchPanel({
               title={recording.title}
               date={recording.date}
               duration={recording.duration}
+              folder={recording.folder}
               hitCount={recording.hitCount}
               active={recording.key === activeHit}
               nameTooltip={arrowRow.slot(recording.key === activeHit)}
@@ -182,6 +185,7 @@ export function SearchPanel({
               title={recording.title}
               date={recording.date}
               duration={recording.duration}
+              folder={recording.folder}
               hitCount={recording.hitCount}
             >
               {recording.hits.map(hit => (

@@ -53,6 +53,11 @@ describe('a recording in the panel', () => {
     expect(shown).toMatchObject({ id: 7, title: 'Weekly sync', date: '4 Oct 2026', duration: '52:10', hitCount: 5 })
   })
 
+  it('names the folder it is in', () => {
+    expect(shown.folder).toBeUndefined()
+    expect(panelRecording(RECORDING, [], new Map([[7, 'Acme']])).folder).toBe('Acme')
+  })
+
   it('gives each hit a key, its time and its speaker as the editor shows them', () => {
     expect(shown.hits.map(hit => [hit.key, hit.kind, hit.time, hit.speaker])).toEqual([
       [hitKey(7, 0), 'title', undefined, undefined],

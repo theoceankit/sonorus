@@ -4,7 +4,7 @@ import { useState, type ReactElement } from 'react'
 import { expect, test, vi } from 'vitest'
 import { OverlayProvider } from '../../OverlayProvider'
 import { MenuAction } from '../Menu/Menu'
-import { Sidebar, type SidebarRecording, type SidebarSection, type SidebarSlot } from './Sidebar'
+import { Sidebar, type SidebarFolder, type SidebarRecording, type SidebarSection, type SidebarSlot } from './Sidebar'
 
 // Titles cut to fit show in tooltips, which need the provider of the app.
 const render = (ui: ReactElement) => renderBare(ui, { wrapper: OverlayProvider })
@@ -905,4 +905,125 @@ test('a row flying past its section is not cut by the box its section folds in',
   render(<Sidebar sections={AFTER_PIN} collapsed={[]} onCollapsedChange={vi.fn()} />)
   const box = document.querySelector('[data-flight="rec:4"]')!.closest('ul')!.parentElement!.parentElement!
   expect(box.dataset.unclipped).toBe('')
+})
+
+// ── Folders ──────────────────────────────────────────────────────────────────
+
+const folder = (id: number, name: string, expanded: boolean, rows: SidebarFolder['rows']): SidebarFolder => ({ kind: 'folder', id, name, expanded, rows })
+const inFolder = (id: number, title: string, folderId: number) => ({ ...recording(id, title), folderId })
+const withFolders = (acmeOpen: boolean, acme = [inFolder(1, 'Kick-off', 7), inFolder(2, 'Customer call', 7)], loose = [recording(4, 'Old notes'), recording(5, 'Older notes')]): SidebarSection[] => [
+  { title: 'Folders', rows: [folder(7, 'Acme', acmeOpen, acme), folder(8, 'Hiring', false, [])] },
+  { title: 'Earlier', rows: loose },
+]
+const rowNamed = (name: RegExp) => screen.getByRole('button', { name })
+
+test('a click on a folder unfolds it or folds it; its recordings show only unfolded', async () => {
+  const onExpanded = vi.fn()
+  const { rerender } = render(<Sidebar sections={withFolders(false)} onFolderExpandedChange={onExpanded} />)
+  expect(screen.queryByRole('button', { name: /Kick-off/ })).toBeNull()
+  await userEvent.click(rowNamed(/^Acme/))
+  expect(onExpanded).toHaveBeenLastCalledWith(7, true)
+  rerender(<Sidebar sections={withFolders(true)} onFolderExpandedChange={onExpanded} />)
+  expect(within(screen.getByRole('list', { name: 'Acme' })).getAllByRole('button')).toHaveLength(2)
+  await userEvent.click(rowNamed(/^Acme/))
+  expect(onExpanded).toHaveBeenLastCalledWith(7, false)
+})
+
+test('the arrows go through a folder and its recordings; Left and Right fold, unfold and go to it', async () => {
+  const onExpanded = vi.fn()
+  render(<Sidebar sections={withFolders(true)} onFolderExpandedChange={onExpanded} />)
+  rowNamed(/^Acme/).focus()
+  await userEvent.keyboard('{ArrowDown}{ArrowDown}')
+  expect(document.activeElement).toBe(rowNamed(/Customer call/))
+  await userEvent.keyboard('{ArrowLeft}')
+  expect(document.activeElement).toBe(rowNamed(/^Acme/))
+  await userEvent.keyboard('{ArrowRight}')
+  expect(onExpanded).not.toHaveBeenCalled()
+  await userEvent.keyboard('{ArrowLeft}')
+  expect(onExpanded).toHaveBeenCalledExactlyOnceWith(7, false)
+  await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}')
+  expect(document.activeElement).toBe(rowNamed(/^Hiring/))
+  expect(onExpanded).toHaveBeenLastCalledWith(8, true)
+})
+
+test('Ctrl or Cmd with A takes the recordings of unfolded folders alone, and folding takes them out', async () => {
+  const onSelectionChange = vi.fn()
+  const { rerender } = render(<Sidebar sections={withFolders(true)} onSelectionChange={onSelectionChange} />)
+  rowNamed(/Old notes/).focus()
+  fireEvent.keyDown(rowNamed(/Old notes/), { key: 'a', ctrlKey: true })
+  expect(onSelectionChange).toHaveBeenLastCalledWith([1, 2, 4, 5])
+  rerender(<Sidebar sections={withFolders(true)} onSelectionChange={onSelectionChange} selectedIds={[1, 4]} />)
+  await userEvent.click(rowNamed(/^Acme/))
+  expect(onSelectionChange).toHaveBeenLastCalledWith([4])
+  rerender(<Sidebar sections={withFolders(false)} onSelectionChange={onSelectionChange} />)
+  fireEvent.keyDown(rowNamed(/Old notes/), { key: 'a', ctrlKey: true })
+  expect(onSelectionChange).toHaveBeenLastCalledWith([4, 5])
+})
+
+const dropOn = (from: RegExp, to: RegExp) => {
+  const transfer = dataTransfer()
+  fireEvent.dragStart(rowNamed(from), { dataTransfer: transfer })
+  const taken = !fireEvent.dragOver(rowNamed(to), { dataTransfer: transfer })
+  fireEvent.drop(rowNamed(to), { dataTransfer: transfer })
+  return taken
+}
+
+test('a recording drops on a folder; the row is not left pale, though it gets no dragend', () => {
+  const onMoveToFolder = vi.fn()
+  render(<Sidebar sections={withFolders(false)} onMoveToFolder={onMoveToFolder} />)
+  const before = rowNamed(/Old notes/).className
+  expect(dropOn(/Old notes/, /^Acme/)).toBe(true)
+  expect(onMoveToFolder).toHaveBeenCalledExactlyOnceWith([4], 7)
+  expect(rowNamed(/Old notes/).className).toBe(before)
+})
+
+test('all those selected go with the one dragged; one outside the selection goes alone', () => {
+  const onMoveToFolder = vi.fn()
+  render(<Sidebar sections={withFolders(true)} onSelectionChange={vi.fn()} selectedIds={[1, 4]} onMoveToFolder={onMoveToFolder} />)
+  dropOn(/Old notes/, /^Hiring/)
+  expect(onMoveToFolder).toHaveBeenLastCalledWith([1, 4], 8)
+  dropOn(/Older notes/, /^Hiring/)
+  expect(onMoveToFolder).toHaveBeenLastCalledWith([5], 8)
+})
+
+test('a folder takes neither its own recording nor files from outside', () => {
+  const onMoveToFolder = vi.fn()
+  render(<Sidebar sections={withFolders(true)} onMoveToFolder={onMoveToFolder} />)
+  expect(dropOn(/Kick-off/, /^Acme/)).toBe(false)
+  expect(fireEvent.dragOver(rowNamed(/^Acme/), { dataTransfer: dataTransfer(true) })).toBe(true)
+  expect(onMoveToFolder).not.toHaveBeenCalled()
+})
+
+test('a recording of a folder still merges with another', () => {
+  const onMerge = vi.fn()
+  render(<Sidebar sections={withFolders(true)} onMoveToFolder={vi.fn()} onMerge={onMerge} />)
+  dropOn(/Kick-off/, /Customer call/)
+  expect(onMerge).toHaveBeenCalledExactlyOnceWith(1, 2)
+})
+
+test('a folded folder with the open recording, or with the job over it, is lit', () => {
+  const litClass = (ui: ReactElement) => {
+    const { unmount } = render(ui)
+    const name = rowNamed(/^Acme/).className
+    unmount()
+    return name
+  }
+  const plain = litClass(<Sidebar sections={withFolders(false)} currentId={4} />)
+  const lit = litClass(<Sidebar sections={withFolders(false)} currentId={2} />)
+  expect(lit).not.toBe(plain)
+  const jobs: SidebarSection[] = [{ title: 'Folders', rows: [folder(7, 'Acme', false, [slot('j', 'Job')])] }]
+  expect(litClass(<Sidebar sections={jobs} currentId={4} currentSlotKey="j" />)).toBe(lit)
+})
+
+test('a recording put into an unfolded folder flies there; into a folded one it leaves', () => {
+  const restore = withLayout()
+  const acme = [inFolder(1, 'Kick-off', 7), inFolder(2, 'Customer call', 7)]
+  const { rerender, unmount } = render(<Sidebar sections={withFolders(true)} />)
+  rerender(<Sidebar sections={withFolders(true, [...acme, inFolder(4, 'Old notes', 7)], [recording(5, 'Older notes')])} />)
+  expect(flying()).toContain('rec:4 fly raised')
+  unmount()
+  const folded = render(<Sidebar sections={withFolders(false)} />)
+  folded.rerender(<Sidebar sections={withFolders(false, [...acme, inFolder(4, 'Old notes', 7)], [recording(5, 'Older notes')])} />)
+  expect(flying()).toEqual(['rec:5 fly'])
+  restore()
 })

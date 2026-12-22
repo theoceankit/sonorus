@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { TRANSCRIPTS, SPEAKERS, SPEAKER_IDS, FIXTURE_NOW, QUEUE_JOB, WEEKLY_SYNC_ID } from '../../api/fixtures/data'
 import type { QueueJob, Speaker, TranscriptListItem } from '../../api/types'
-import { deleteRecordingPrompt, deleteRecordingsPrompt, mergeOrder, mergeRecordingsPrompt, mergeRefusal, goneFromList, groupRecordings, leftList, placeJobs, stackSpeakers, startOfWeek } from './recordings'
+import { deleteRecordingPrompt, deleteRecordingsPrompt, mergeOrder, mergeRecordingsPrompt, mergeRefusal, goneFromList, groupRecordings, leftList, placeJobs, shownRows, stackSpeakers, startOfWeek } from './recordings'
 
 const item = (id: number, created_at: string, speakers: string[] = []): TranscriptListItem => ({
   id, created_at, speakers, title: `Recording ${id}`, status: 'done', opened: true, has_note: false, edited_segments: 0, diarized: true, has_speech: true, language: 'en', section: '', duration: '',
@@ -77,6 +77,41 @@ test('a pinned id that is not in the list is ignored', () => {
 
 test('nothing pinned by default', () => {
   expect(titles(groupRecordings([item(1, '2026-10-05T10:00:00')], NOW, { firstDay: MONDAY }))).toEqual([['This week', [1]]])
+})
+
+describe('folders', () => {
+  const FOLDERS = [{ id: 7, name: 'Acme' }, { id: 8, name: 'Hiring' }]
+  const inFolder = (id: number, folder_id: number | null, created_at = '2026-10-05T10:00:00') => ({ ...item(id, created_at), folder_id })
+  const placed = (items: TranscriptListItem[], pinnedIds: number[] = [], jobs: QueueJob[] = []) =>
+    placeJobs(groupRecordings(items, NOW, { firstDay: MONDAY, pinnedIds, folders: FOLDERS }), jobs)
+  const shape = (sections: ReturnType<typeof placed>) => {
+    const ids = (rows: (typeof sections)[number]['rows']) => rows.map(row => (row.kind === 'job' ? row.job.id : row.item.id))
+    return sections.map(({ title, rows, folders }) => [title, folders ? folders.map(({ folder, rows: inside }) => [folder.name, ids(inside)]) : ids(rows)])
+  }
+
+  test('stand between Pinned and This week, empty ones too, with recordings listed nowhere else', () => {
+    expect(shape(placed([inFolder(1, 7), inFolder(2, null), inFolder(3, 7, '2026-01-01T10:00:00'), inFolder(4, 7)], [4]))).toEqual([
+      ['Pinned', [4]], ['Folders', [['Acme', [1, 3]], ['Hiring', []]]], ['This week', [2]],
+    ])
+  })
+
+  test('a recording of a folder not known is listed by its date', () => {
+    expect(shape(placed([inFolder(1, 99)]))).toEqual([['Folders', [['Acme', []], ['Hiring', []]]], ['This week', [1]]])
+  })
+
+  test('a job takes the place of its recording in a folder; a new file stands in This week, after Folders', () => {
+    const again = { ...QUEUE_JOB, id: 'again', transcript_id: 1 }
+    const fresh = { ...QUEUE_JOB, id: 'fresh', transcript_id: null }
+    expect(shape(placed([inFolder(1, 7), inFolder(2, 7)], [2], [again, fresh]))).toEqual([
+      ['Pinned', [2]], ['Folders', [['Acme', ['again']], ['Hiring', []]]], ['This week', ['fresh']],
+    ])
+  })
+
+  test('the rows of unfolded folders alone are seen', () => {
+    const [folders] = placed([inFolder(1, 7), inFolder(2, 8)])
+    expect(shownRows(folders, [])).toEqual([])
+    expect(shownRows(folders, [8]).map(row => row.kind === 'recording' && row.item.id)).toEqual([2])
+  })
 })
 
 describe('startOfWeek', () => {

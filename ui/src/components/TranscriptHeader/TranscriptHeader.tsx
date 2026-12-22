@@ -1,7 +1,6 @@
 import * as Popover from '@radix-ui/react-popover'
 import { useRef, useState, type ComponentPropsWithRef, type ReactNode } from 'react'
 import type { RecordingEvent } from '../../api/types'
-import { markNotImplemented } from '../../not-implemented'
 import { cx } from '../../styles/cx'
 import { EventPopover } from '../EventPopover/EventPopover'
 import { ExportSheet, type ExportSheetProps } from '../ExportSheet/ExportSheet'
@@ -146,27 +145,20 @@ export function TranscriptHeader({
   return (
     <header className={cx(styles.header, className)} {...props}>
       <div className={styles.topRow}>
-        {folderMenu
-          ? (
-            <Menu
-              trigger={(
-                <Tooltip text={folder ?? ''} placement="below" whenCut>
-                  <button type="button" className={styles.folder} aria-label={folder ? `Folder: ${folder}` : undefined}>
-                    <Icon name="folder" />
-                    <span className={styles.folderName}>{folder ?? 'No folder'}</span>
-                  </button>
-                </Tooltip>
-              )}
-            >
-              {folderMenu}
-            </Menu>
-          )
-          : (
-            <button type="button" className={styles.folder} {...markNotImplemented('transcript.folder')}>
-              <Icon name="folder" />
-              No folder
-            </button>
-          )}
+        {folderMenu && (
+          <Menu
+            trigger={(
+              <Tooltip text={folder ?? ''} placement="below" whenCut>
+                <button type="button" className={styles.folder} aria-label={folder ? `Folder: ${folder}` : undefined}>
+                  <Icon name="folder" />
+                  <span className={styles.folderName}>{folder ?? 'No folder'}</span>
+                </button>
+              </Tooltip>
+            )}
+          >
+            {folderMenu}
+          </Menu>
+        )}
         <Actions {...actions} />
       </div>
       <div className={styles.titleRow}>

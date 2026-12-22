@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { createPortal } from 'react-dom'
 import {
   useAddHighlight, useDeleteHighlight, useDeleteSegment, useHighlightComment, useHighlights, useMarkOpened, useNote, useRemoveHighlightWords, useSpeakers, useTranscript,
-  useJobText, useMergingIds, useQueue, useTranscriptJob, useTranscripts, useUpdateSegmentText, useUpdateTranscriptTitle, useSetPinned,
+  useJobText, useMergingIds, useQueue, useFolders, useTranscriptJob, useTranscripts, useUpdateSegmentText, useUpdateTranscriptTitle, useSetPinned,
 } from '../../api/queries'
 import { effectiveSpeaker, type Highlight, type HighlightPoint, type Speaker, type Transcript } from '../../api/types'
 import { touchesHighlight, wordIndex } from '../../api/highlight-words'
@@ -30,6 +30,7 @@ import type { RecordingToDelete } from './DeleteRecordingDialog'
 import { selectionQuotes } from './quotes'
 import { createMarksStore, paragraphMarks, selectionWords } from './highlight-selection'
 import { useKeepRowInPlace } from './useKeepRowInPlace'
+import { RecordingFolderOptions } from './folders'
 import { useRecordingEvent } from './useRecordingEvent'
 import { useAudioExport, useTranscriptExport } from './useTranscriptExport'
 import { exportChoices, exportSettingsPatch } from './export-settings'
@@ -62,6 +63,8 @@ interface TranscriptPanelProps {
   // Opens the list of all speakers for this turn or paragraph.
   onShowAllSpeakers?: (target: SpeakerMenuTarget) => void
   onDelete?: (recording: RecordingToDelete) => void
+  // New folder over the title: the window for it, with the recording that goes into it.
+  onNewFolder?: (ids: number[]) => void
   // The speaker under the pointer in the inspector: their turns are marked.
   highlight?: KeyStore<string | null>
   // Quote on the selection bar; without it there is none.
@@ -74,7 +77,7 @@ interface TranscriptPanelProps {
 
 // Nothing shows until there is a recording and it has loaded: a flash of a spinner
 // on data from this machine says less than a moment of an empty panel.
-export function TranscriptPanel({ transcriptId, playback, onShowAllSpeakers, onDelete, highlight, onQuote, placement = 'centre', onSwap }: TranscriptPanelProps) {
+export function TranscriptPanel({ transcriptId, playback, onShowAllSpeakers, onDelete, onNewFolder, highlight, onQuote, placement = 'centre', onSwap }: TranscriptPanelProps) {
   const transcript = useTranscript(transcriptId)
   const speakers = useSpeakers()
   useMarkOpened(transcriptId, transcript.isSuccess)
@@ -106,6 +109,7 @@ export function TranscriptPanel({ transcriptId, playback, onShowAllSpeakers, onD
       playback={playback}
       onShowAllSpeakers={onShowAllSpeakers}
       onDelete={onDelete}
+      onNewFolder={onNewFolder}
       highlight={highlight}
       onQuote={onQuote}
       placement={placement}
@@ -132,16 +136,18 @@ interface TranscriptViewProps {
   playback: Playback
   onShowAllSpeakers?: (target: SpeakerMenuTarget) => void
   onDelete?: (recording: RecordingToDelete) => void
+  onNewFolder?: (ids: number[]) => void
   highlight?: KeyStore<string | null>
   onQuote?: (quotes: NoteQuote[]) => void
   placement: 'centre' | 'side'
   onSwap?: () => void
 }
 
-function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onDelete, highlight: givenHighlight, onQuote, placement, onSwap }: TranscriptViewProps) {
+function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onDelete, onNewFolder, highlight: givenHighlight, onQuote, placement, onSwap }: TranscriptViewProps) {
   const { id: transcriptId, segments } = transcript
   const listed = useTranscripts().data?.find(item => item.id === transcriptId)
   const { mutate: rename } = useUpdateTranscriptTitle()
+  const folderName = useFolders().data?.find(folder => folder.id === listed?.folder_id)?.name ?? null
   const { mutate: setPinned } = useSetPinned()
   // Pin or Unpin, once the recording is in the list.
   const isPinned = listed?.pinned != null
@@ -373,6 +379,8 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
               onCopy={copyTranscript}
               exporting={exporting}
               {...pin}
+              folder={folderName}
+              folderMenu={onNewFolder && <RecordingFolderOptions ids={[transcriptId]} onNewFolder={onNewFolder} />}
               {...recordingEvent.header}
               {...queueActions}
               onRename={typed => {

@@ -181,13 +181,22 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
   }
   const movableWith = (id: number): number[] => movable.get(id) ?? []
 
-  // A recording pinned, unpinned or moved in a reorderable section: its row flies to its
+  // A recording pinned, unpinned, moved in a reorderable section or put into a folder or
+  // out of it, or a folder made, renamed or deleted: its row flies to its
   // new place and the others make room (flight.ts). Only such a change is played; a new
   // recording, a job or a section that folds take their places at once. Where the rows
   // are seen is taken as the page still shows the old order, before it changes.
-  const layout: Layout = sections.map(section => ({ title: section.title, keys: withFolders(section.rows).map(keyOf) }))
+  const foldersOf = (section: SidebarSection) => section.rows.filter(isFolder)
+  const layout: Layout = sections.flatMap(section => [
+    { title: section.title, keys: section.rows.map(keyOf) },
+    ...foldersOf(section).map(folder => ({ title: keyOf(folder), keys: folder.expanded ? folder.rows.map(keyOf) : [] })),
+  ])
+  const orderOf = (title: string, list: readonly SidebarRow[]) => `${title}:${list.filter(row => !isSlot(row)).map(keyOf).join(',')}`
   const reorderedKey = state === 'ready'
-    ? sections.filter(section => section.reorderable).map(section => `${section.title}:${section.rows.filter(isRecording).map(keyOf).join(',')}`).join('|')
+    ? sections.flatMap(section => [
+      ...(section.reorderable || foldersOf(section).length > 0 ? [orderOf(section.title, section.rows)] : []),
+      ...foldersOf(section).map(folder => orderOf(keyOf(folder), folder.rows)),
+    ]).join('|')
     : null
   const shown = useRef<{ key: string; layout: Layout } | null>(null)
   const leaving = useRef<Map<string, Place> | null>(null)
@@ -564,7 +573,7 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
         count={folder.rows.length}
         expanded={expanded}
         hasNew={inside.some(recording => recording.isNew)}
-        current={inside.some(recording => recording.id === currentId)}
+        current={folder.rows.some(other => (isSlot(other) ? other.key === currentSlotKey : other.id === currentId))}
         menuOpen={folderMenuOf === id}
         drop={dropInto === id}
         renaming={renamingFolderId === id}

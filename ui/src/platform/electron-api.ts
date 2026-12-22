@@ -69,6 +69,8 @@ export type ElectronSettings = {
   firstDayOfWeek: FirstDayOfWeek
   // The sections of the sidebar's list folded by the user, by title.
   collapsedSections: string[]
+  // The folders of the list unfolded by the user, by id; a new folder starts folded.
+  expandedFolders: number[]
 }
 
 export type FirstDayOfWeek = 'auto' | 'monday' | 'sunday' | 'saturday'

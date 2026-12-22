@@ -1,7 +1,8 @@
 import * as Popover from '@radix-ui/react-popover'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
 import { useApi } from '../api/ApiProvider'
-import { useSearch, useSpeakers } from '../api/queries'
+import { folderNames } from '../api/folders'
+import { useFolders, useSearch, useSpeakers, useTranscripts } from '../api/queries'
 import type { SearchHit } from '../api/types'
 import { localDay } from '../components/Calendar/calendar-days'
 import type { DateFilter } from '../components/DateFilterMenu/DateFilterMenu'
@@ -83,6 +84,9 @@ export function TitlebarSearch({ onOpenHit, initialQuery = '', initialOpen = fal
 
   const speakers = useSpeakers().data
   const known = useMemo(() => speakers ?? [], [speakers])
+  const recordings = useTranscripts().data
+  const folders = useFolders().data
+  const inFolders = useMemo(() => folderNames(recordings ?? [], folders ?? []), [recordings, folders])
   const filterable = useMemo(() => filterSpeakers(known), [known])
   // An @ under the caret offers the speakers it fits, until Escape puts them away;
   // while they are offered, the @ is not a word of the query.
@@ -107,7 +111,7 @@ export function TitlebarSearch({ onOpenHit, initialQuery = '', initialOpen = fal
     nextPageError: search.isFetchNextPageError,
     hasNextPage: search.hasNextPage,
     fetchingNextPage: search.isFetchingNextPage,
-  }, known)
+  }, known, inFolders)
 
   // Where each option leads: a hit to its place, a recording shown without hits to itself.
   const hits = useMemo(() => new Map<string, SearchTarget>((pages ?? []).flatMap(page => page.recordings.flatMap(recording => [
