@@ -11,6 +11,8 @@ This guide covers how to set up Sonorus for development, what a good change look
 merged. If you work with an AI coding tool, point it at [AGENTS.md](https://github.com/theoceankit/sonorus/blob/main/AGENTS.md): it holds the same rules
 in a form agents read on their own.
 
+Everyone who takes part follows the [Code of Conduct](https://github.com/theoceankit/sonorus/blob/main/CODE_OF_CONDUCT.md).
+
 ## Before you start
 
 - For a small fix, such as a typo or an obvious bug with a clear fix, open a pull request right away
@@ -146,6 +148,9 @@ AI coding tools are welcome. A few rules apply on top of everything above:
   tool's context or instructions file.
 
 ## Reporting bugs
+
+Found a security vulnerability? Don't open an issue, report it privately as the
+[Security Policy](https://github.com/theoceankit/sonorus/blob/main/SECURITY.md) says.
 
 First check [Known issues](../known-issues.md): the problem may already be described there, with a
 workaround. If it is not, open an issue and say:
