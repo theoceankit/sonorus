@@ -113,6 +113,7 @@ export function createBackendClient(options: BackendClientOptions = {}): ApiClie
     listFolders: () => send(http.GET('/folders')),
     createFolder: (name, transcript_ids) => send(http.POST('/folders', { body: { name, transcript_ids } })),
     renameFolder: (folder_id, name) => send(http.PATCH('/folders/{folder_id}', { params: { path: { folder_id } }, body: { name } })),
+    reorderFolder: (folder_id, ids) => send(http.PUT('/folders/{folder_id}/order', { params: { path: { folder_id } }, body: { ids: [...ids] } })),
     deleteFolder: folder_id => send(http.DELETE('/folders/{folder_id}', { params: { path: { folder_id } } })),
     deleteTranscripts: ids => send(http.POST('/transcripts/delete', { body: { ids } })),
     mergeTranscripts: ids => send(http.POST('/transcripts/merge', { body: { ids } })),

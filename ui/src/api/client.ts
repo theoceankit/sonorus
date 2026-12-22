@@ -91,6 +91,9 @@ export interface ApiClient {
   // whatever its case, is refused with folder_name_taken, here and in renameFolder.
   createFolder(name: string, transcriptIds: number[]): Promise<Folder>
   renameFolder(folderId: number, name: string): Promise<Folder>
+  // The order in a folder, top first: every recording in it once, pinned ones too, or
+  // refused with folder_order_stale.
+  reorderFolder(folderId: number, transcriptIds: readonly number[]): Promise<void>
   // Its recordings stay, in no folder.
   deleteFolder(folderId: number): Promise<void>
   // All or none; one that is not there counts as deleted.

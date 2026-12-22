@@ -4,8 +4,8 @@ import { describe, expect, test, vi } from 'vitest'
 import { ApiProvider } from './ApiProvider'
 import { ApiError } from './client'
 import { createFixtureClient, type FixtureOptions } from './fixtures/fixture-client'
-import { folderNames, folderNameTaken, sortFolders, withFolder } from './folders'
-import { useCreateFolder, useDeleteFolder, useFolders, useMoveToFolder, useRenameFolder, useTranscripts } from './queries'
+import { folderNames, folderNameTaken, inFolder, sortFolders, withFolder, withFolderOrder } from './folders'
+import { useCreateFolder, useDeleteFolder, useFolders, useMoveToFolder, useRenameFolder, useReorderFolder, useTranscripts } from './queries'
 import type { TranscriptListItem } from './types'
 
 const item = (id: number, folder_id: number | null = null) => ({ id, folder_id }) as TranscriptListItem
@@ -29,13 +29,24 @@ test('withFolder moves only those named; folderNames leaves out those in no fold
   expect([...folderNames(list, [{ id: 5, name: 'Acme' }])]).toEqual([[2, 'Acme']])
 })
 
+test('inFolder: those not placed first, as listed, then the others by their place; a move takes the place away', () => {
+  const list = [item(1, 7), item(2, 7), item(3, 9), item(4, 7), item(5)]
+  const ids = (rows: TranscriptListItem[]) => inFolder(rows, 7).map(row => row.id)
+  expect(ids(list)).toEqual([1, 2, 4])
+  const ordered = withFolderOrder(list, [4, 1, 2])
+  expect(ids(ordered)).toEqual([4, 1, 2])
+  expect(ids(withFolder(ordered, [3, 4], 7))).toEqual([3, 4, 1, 2])
+  expect(ids(withFolder(withFolder(ordered, [4], null), [4], 7))).toEqual([4, 1, 2])
+  expect(withFolder(ordered, [4], null).find(row => row.id === 4)?.folder_position).toBeNull()
+})
+
 describe('the hooks', () => {
   const setup = async (options: FixtureOptions = {}) => {
     const client = createFixtureClient({ folders: [{ id: 1, name: 'Acme', recordings: [2] }, { id: 2, name: 'Hiring' }], ...options })
     const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider client={client}>{children}</ApiProvider>
     const { result } = renderHook(() => ({
       list: useTranscripts().data, folders: useFolders().data,
-      move: useMoveToFolder(), create: useCreateFolder(), rename: useRenameFolder(), remove: useDeleteFolder(),
+      move: useMoveToFolder(), create: useCreateFolder(), rename: useRenameFolder(), remove: useDeleteFolder(), reorder: useReorderFolder(),
     }), { wrapper })
     await waitFor(() => expect(result.current.list && result.current.folders).toBeTruthy())
     const folderOf = (id: number) => result.current.list!.find(row => row.id === id)!.folder_id
@@ -58,6 +69,17 @@ describe('the hooks', () => {
     act(() => result.current.move.mutate({ transcriptIds: [2], folderId: null }))
     await waitFor(() => expect(result.current.move.isError).toBe(true))
     expect(folderOf(2)).toBe(1)
+  })
+
+  test('the order of a folder shows at once and is kept; one that is not of all in it is refused', async () => {
+    const { client, result } = await setup({ folders: [{ id: 1, name: 'Acme', recordings: [2, 4] }] })
+    const order = () => inFolder(result.current.list!, 1).map(row => row.id)
+    const other = order().reverse()
+    act(() => result.current.reorder.mutate({ folderId: 1, transcriptIds: other }))
+    await waitFor(() => expect(order()).toEqual(other))
+    await waitFor(() => expect(result.current.reorder.isSuccess).toBe(true))
+    expect(inFolder(await client.listTranscripts(), 1).map(row => row.id)).toEqual(other)
+    await expect(client.reorderFolder(1, [2])).rejects.toMatchObject({ code: 'folder_order_stale' })
   })
 
   test('a new folder comes with its recordings', async () => {

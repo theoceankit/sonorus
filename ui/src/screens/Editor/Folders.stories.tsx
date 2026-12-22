@@ -8,6 +8,7 @@ import { Sidebar, type SidebarFolder, type SidebarRecording, type SidebarSection
 import { toast } from '../../components/Toast/toast-store'
 import { Tooltip } from '../../components/Tooltip/Tooltip'
 import { TranscriptHeader } from '../../components/TranscriptHeader/TranscriptHeader'
+import { reorderIds } from '../../reorder'
 import { DeleteFolderDialog } from './DeleteFolderDialog'
 import styles from './Folders.stories.module.css'
 
@@ -64,6 +65,8 @@ function Prototype({ initialFolders }: { initialFolders: Folder[] }) {
   const nameTaken = (name: string, except?: number) => folders.some(folder => folder.id !== except && folder.name.toLowerCase() === name.toLowerCase())
   const move = (ids: number[], folderId: number | null, name = folders.find(folder => folder.id === folderId)?.name) => {
     setRecordings(current => current.map(item => (ids.includes(item.id) ? { ...item, folderId } : item)))
+    // As the app does for a new folder and for the open recording: what moved stays in sight.
+    if (folderId !== null && (ids.includes(currentId) || !folders.some(folder => folder.id === folderId))) setUnfolded(current => [...current.filter(id => id !== folderId), folderId])
     const what = ids.length === 1 ? `"${recordings.find(item => item.id === ids[0])!.title}"` : `${ids.length} recordings`
     toast({ message: name ? `Moved ${what} to "${name}".` : `Removed ${what} from the folder.` })
   }
@@ -81,7 +84,7 @@ function Prototype({ initialFolders }: { initialFolders: Folder[] }) {
 
   const loose = recordings.filter(item => !item.pinned && item.folderId === null)
   const sections: SidebarSection[] = [
-    { title: 'Pinned', rows: recordings.filter(item => item.pinned) },
+    { title: 'Pinned', reorderable: true, rows: recordings.filter(item => item.pinned) },
     {
       title: 'Folders',
       action: <Tooltip text="New folder"><IconButton size="xs" icon="add" label="New folder" onClick={() => newFolder([])} /></Tooltip>,
@@ -89,11 +92,11 @@ function Prototype({ initialFolders }: { initialFolders: Folder[] }) {
         kind: 'folder',
         ...folder,
         expanded: unfolded.includes(folder.id),
-        rows: recordings.filter(item => !item.pinned && item.folderId === folder.id),
+        rows: recordings.filter(item => !item.pinned && item.folderId === folder.id).map(item => ({ ...item, dateSection: item.thisWeek ? 'This week' : 'Earlier' })),
       })),
     },
-    { title: 'This week', rows: loose.filter(item => item.thisWeek) },
-    { title: 'Earlier', rows: loose.filter(item => !item.thisWeek) },
+    { title: 'This week', byDate: true, rows: loose.filter(item => item.thisWeek) },
+    { title: 'Earlier', byDate: true, rows: loose.filter(item => !item.thisWeek) },
   ].filter(section => section.rows.length > 0)
 
   const folderItems = (ids: number[]) => {
@@ -142,7 +145,12 @@ function Prototype({ initialFolders }: { initialFolders: Folder[] }) {
           )
         }}
         onMerge={() => toast({ message: 'Here the app asks whether to merge the two.' })}
+        onMove={(id, targetId, place) => setRecordings(current => {
+          const order = reorderIds(current.map(item => item.id), id, targetId, place)
+          return order.map(other => current.find(item => item.id === other)!)
+        })}
         onMoveToFolder={(ids, folderId) => move(ids, folderId)}
+        onMoveOut={ids => move(ids, null)}
         onFolderExpandedChange={(id, expanded) => setUnfolded(current => (expanded ? [...current, id] : current.filter(other => other !== id)))}
         folderMenu={folder => (
           <>

@@ -6,7 +6,7 @@ import { useApi } from './ApiProvider'
 import { ApiError, type ApiClient, type SearchParams, type SpeakerAssignment, type SpeakerUndo, type TranscribeAgain, type WaveformStretch } from './client'
 import type { Folder, HandleFormat, RecordingEventKey, Highlight, HighlightPoint, Note, NoteDocument, NoteOwner, QueueJob, QueueSnapshot, TextFragment, QueueJobUpdate, QueueStartMode, QueueUpdate, Speaker, SpeakerCreate, SpeakerUpdate, Transcript, TranscriptListItem } from './types'
 import { withTextEvent } from './job-text'
-import { withFolder } from './folders'
+import { withFolder, withFolderOrder } from './folders'
 import { withPinOrder, withPins } from './pins'
 import { announceMentionChange } from './note-mentions'
 
@@ -486,6 +486,14 @@ export function useMoveToFolder() {
   )
 }
 
+// Every recording in the folder, pinned ones too, top first.
+export function useReorderFolder() {
+  return useChangeList<{ folderId: number; transcriptIds: readonly number[] }>(
+    (api, { folderId, transcriptIds }) => api.reorderFolder(folderId, transcriptIds),
+    (list, { transcriptIds }) => withFolderOrder(list, transcriptIds),
+  )
+}
+
 const refreshFolders = (queries: QueryClient) => Promise.all([
   queries.invalidateQueries({ queryKey: queryKeys.folders }),
   queries.invalidateQueries({ queryKey: queryKeys.transcripts, exact: true }),
@@ -533,7 +541,7 @@ export function useDeleteFolder() {
     mutationFn: (folderId: number) => api.deleteFolder(folderId),
     onSuccess: (_result, folderId) => {
       queries.setQueryData<Folder[]>(queryKeys.folders, folders => folders?.filter(folder => folder.id !== folderId))
-      queries.setQueryData<TranscriptListItem[]>(queryKeys.transcripts, items => items?.map(item => (item.folder_id === folderId ? { ...item, folder_id: null } : item)))
+      queries.setQueryData<TranscriptListItem[]>(queryKeys.transcripts, items => items?.map(item => (item.folder_id === folderId ? { ...item, folder_id: null, folder_position: null } : item)))
     },
     onSettled: () => { void refreshFolders(queries) },
   })

@@ -15,9 +15,23 @@ export function folderNameTaken(folders: readonly Folder[], name: string, except
   return folders.some(folder => folder.id !== except && nameKey(folder.name) === nameKey(name))
 }
 
-// The list after the recordings went into the folder, or out of theirs (null).
+// The recordings of a folder in the order to show them: those the user has not placed
+// there first, as the list has them, then the others by their place.
+export function inFolder(items: readonly TranscriptListItem[], folderId: number): TranscriptListItem[] {
+  const inside = items.filter(item => item.folder_id === folderId)
+  const placed = inside.filter(item => item.folder_position != null).sort((a, b) => a.folder_position! - b.folder_position!)
+  return [...inside.filter(item => item.folder_position == null), ...placed]
+}
+
+// The list with the recordings of a folder in the order given, top first.
+export function withFolderOrder(items: readonly TranscriptListItem[], ids: readonly number[]): TranscriptListItem[] {
+  return items.map(item => (ids.includes(item.id) ? { ...item, folder_position: ids.indexOf(item.id) } : item))
+}
+
+// The list after the recordings went into the folder, or out of theirs (null). One there
+// already keeps its place; the others have none yet.
 export function withFolder(items: readonly TranscriptListItem[], ids: readonly number[], folderId: number | null): TranscriptListItem[] {
-  return items.map(item => (ids.includes(item.id) ? { ...item, folder_id: folderId } : item))
+  return items.map(item => (ids.includes(item.id) && item.folder_id !== folderId ? { ...item, folder_id: folderId, folder_position: null } : item))
 }
 
 // The name of the folder of each recording that is in one, by the recording's id.

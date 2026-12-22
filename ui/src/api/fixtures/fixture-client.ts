@@ -2,7 +2,7 @@ import type { GpuDownloadEvent } from '../gpu-events'
 import { fixtureSearch } from './search'
 import { ApiError, type ApiClient, type SpeakerAssignment, type SpeakerUndo } from '../client'
 import { effectiveSpeaker, UNASSIGNED, type Folder, type AudioSource, type Calendar, type CalendarEvent, type RecordingEvent, type GpuStatus, type LiveRecording, type MicWatch, type RecordingLevels, type RecordingSourceChange, type RecordingSourceKind, type RecordingStart, type TextFragment, type HandleFormat, type ModelInfo, type QueueJob, type QueueSnapshot, type QueueUpdate, type Segment, type NoteDocument, type NoteWriter, type AppEvent, type Speaker, type SpeakerCandidates, type Transcript, type Highlight, type HighlightPoint } from '../types'
-import { folderNameTaken, withFolder } from '../folders'
+import { folderNameTaken, withFolder, withFolderOrder } from '../folders'
 import { BOARDS, type FixtureBoard, type FixtureData } from './boards'
 import { FIXTURE_GPU, FIXTURE_NOW, GONE_AUDIO_IDS, PLANNING_CALL, queueSnapshot, WEEKLY_SYNC_ID } from './data'
 import { weeklySyncNote } from './notes'
@@ -910,10 +910,18 @@ export function createFixtureClient({
       folders = folders.map(other => (other.id === id ? { id, name } : other))
       return { id, name }
     }),
+    reorderFolder: (id, ids) => answer(() => {
+      folder(id)
+      const current = data.transcripts.filter(item => item.folder_id === id).map(item => item.id)
+      if (ids.length !== current.length || !current.every(other => ids.includes(other))) {
+        throw new ApiError(409, 'The recordings of the folder changed: read them again', 'folder_order_stale')
+      }
+      data.transcripts = withFolderOrder(data.transcripts, ids)
+    }),
     deleteFolder: id => answer(() => {
       folder(id)
       folders = folders.filter(other => other.id !== id)
-      data.transcripts = data.transcripts.map(item => (item.folder_id === id ? { ...item, folder_id: null } : item))
+      data.transcripts = data.transcripts.map(item => (item.folder_id === id ? { ...item, folder_id: null, folder_position: null } : item))
     }),
     deleteTranscripts: ids => answer(() => {
       data.details = data.details.filter(t => !ids.includes(t.id))
@@ -947,7 +955,7 @@ export function createFixtureClient({
       early.opened = true
       const pins = [early.pinned, late.pinned].filter((p): p is number => p != null)
       early.pinned = pins.length ? Math.min(...pins) : null
-      early.folder_id ??= late.folder_id
+      if (early.folder_id == null) Object.assign(early, { folder_id: late.folder_id, folder_position: late.folder_position })
       const [first, second] = [notes.get(early.id)?.content, notes.get(late.id)?.content]
       if (first || second) {
         const blocks = (doc: NoteDocument) => (doc as { content?: unknown[] }).content ?? []

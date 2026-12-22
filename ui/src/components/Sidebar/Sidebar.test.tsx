@@ -1,7 +1,7 @@
 import { act, createEvent, fireEvent, render as renderBare, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState, type ReactElement } from 'react'
-import { expect, test, vi } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { OverlayProvider } from '../../OverlayProvider'
 import { MenuAction } from '../Menu/Menu'
 import { Sidebar, type SidebarFolder, type SidebarRecording, type SidebarSection, type SidebarSlot } from './Sidebar'
@@ -999,6 +999,77 @@ test('a recording of a folder still merges with another', () => {
   render(<Sidebar sections={withFolders(true)} onMoveToFolder={vi.fn()} onMerge={onMerge} />)
   dropOn(/Kick-off/, /Customer call/)
   expect(onMerge).toHaveBeenCalledExactlyOnceWith(1, 2)
+})
+
+// A drag onto an element 40 high, dropped at y: whether it is taken, and the sections lit.
+const dragOnto = (from: RegExp, target: HTMLElement, y: number) => {
+  const transfer = dataTransfer()
+  fireEvent.dragStart(rowNamed(from), { dataTransfer: transfer })
+  const taken = !dragAt('dragOver', standing(target), transfer, y)
+  const lit = Array.from(document.querySelectorAll('section[data-drop]')).map(section => section.getAttribute('aria-label'))
+  dragAt('drop', target, transfer, y)
+  fireEvent.dragEnd(rowNamed(from), { dataTransfer: transfer })
+  return { taken, lit }
+}
+
+test('recordings of a folder change places, with the mouse by the edges of a row and with Alt and an arrow', async () => {
+  const [onMove, onMerge] = [vi.fn(), vi.fn()]
+  render(<Sidebar sections={withFolders(true)} onMove={onMove} onMerge={onMerge} onMoveToFolder={vi.fn()} />)
+  dragOnto(/Kick-off/, rowNamed(/Customer call/), 38)
+  expect(onMove).toHaveBeenLastCalledWith(1, 2, 'after')
+  rowNamed(/Customer call/).focus()
+  await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}')
+  expect(onMove).toHaveBeenLastCalledWith(2, 1, 'before')
+  expect(onMerge).not.toHaveBeenCalled()
+  dragOnto(/Kick-off/, rowNamed(/Customer call/), 20)
+  expect(onMerge).toHaveBeenCalledExactlyOnceWith(1, 2)
+  expect(onMove).toHaveBeenCalledTimes(2)
+})
+
+describe('out of a folder', () => {
+  const setup = (props: Partial<Parameters<typeof Sidebar>[0]> = {}) => {
+    const [onMoveOut, onMerge] = [vi.fn(), vi.fn()]
+    const [folders, earlier] = withFolders(true, [1, 2].map(id => ({ ...inFolder(id, id === 1 ? 'Kick-off' : 'Customer call', 7), dateSection: 'Earlier' })))
+    const pinned = { title: 'Pinned', rows: [{ ...inFolder(9, 'Pinned one', 7), dateSection: 'Earlier' }] }
+    const week = { title: 'This week', byDate: true, rows: [recording(6, 'New notes')] }
+    render(<Sidebar sections={[pinned, folders, week, { ...earlier, byDate: true }]} onMerge={onMerge} onMoveToFolder={vi.fn()} onMoveOut={onMoveOut} {...props} />)
+    return { onMoveOut, onMerge }
+  }
+  const region = (name: string) => screen.getByRole('region', { name })
+
+  test('a recording dropped on a header, by the edge of a row or below the list leaves; the section it goes to is lit', () => {
+    const { onMoveOut, onMerge } = setup()
+    const below = region('Earlier').parentElement!
+    for (const [target, y] of [[within(region('This week')).getByText('This week'), 20], [rowNamed(/New notes/), 2], [rowNamed(/Old notes/), 38], [below, 20]] as const) {
+      expect(dragOnto(/Kick-off/, target, y)).toEqual({ taken: true, lit: ['Earlier'] })
+      expect(onMoveOut).toHaveBeenLastCalledWith([1])
+    }
+    expect(onMoveOut).toHaveBeenCalledTimes(4)
+    expect(onMerge).not.toHaveBeenCalled()
+    expect(document.querySelector('section[data-drop]')).toBeNull()
+  })
+
+  test('on the middle of a row it merges', () => {
+    const { onMoveOut, onMerge } = setup()
+    expect(dragOnto(/Kick-off/, rowNamed(/Old notes/), 20).lit).toEqual([])
+    expect(onMerge).toHaveBeenCalledExactlyOnceWith(1, 4)
+    expect(onMoveOut).not.toHaveBeenCalled()
+  })
+
+  test('all those selected in folders go with it, not those outside', () => {
+    const { onMoveOut } = setup({ selectedIds: [9, 1, 2, 4], onSelectionChange: vi.fn() })
+    dragOnto(/Kick-off/, region('Earlier'), 0)
+    expect(onMoveOut).toHaveBeenCalledExactlyOnceWith([1, 2])
+  })
+
+  test('Folders and Pinned take none, nor does a recording from outside a folder leave one', () => {
+    const { onMoveOut } = setup()
+    expect(dragOnto(/Kick-off/, within(region('Folders')).getByText('Folders'), 20).taken).toBe(false)
+    expect(dragOnto(/Kick-off/, region('Pinned'), 20).taken).toBe(false)
+    expect(dragOnto(/Pinned one/, region('Earlier'), 0).taken).toBe(false)
+    expect(dragOnto(/New notes/, region('Earlier'), 0).taken).toBe(false)
+    expect(onMoveOut).not.toHaveBeenCalled()
+  })
 })
 
 test('a folded folder with the open recording, or with the job over it, is lit', () => {

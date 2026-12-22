@@ -1,4 +1,5 @@
 import type { Folder, QueueJob, Speaker, TranscriptListItem } from '../../api/types'
+import { inFolder } from '../../api/folders'
 import type { StackSpeaker } from '../../components/AvatarStack/AvatarStack'
 import type { Weekday } from '../../components/Calendar/calendar-days'
 import { speakerColor } from '../../styles/speaker-colors'
@@ -23,6 +24,9 @@ export function startOfWeek(now: Date, firstDay: Weekday): Date {
   return start
 }
 
+// The section of a recording that is neither pinned nor in a folder.
+export const dateSectionOf = (item: TranscriptListItem, now: Date, firstDay: Weekday) => (dayOf(item.created_at, now) >= startOfWeek(now, firstDay) ? 'This week' : 'Earlier')
+
 export interface GroupOptions {
   // The first day of the week, 0 for Sunday as Date.getDay() counts.
   firstDay: Weekday
@@ -35,22 +39,22 @@ export interface GroupOptions {
 // The sections of the sidebar, worked out here: the API has its own (Today, Yesterday,
 // Last week or a date). In order, each left out when empty:
 // - Pinned: the pinned recordings, in the order given;
-// - Folders: every folder, empty ones too, with its recordings that are not pinned;
+// - Folders: every folder, empty ones too, with its recordings that are not pinned,
+//   in the order of the folder (inFolder());
 // - This week: the others made since local midnight of the first day of the current
 //   calendar week, a recording without a date counted as today;
 // - Earlier: all the rest.
 // A recording in a folder that is not among them is listed as one in none.
 export function groupRecordings(items: TranscriptListItem[], now: Date, { firstDay, pinnedIds = [], folders = [] }: GroupOptions): RecordingSection[] {
-  const start = startOfWeek(now, firstDay)
   const pinned = pinnedIds.flatMap(id => items.filter(item => item.id === id))
   const known = new Set(folders.map(folder => folder.id))
   const unpinned = items.filter(item => !pinnedIds.includes(item.id))
   const rest = unpinned.filter(item => item.folder_id == null || !known.has(item.folder_id))
   const sections: RecordingSection[] = [
     { title: 'Pinned', items: pinned },
-    { title: 'Folders', items: [], folders: folders.map(folder => ({ folder, items: unpinned.filter(item => item.folder_id === folder.id) })) },
-    { title: 'This week', items: rest.filter(item => dayOf(item.created_at, now) >= start) },
-    { title: 'Earlier', items: rest.filter(item => dayOf(item.created_at, now) < start) },
+    { title: 'Folders', items: [], folders: folders.map(folder => ({ folder, items: inFolder(unpinned, folder.id) })) },
+    { title: 'This week', items: rest.filter(item => dateSectionOf(item, now, firstDay) === 'This week') },
+    { title: 'Earlier', items: rest.filter(item => dateSectionOf(item, now, firstDay) === 'Earlier') },
   ]
   return sections.filter(section => section.items.length > 0 || !!section.folders?.length)
 }

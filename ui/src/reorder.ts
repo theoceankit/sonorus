@@ -1,5 +1,5 @@
 // The order of a list the user rearranges, by dragging a row onto another or by a step
-// with Alt+Up and Alt+Down: the transcription queue and Pinned; and where a row dropped
+// with Alt+Up and Alt+Down: the transcription queue, Pinned and a folder; and where a row dropped
 // on another lands.
 
 export type DropPlace = 'before' | 'after'
@@ -21,7 +21,7 @@ export function dropPlace(rect: { top: number; height: number }, clientY: number
 // What a recording dragged onto another row does there: lands before or after it, or
 // onto it, to be merged with it. Where the order can change, the upper and lower
 // quarters are before and after and the middle half is onto; elsewhere the whole row
-// is onto. Folders may later take a row dropped onto them the same way.
+// is onto. The edges also take a recording out of its folder, over a list by date.
 export type DropZone = DropPlace | 'onto'
 
 export function dropZone(rect: { top: number; height: number }, clientY: number, canReorder: boolean): DropZone {

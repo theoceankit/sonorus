@@ -116,8 +116,10 @@ export function useFolderActions(): {
           onCreate={async name => {
             const ids = newDialog.value!
             const what = movedText(ids)
-            await create({ name, transcriptIds: ids })
+            const made = await create({ name, transcriptIds: ids })
             setMaking(null)
+            // What went into it stays in sight.
+            if (ids.length > 0) expandFolder(made.id, true)
             if (ids.length > 0) toast({ message: `Moved ${what} to "${name}".` })
           }}
           onClose={() => setMaking(null)}

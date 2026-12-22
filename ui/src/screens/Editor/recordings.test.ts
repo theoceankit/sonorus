@@ -95,6 +95,11 @@ describe('folders', () => {
     ])
   })
 
+  test('recordings stand in a folder in the order given there, those not placed first', () => {
+    const at = (id: number, folder_position: number | null) => ({ ...inFolder(id, 7), folder_position })
+    expect(shape(placed([at(1, 1), at(2, null), at(3, 0)]))[0]).toEqual(['Folders', [['Acme', [2, 3, 1]], ['Hiring', []]]])
+  })
+
   test('a recording of a folder not known is listed by its date', () => {
     expect(shape(placed([inFolder(1, 99)]))).toEqual([['Folders', [['Acme', []], ['Hiring', []]]], ['This week', [1]]])
   })

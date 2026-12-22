@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom'
 import { useApi } from '../../api/ApiProvider'
 import type { Note, NoteOwner, TranscriptListItem } from '../../api/types'
 import { pinnedIdsOf } from '../../api/pins'
-import { queryKeys, useMergeRecordings, useFolders, useMergingIds, useQueue, useReorderPinned, useSetOpened, useSetPinned, useSpeakers, useTranscripts, useUpdateTranscriptTitle } from '../../api/queries'
+import { queryKeys, useMergeRecordings, useFolders, useMergingIds, useQueue, useReorderFolder, useReorderPinned, useSetOpened, useSetPinned, useSpeakers, useTranscripts, useUpdateTranscriptTitle } from '../../api/queries'
 import { IconButton } from '../../components/IconButton/IconButton'
 import { MenuAction, MenuDivider, MenuSub } from '../../components/Menu/Menu'
 import { PanelResizer } from '../../components/PanelResizer/PanelResizer'
@@ -45,7 +45,8 @@ import { useNotesSaver } from './useNotesSaver'
 import { EditorPlayer, useTranscriptPlayback } from './EditorPlayer'
 import { InspectorPanel } from './InspectorPanel'
 import { INITIAL_PANELS, shownInspectorWidth, shownSidebarWidth, togglePanel, visiblePanels, type Panel } from './panels'
-import { goneFromList, groupRecordings, leftList, mergeOrder, mergeRefusal, placeJobs, shownRows, stackSpeakers, type ListRow } from './recordings'
+import { inFolder } from '../../api/folders'
+import { dateSectionOf, goneFromList, groupRecordings, leftList, mergeOrder, mergeRefusal, placeJobs, shownRows, stackSpeakers, type ListRow } from './recordings'
 import { expandFolder, RecordingFolderOptions, useFolderActions, useMoveRecordings, useSortedFolders } from './folders'
 import { useEscapeClose } from './escape-close'
 import { useIdentifySpeakersOf } from './identify-speakers'
@@ -514,12 +515,17 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
   const queueRows = useQueueRows({ selectedJobId: selectedQueueRow, onSelectJob: selectQueued })
   const pinnedIds = useMemo(() => pinnedIdsOf(transcripts.data ?? []), [transcripts.data])
   const { mutate: reorderPinned } = useReorderPinned()
-  // A pinned recording dragged or moved a step in Pinned: the whole order goes, with the
-  // pinned ones a job stands in for in their places.
-  const movePinned = (id: number, targetId: number, place: DropPlace) => {
-    const order = reorderIds(pinnedIds, id, targetId, place)
-    if (order.every((other, i) => other === pinnedIds[i])) return
-    reorderPinned(order, { onError: error => toast({ message: `Could not move: ${error.message}`, type: 'error' }) })
+  const { mutate: reorderFolder } = useReorderFolder()
+  // A recording dragged or moved a step in Pinned or in its folder: the whole order goes,
+  // with those a job stands in for, and the pinned ones of the folder, in their places.
+  const moveInList = (id: number, targetId: number, place: DropPlace) => {
+    const folderId = pinnedIds.includes(id) ? null : transcripts.data?.find(item => item.id === id)?.folder_id ?? null
+    const ids = folderId === null ? pinnedIds : inFolder(transcripts.data ?? [], folderId).map(item => item.id)
+    const order = reorderIds(ids, id, targetId, place)
+    if (order.every((other, i) => other === ids[i])) return
+    const onError = (error: Error) => toast({ message: `Could not move: ${error.message}`, type: 'error' })
+    if (folderId === null) reorderPinned(order, { onError })
+    else reorderFolder({ folderId, transcriptIds: order }, { onError })
   }
   // The note open is saved first, so that the merge takes what was typed. The two say
   // Merging… until it is done; then the merged one opens, the later one gone from the
@@ -544,14 +550,14 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
   const expandedFolders = useExpandedFolders()
   const sidebarRow = (row: ListRow) => (row.kind === 'job'
     ? { kind: 'slot' as const, key: row.job.id, selectable: true, row: (state: SidebarSlotState) => queueRows.rowOf(row.job, state) }
-    : { id: row.item.id, title: row.item.title, speakers: stackSpeakers(row.item.speakers, known ?? []), isNew: !row.item.opened, folderId: row.item.folder_id })
+    : { id: row.item.id, title: row.item.title, speakers: stackSpeakers(row.item.speakers, known ?? []), isNew: !row.item.opened, folderId: row.item.folder_id, dateSection: dateSectionOf(row.item, api.now(), firstDay) })
   const sections: SidebarSection[] = placed.map(({ title, rows, folders: placedFolders }) => (placedFolders
     ? {
       title,
       action: <Tooltip text="New folder"><IconButton size="xs" icon="add" label="New folder" onClick={() => newFolder([])} /></Tooltip>,
       rows: placedFolders.map(({ folder, rows: inside }): SidebarFolder => ({ kind: 'folder', ...folder, expanded: expandedFolders.includes(folder.id), rows: inside.map(sidebarRow) })),
     }
-    : { title, reorderable: title === 'Pinned', rows: rows.map(sidebarRow) }))
+    : { title, reorderable: title === 'Pinned', byDate: title !== 'Pinned', rows: rows.map(sidebarRow) }))
   // The job the centre shows, picked or of the open recording: the player follows it while it runs.
   const centreJobId = livePage ? null : jobId ?? (selectedId === null ? null : selectedQueueRow)
   // The sections the user folded, kept in the settings; the rows of a folded one cannot be selected.
@@ -561,12 +567,16 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
     void settingsStore().patch({ collapsedSections: fold ? [...others, title] : others })
   }, [])
   // A recording opened in a folded section or folder, from search, Back or a toast, unfolds it,
-  // once: as soon as the list has it, which may be later than it opens.
+  // once: as soon as the list has it, which may be later than it opens. So does the open
+  // recording put into a folder or out of one: it stays in sight.
   const lastShown = useRef<number | null | undefined>(undefined)
+  const shownFolder = transcripts.data?.find(item => item.id === shownId)?.folder_id ?? null
+  const lastFolder = useRef(shownFolder)
   const unfoldFor = useRef<number | null>(null)
   useEffect(() => {
-    if (lastShown.current !== shownId) {
+    if (lastShown.current !== shownId || lastFolder.current !== shownFolder) {
       lastShown.current = shownId
+      lastFolder.current = shownFolder
       unfoldFor.current = shownId
     }
     const id = unfoldFor.current
@@ -578,7 +588,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
     unfoldFor.current = null
     if (collapsed.includes(section.title)) collapse(section.title, false)
     if (folder && !expandedFolders.includes(folder.id)) expandFolder(folder.id, true)
-  }, [shownId, placed, collapsed, collapse, expandedFolders])
+  }, [shownId, shownFolder, placed, collapsed, collapse, expandedFolders])
   const listOrder = useMemo(() => placed.flatMap(section => (collapsed.includes(section.title) ? [] : shownRows(section, expandedFolders).flatMap(row => (row.kind === 'recording' ? [row.item.id] : [])))), [placed, collapsed, expandedFolders])
   const listedPicks = picked === null ? null : stillListed(listOrder, picked)
   const selectedIds = listedPicks ?? undefined
@@ -737,7 +747,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
               onRenameDone={renameDone}
               collapsed={collapsed}
               onCollapsedChange={collapse}
-              onMove={movePinned}
+              onMove={moveInList}
               onMerge={(id, targetId) => askMerge([id, targetId])}
               mergingIds={mergingIds}
               onFolderExpandedChange={expandFolder}
@@ -754,6 +764,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
                 renameFolder(id, typed)
               }}
               onMoveToFolder={(ids, folderId) => { void moveToFolder(ids, folderId) }}
+              onMoveOut={ids => { void moveToFolder(ids, null) }}
               top={<LiveRecordingSection selected={livePage} onOpen={showRecording} />}
               onRetry={() => {
                 if (transcripts.isError) transcripts.refetch()
