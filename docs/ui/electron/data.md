@@ -113,7 +113,7 @@ Reading a query, screens show an error only when there is no data: a refresh tha
 
 `useQueueControl()` (start or pause) and `useReorderQueue()` put the queue they answer into the cache at once, before its snapshot arrives on the socket. `useRetryQueueJob()` and `useDeleteQueueJob()` ask for the queue again.
 
-`useFolders()` reads the folders, in no order to show. `useMoveToFolder()` moves recordings into one or out of theirs and shows it at once, as `useSetPinned()` does a pin; so do `useReorderFolder()` the order in a folder and `useRenameFolder()` a new name. `useCreateFolder()` and `useDeleteFolder()` show once the backend has answered: it gives a new folder its id. See [Folders](overview.md#folders).
+`useFolders()` reads the folders, in no order to show. `useMoveToFolder()` moves recordings into one, to a place there with `order`, or out of theirs, and shows it at once, as `useSetPinned()` does a pin; so do `useReorderFolder()` the order in a folder and `useRenameFolder()` a new name. `useCreateFolder()` and `useDeleteFolder()` show once the backend has answered: it gives a new folder its id. See [Folders](overview.md#folders).
 
 `useDeleteTranscripts()` deletes one recording or several with `deleteTranscripts`. It takes them off the list at once and does not ask for their details again, as the panels still show the open one until `EditorScreen` closes it. Their notes leave the cache with them.
 

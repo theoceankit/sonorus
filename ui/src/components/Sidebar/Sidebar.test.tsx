@@ -1026,6 +1026,49 @@ test('recordings of a folder change places, with the mouse by the edges of a row
   expect(onMove).toHaveBeenCalledTimes(2)
 })
 
+describe('into an unfolded folder, among its recordings', () => {
+  const setup = (props: Partial<Parameters<typeof Sidebar>[0]> = {}) => {
+    const [onMoveToFolder, onMerge, onMove] = [vi.fn(), vi.fn(), vi.fn()]
+    const [folders, earlier] = withFolders(true)
+    const sections = [{ title: 'Pinned', reorderable: true, rows: [recording(9, 'Pinned one')] }, { ...folders, rows: [folders.rows[0], folder(8, 'Hiring', true, [])] }, { ...earlier, byDate: true }]
+    render(<Sidebar sections={sections} onMerge={onMerge} onMove={onMove} onMoveToFolder={onMoveToFolder} onMoveOut={vi.fn()} {...props} />)
+    return { onMoveToFolder, onMerge, onMove }
+  }
+
+  test('by the edge of a row it goes there, with a line; on the middle it merges', () => {
+    const { onMoveToFolder, onMerge, onMove } = setup()
+    dragOnto(/Old notes/, rowNamed(/Customer call/), 2)
+    expect(onMoveToFolder).toHaveBeenLastCalledWith([4], 7, { targetId: 2, place: 'before' })
+    dragOnto(/Old notes/, rowNamed(/Customer call/), 38)
+    expect(onMoveToFolder).toHaveBeenLastCalledWith([4], 7, { targetId: 2, place: 'after' })
+    expect(onMerge).not.toHaveBeenCalled()
+    dragOnto(/Old notes/, rowNamed(/Customer call/), 20)
+    expect(onMerge).toHaveBeenCalledExactlyOnceWith(4, 2)
+    expect(onMoveToFolder).toHaveBeenCalledTimes(2)
+    expect(onMove).not.toHaveBeenCalled()
+  })
+
+  test('all those selected go there', () => {
+    const { onMoveToFolder } = setup({ selectedIds: [4, 5], onSelectionChange: vi.fn() })
+    dragOnto(/Older notes/, rowNamed(/Kick-off/), 2)
+    expect(onMoveToFolder).toHaveBeenCalledExactlyOnceWith([4, 5], 7, { targetId: 1, place: 'before' })
+  })
+
+  test('beside the rows, and in an empty folder, it goes into the folder', () => {
+    const { onMoveToFolder } = setup()
+    expect(dragOnto(/Old notes/, screen.getByRole('list', { name: 'Acme' }), 20).taken).toBe(true)
+    expect(onMoveToFolder).toHaveBeenLastCalledWith([4], 7)
+    expect(dragOnto(/Old notes/, screen.getByText('Empty'), 20).taken).toBe(true)
+    expect(onMoveToFolder).toHaveBeenLastCalledWith([4], 8)
+  })
+
+  test('a pinned one goes into the folder without a place: it stays in Pinned', () => {
+    const { onMoveToFolder } = setup()
+    expect(dragOnto(/Pinned one/, rowNamed(/Customer call/), 2).taken).toBe(true)
+    expect(onMoveToFolder).toHaveBeenCalledExactlyOnceWith([9], 7)
+  })
+})
+
 describe('out of a folder', () => {
   const setup = (props: Partial<Parameters<typeof Sidebar>[0]> = {}) => {
     const [onMoveOut, onMerge] = [vi.fn(), vi.fn()]
@@ -1049,11 +1092,21 @@ describe('out of a folder', () => {
     expect(document.querySelector('section[data-drop]')).toBeNull()
   })
 
-  test('on the middle of a row it merges', () => {
+  test('the ring stays on that section all the way over the rows, the middle of one too: none merges', () => {
     const { onMoveOut, onMerge } = setup()
-    expect(dragOnto(/Kick-off/, rowNamed(/Old notes/), 20).lit).toEqual([])
-    expect(onMerge).toHaveBeenCalledExactlyOnceWith(1, 4)
-    expect(onMoveOut).not.toHaveBeenCalled()
+    const transfer = dataTransfer()
+    fireEvent.dragStart(rowNamed(/Kick-off/), { dataTransfer: transfer })
+    const ringed = () => Array.from(document.querySelectorAll('section[data-drop], [data-place]')).map(element => element.getAttribute('aria-label') ?? 'a row')
+    for (const row of [/New notes/, /Old notes/, /Older notes/]) {
+      for (const y of [2, 20, 38]) {
+        fireEvent.dragEnter(rowNamed(row), { dataTransfer: transfer })
+        dragAt('dragOver', standing(rowNamed(row)), transfer, y)
+        expect(ringed()).toEqual(['Earlier'])
+      }
+    }
+    dragAt('drop', rowNamed(/Older notes/), transfer, 20)
+    expect(onMoveOut).toHaveBeenCalledExactlyOnceWith([1])
+    expect(onMerge).not.toHaveBeenCalled()
   })
 
   test('all those selected in folders go with it, not those outside', () => {

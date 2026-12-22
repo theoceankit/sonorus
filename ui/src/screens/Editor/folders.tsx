@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
-import { folderNameTaken, sortFolders } from '../../api/folders'
+import { folderNameTaken, inFolder, sortFolders } from '../../api/folders'
 import { useCreateFolder, useDeleteFolder, useFolders, useMoveToFolder, useRenameFolder, useTranscripts } from '../../api/queries'
 import type { Folder } from '../../api/types'
 import { FolderOptions } from '../../components/FolderOptions/FolderOptions'
@@ -7,6 +7,7 @@ import { NewFolderModal } from '../../components/NewFolderModal/NewFolderModal'
 import { toast } from '../../components/Toast/toast-store'
 import { savedExpanded, settingsStore } from '../../platform/settings'
 import { useLingering } from '../../presence'
+import { placeIds, type DropPlace } from '../../reorder'
 import { DeleteFolderDialog } from './DeleteFolderDialog'
 
 const NONE: Folder[] = []
@@ -32,18 +33,22 @@ function useMovedText() {
 }
 
 // Moves recordings into a folder, or out of theirs with null, and says where they went.
-// Those there already are left out. It goes on once the menu it was chosen in is gone.
+// Those there already are left out. With at, they stand there by that recording, in the
+// order given. It goes on once the menu it was chosen in is gone.
 export function useMoveRecordings() {
   const transcripts = useTranscripts().data
   const folders = useFolders().data
   const { mutateAsync } = useMoveToFolder()
   const movedText = useMovedText()
-  return useCallback(async (ids: readonly number[], folderId: number | null) => {
+  return useCallback(async (ids: readonly number[], folderId: number | null, at?: { targetId: number; place: DropPlace }) => {
     const moving = ids.filter(id => (transcripts?.find(item => item.id === id)?.folder_id ?? null) !== folderId)
     if (moving.length === 0) return
+    const order = at && folderId !== null
+      ? placeIds(inFolder(transcripts ?? [], folderId).map(item => item.id), ids, at.targetId, at.place)
+      : undefined
     const what = movedText(moving)
     try {
-      await mutateAsync({ transcriptIds: moving, folderId })
+      await mutateAsync({ transcriptIds: moving, folderId, order })
       const name = folders?.find(folder => folder.id === folderId)?.name
       toast({ message: folderId === null ? `Removed ${what} from the folder.` : `Moved ${what} to "${name}".` })
     } catch (error) {

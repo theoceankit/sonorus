@@ -82,6 +82,14 @@ describe('the hooks', () => {
     await expect(client.reorderFolder(1, [2])).rejects.toMatchObject({ code: 'folder_order_stale' })
   })
 
+  test('a move to a place in a folder: both show at once and are kept', async () => {
+    const { client, result } = await setup({ folders: [{ id: 1, name: 'Acme', recordings: [2, 4] }] })
+    act(() => result.current.move.mutate({ transcriptIds: [5], folderId: 1, order: [2, 5, 4] }))
+    await waitFor(() => expect(inFolder(result.current.list!, 1).map(row => row.id)).toEqual([2, 5, 4]))
+    await waitFor(() => expect(result.current.move.isSuccess).toBe(true))
+    expect(inFolder(await client.listTranscripts(), 1).map(row => row.id)).toEqual([2, 5, 4])
+  })
+
   test('a new folder comes with its recordings', async () => {
     const { result, folderOf, names } = await setup()
     await act(() => result.current.create.mutateAsync({ name: 'Board', transcriptIds: [4] }))

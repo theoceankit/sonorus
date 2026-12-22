@@ -8,7 +8,7 @@ import { Sidebar, type SidebarFolder, type SidebarRecording, type SidebarSection
 import { toast } from '../../components/Toast/toast-store'
 import { Tooltip } from '../../components/Tooltip/Tooltip'
 import { TranscriptHeader } from '../../components/TranscriptHeader/TranscriptHeader'
-import { reorderIds } from '../../reorder'
+import { placeIds, reorderIds } from '../../reorder'
 import { DeleteFolderDialog } from './DeleteFolderDialog'
 import styles from './Folders.stories.module.css'
 
@@ -149,7 +149,10 @@ function Prototype({ initialFolders }: { initialFolders: Folder[] }) {
           const order = reorderIds(current.map(item => item.id), id, targetId, place)
           return order.map(other => current.find(item => item.id === other)!)
         })}
-        onMoveToFolder={(ids, folderId) => move(ids, folderId)}
+        onMoveToFolder={(ids, folderId, at) => {
+          move(ids, folderId)
+          if (at) setRecordings(current => placeIds(current.map(item => item.id), ids, at.targetId, at.place).map(id => current.find(item => item.id === id)!))
+        }}
         onMoveOut={ids => move(ids, null)}
         onFolderExpandedChange={(id, expanded) => setUnfolded(current => (expanded ? [...current, id] : current.filter(other => other !== id)))}
         folderMenu={folder => (

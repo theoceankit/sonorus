@@ -136,10 +136,13 @@ interface SidebarProps {
   onFolderRenameDone?: (id: number, next: string | null) => void
   // Recordings dropped on a folder: with it every recording drags. The one dragged, or
   // all those selected when it is one of them. A folder they are all in takes no drop.
-  onMoveToFolder?: (ids: number[], folderId: number) => void
-  // Recordings dragged out of the folders they stand in, onto a section by date, the edge
-  // of a row there or the empty place below the list. The one dragged, or those selected
-  // with it that stand in folders. Where they go is by their dates: that section is lit.
+  // An unfolded one takes it among its recordings too: by the edge of one, next to it
+  // (at); beside them, or for one dragged from a reorderable section, without a place.
+  onMoveToFolder?: (ids: number[], folderId: number, at?: { targetId: number; place: DropPlace }) => void
+  // Recordings dragged out of the folders they stand in, onto a section by date, rows and
+  // all, or the empty place below the list. The one dragged, or those selected with it
+  // that stand in folders. Where they go is by their dates: that section is lit. With it
+  // a recording from a folder does not merge there.
   onMoveOut?: (ids: number[]) => void
   // Recordings being merged: they say so in place of their speakers, and neither drag
   // nor take a drop.
@@ -373,24 +376,26 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
   // that stand in folders, to leave them, when the one dragged does.
   const draggedIds = dragged === null ? [] : selected.includes(dragged) ? selected : [dragged]
   const standing = new Map(sections.flatMap(section => section.rows.filter(isFolder)).flatMap(folder => folder.rows.filter(isRecording)).map(row => [row.id, row]))
+  const folderAt = new Map(sections.flatMap(section => section.rows.filter(isFolder)).flatMap(folder => folder.rows.filter(isRecording).map(row => [row.id, folder.id] as const)))
   const leavingIds = onMoveOut && dragged !== null && standing.has(dragged) ? draggedIds.filter(id => standing.has(id)) : []
   const datedIds = new Set(sections.filter(section => section.byDate).flatMap(section => section.rows.filter(isRecording).map(row => row.id)))
 
   // A recording of a reorderable section or a folder drags onto another of the same one,
   // to move it; with onMerge any recording drags onto any other, to merge them. By the
-  // edges of a row listed by date, one from a folder leaves it: that is not the row's.
+  // edges of a row in another folder it goes into that one. What is not the row's is left
+  // to its folder or to the list: a drop out of a folder, or into one without a place.
   const merging = new Set(mergingIds)
   const zoneOver = (id: number, event: DragEvent<HTMLButtonElement>): DropZone | null => {
     if (!carriesRecording(event) || dragged === null || dragged === id || merging.has(id) || merging.has(dragged)) return null
     const rect = event.currentTarget.getBoundingClientRect()
+    if (leavingIds.length > 0 && datedIds.has(id)) return null
     const reorders = movableWith(id).includes(dragged)
-    if (onMerge) {
-      const leaves = leavingIds.length > 0 && datedIds.has(id)
-      const zone = dropZone(rect, event.clientY, reorders || leaves)
-      return leaves && zone !== 'onto' ? null : zone
-    }
-    return reorders ? dropPlace(rect, event.clientY) : null
+    const enters = entersBy(id)
+    const zone = onMerge ? dropZone(rect, event.clientY, reorders || enters) : reorders || enters ? dropPlace(rect, event.clientY) : null
+    return enters && zone !== 'onto' && !standing.has(dragged) && !datedIds.has(dragged) ? null : zone
   }
+  // Whether the row stands in a folder the one dragged does not stand in.
+  const entersBy = (id: number) => onMoveToFolder !== undefined && dragged !== null && folderAt.has(id) && folderAt.get(id) !== folderAt.get(dragged)
   const dragProps = (id: number) => {
     const moves = movableWith(id).length > 0
     if (merging.has(id) || (!moves && !onMerge && !onMoveToFolder && !(onMoveOut && standing.has(id)))) return {}
@@ -429,6 +434,10 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
         setDropAt(null)
         if (place === null || from !== dragged) return
         if (place === 'onto') onMerge?.(from, id)
+        else if (entersBy(id)) {
+          setDragged(null)
+          onMoveToFolder?.(draggedIds, folderAt.get(id)!, { targetId: id, place })
+        }
         else onMove?.(from, id, place)
       },
       onDragEnd: () => {
@@ -461,11 +470,12 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
   const litSections = new Set(dropOut ? leavingIds.map(id => standing.get(id)?.dateSection) : [])
 
   const folderOf = new Map(sections.flatMap(section => section.rows.flatMap(row => (isFolder(row) ? row.rows : [row]))).filter(isRecording).map(row => [row.id, row.folderId ?? null]))
+  // The whole of a folder, its row and what is listed under it, for what no recording there takes.
   const folderDropProps = (folder: SidebarFolder) => {
     if (!onMoveToFolder) return {}
-    const takes = (event: DragEvent) => carriesRecording(event) && draggedIds.some(id => folderOf.get(id) !== folder.id)
+    const takes = (event: DragEvent) => !event.defaultPrevented && carriesRecording(event) && draggedIds.some(id => folderOf.get(id) !== folder.id)
     const over = (event: DragEvent) => {
-      if (!takes(event)) return
+      if (!takes(event)) return setDropInto(current => (current === folder.id ? null : current))
       event.preventDefault()
       event.dataTransfer.dropEffect = 'move'
       setDropInto(folder.id)
@@ -473,7 +483,7 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
     return {
       onDragEnter: over,
       onDragOver: over,
-      onDragLeave: (event: DragEvent<HTMLButtonElement>) => {
+      onDragLeave: (event: DragEvent<HTMLLIElement>) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropInto(current => (current === folder.id ? null : current))
       },
       onDrop: (event: DragEvent) => {
@@ -625,11 +635,10 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
         renaming={renamingFolderId === id}
         onRenameDone={next => folderRenameDone(id, next)}
         onClick={() => foldFolder(folder, !expanded)}
-        {...folderDropProps(folder)}
       />
     )
     return (
-      <li key={keyOf(folder)}>
+      <li key={keyOf(folder)} {...folderDropProps(folder)}>
         <div data-flight={keyOf(folder)}>
           {folderMenu
             ? (

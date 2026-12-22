@@ -763,7 +763,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
                 setRenamingFolderId(null)
                 renameFolder(id, typed)
               }}
-              onMoveToFolder={(ids, folderId) => { void moveToFolder(ids, folderId) }}
+              onMoveToFolder={(ids, folderId, at) => { void moveToFolder(ids, folderId, at) }}
               onMoveOut={ids => { void moveToFolder(ids, null) }}
               top={<LiveRecordingSection selected={livePage} onOpen={showRecording} />}
               onRetry={() => {

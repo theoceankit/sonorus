@@ -478,11 +478,15 @@ export function useReorderPinned() {
   )
 }
 
-// Into a folder, or out of the one each is in (null).
+// Into a folder, or out of the one each is in (null); with order, every recording then
+// in the folder, top first, to a place there.
 export function useMoveToFolder() {
-  return useChangeList<{ transcriptIds: number[]; folderId: number | null }>(
-    (api, { transcriptIds, folderId }) => api.setTranscriptsFolder(transcriptIds, folderId),
-    (list, { transcriptIds, folderId }) => withFolder(list, transcriptIds, folderId),
+  return useChangeList<{ transcriptIds: number[]; folderId: number | null; order?: readonly number[] }>(
+    async (api, { transcriptIds, folderId, order }) => {
+      await api.setTranscriptsFolder(transcriptIds, folderId)
+      if (order && folderId !== null) await api.reorderFolder(folderId, order)
+    },
+    (list, { transcriptIds, folderId, order }) => withFolderOrder(withFolder(list, transcriptIds, folderId), order ?? []),
   )
 }
 

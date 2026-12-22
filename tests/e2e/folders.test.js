@@ -64,8 +64,10 @@ test('recordings go into folders and out, change places there, stay after a rest
   await row('Design review').dragTo(sidebar().getByRole('region', { name: 'This week' }), { targetPosition: { x: 60, y: 8 } })
   await keeps({ Acme: ['Weekly sync'] }, 'dragged out of the folder')
   await byDate('Design review').waitFor()
-  await row('Design review').dragTo(folder('Acme'))
+  // Dropped by the upper edge of the one there, it stands over it.
+  await row('Design review').dragTo(row('Weekly sync'), { targetPosition: { x: 80, y: 3 } })
   await keeps({ Acme: ['Design review', 'Weekly sync'] }, 'back in the folder')
+  await assertEventually(async () => (await inFolder()).join() === 'Design review,Weekly sync', 'at the place it was dropped')
 
   await main().getByRole('button', { name: 'Folder: Acme' }).click()
   await page.getByRole('menuitem', { name: 'Remove from folder' }).click()

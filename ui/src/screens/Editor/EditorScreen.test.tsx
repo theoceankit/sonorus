@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -1795,6 +1795,21 @@ describe('folders', () => {
     await up()
     expect(await screen.findByText('Could not move: The recordings of the folder changed: read them again')).toBeTruthy()
     expect(inside('Acme')).toEqual([second, first])
+  })
+
+  test('a recording dropped between those of a folder stands there', async () => {
+    const client = await open({ folders: [{ id: 1, name: 'Acme', recordings: [4, 5] }] })
+    await userEvent.click(folderRow('Acme'))
+    const [first, second] = inside('Acme')
+    const data = new Map<string, string>()
+    const dataTransfer = { get types() { return [...data.keys()] }, setData: (type: string, value: string) => data.set(type, value), getData: (type: string) => data.get(type) ?? '' }
+    // jsdom lays nothing out and gives a drop no pointer position: 0 is the lower edge of a row of no height.
+    const target = within(sidebar().getByRole('list', { name: 'Acme' })).getAllByRole('button')[0]
+    fireEvent.dragStart(sidebarRow(/Weekly product sync/), { dataTransfer })
+    fireEvent(target, Object.assign(createEvent.drop(target), { dataTransfer, clientY: 0 }))
+    await waitFor(() => expect(inside('Acme')).toEqual([first, expect.stringMatching(/Weekly product sync/), second]))
+    expect(await screen.findByText('Moved "Weekly product sync" to "Acme".')).toBeTruthy()
+    expect((await client.listTranscripts()).find(item => item.id === WEEKLY_SYNC_ID)).toMatchObject({ folder_id: 1, folder_position: 1 })
   })
 
   test('a recording dragged out of its folder goes back to its section', async () => {
