@@ -10,6 +10,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-4);
   height: var(--size-avatar-sm);
 }
 
@@ -27,6 +28,18 @@
 
 .folder::before {
   inset: calc(var(--space-half) * -1) calc(var(--space-1) * -1);
+}
+
+/* Its menu is open: the button stays as under the pointer. */
+.folder[data-state='open']::before {
+  background: var(--color-fill-hover);
+}
+
+.folderName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .actions {

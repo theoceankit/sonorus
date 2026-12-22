@@ -51,6 +51,10 @@ type TranscriptHeaderProps = Omit<ComponentPropsWithRef<'header'>, 'title' | 'ch
   onLinkEvent?: () => void
   onChangeEvent?: () => void
   onUnlinkEvent?: () => void
+  // Over the title: the folder the recording is in, null for none.
+  folder?: string | null
+  // The menu of that button, FolderOptions. Without it the button is not there yet.
+  folderMenu?: ReactNode
   // For a story: the field without a click.
   initialRenaming?: boolean
 }
@@ -117,7 +121,7 @@ function EventButton({ event, onLinkEvent, onChangeEvent, onUnlinkEvent }: Pick<
 
 export function TranscriptHeader({
   title, date, language, sticky, status, onRename, onDelete, onCopy, pinned, onTogglePin, exporting, onTranscribeAgain, onIdentifySpeakers, inQueue, jobMenu,
-  event, onLinkEvent, onChangeEvent, onUnlinkEvent, initialRenaming = false, className, ...props
+  event, onLinkEvent, onChangeEvent, onUnlinkEvent, folder, folderMenu, initialRenaming = false, className, ...props
 }: TranscriptHeaderProps) {
   const actions = { onDelete, onCopy, pinned, onTogglePin, exporting, onTranscribeAgain, onIdentifySpeakers, inQueue, jobMenu }
   const [renaming, setRenaming] = useState(initialRenaming)
@@ -142,10 +146,27 @@ export function TranscriptHeader({
   return (
     <header className={cx(styles.header, className)} {...props}>
       <div className={styles.topRow}>
-        <button type="button" className={styles.folder} {...markNotImplemented('transcript.folder')}>
-          <Icon name="folder" />
-          No folder
-        </button>
+        {folderMenu
+          ? (
+            <Menu
+              trigger={(
+                <Tooltip text={folder ?? ''} placement="below" whenCut>
+                  <button type="button" className={styles.folder} aria-label={folder ? `Folder: ${folder}` : undefined}>
+                    <Icon name="folder" />
+                    <span className={styles.folderName}>{folder ?? 'No folder'}</span>
+                  </button>
+                </Tooltip>
+              )}
+            >
+              {folderMenu}
+            </Menu>
+          )
+          : (
+            <button type="button" className={styles.folder} {...markNotImplemented('transcript.folder')}>
+              <Icon name="folder" />
+              No folder
+            </button>
+          )}
         <Actions {...actions} />
       </div>
       <div className={styles.titleRow}>

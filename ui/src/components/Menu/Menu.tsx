@@ -154,6 +154,32 @@ export function MenuOption({ value, disabled, onPointerMove, onPointerLeave, ...
   )
 }
 
+interface MenuSubProps {
+  // The row that opens it.
+  label: string
+  icon?: MenuItemProps['icon']
+  disabled?: boolean
+  // The items, as in Menu.
+  children: ReactNode
+}
+
+// A row that opens a menu beside it, on hover, Enter or the right arrow.
+export function MenuSub({ label, icon, disabled, children }: MenuSubProps) {
+  const RadixMenu = useParts()
+  return (
+    <RadixMenu.Sub>
+      <RadixMenu.SubTrigger asChild disabled={disabled}>
+        <MenuItem icon={icon} disabled={disabled} submenu>{label}</MenuItem>
+      </RadixMenu.SubTrigger>
+      <RadixMenu.Portal>
+        <RadixMenu.SubContent asChild sideOffset={OFFSET} onPointerMove={pointerInput} onKeyDownCapture={keyboardInput}>
+          <MenuSurface>{children}</MenuSurface>
+        </RadixMenu.SubContent>
+      </RadixMenu.Portal>
+    </RadixMenu.Sub>
+  )
+}
+
 export function MenuDivider() {
   const RadixMenu = useParts()
   return <RadixMenu.Separator className={styles.divider} />

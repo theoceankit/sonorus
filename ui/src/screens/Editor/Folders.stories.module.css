@@ -1,0 +1,15 @@
+.window {
+  display: grid;
+  grid-template-columns: var(--size-panel-side) minmax(0, 1fr);
+  width: 960px;
+  height: 720px;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-window);
+  box-shadow: var(--shadow-md);
+}
+
+.sidebar {
+  min-height: 0;
+  background: var(--color-bg-sidebar);
+}

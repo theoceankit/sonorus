@@ -7,6 +7,7 @@ import { cx } from '../../styles/cx'
 import { flights, fly, land, movedKeys, placesIn, type Layout, type Place } from './flight'
 import type { StackSpeaker } from '../AvatarStack/AvatarStack'
 import { Button } from '../Button/Button'
+import { FolderRow } from '../FolderRow/FolderRow'
 import { ContextMenu } from '../Menu/Menu'
 import { RecordingRow } from '../RecordingRow/RecordingRow'
 import { Reveal } from '../Reveal/Reveal'
@@ -22,6 +23,8 @@ export interface SidebarRecording {
   title: string
   speakers: StackSpeaker[]
   isNew: boolean
+  // The folder it is in, wherever it stands: a pinned one stands in Pinned.
+  folderId?: number | null
 }
 
 // What the sidebar tells a selectable row of others: whether it is selected (left out
@@ -43,13 +46,24 @@ export interface SidebarSlot {
   row: ReactNode | ((state: SidebarSlotState) => ReactNode)
 }
 
-export type SidebarRow = SidebarRecording | SidebarSlot
+// A folder with its recordings, and jobs over them, listed under it while it is unfolded.
+export interface SidebarFolder {
+  kind: 'folder'
+  id: number
+  name: string
+  expanded: boolean
+  rows: (SidebarRecording | SidebarSlot)[]
+}
+
+export type SidebarRow = SidebarRecording | SidebarSlot | SidebarFolder
 
 export interface SidebarSection {
   title: string
   rows: SidebarRow[]
   // Its recordings are put in another order by the user, with onMove: Pinned.
   reorderable?: boolean
+  // A button at the end of its header, not there while the section is folded.
+  action?: ReactNode
 }
 
 // What a dragged recording carries. A drag without it, such as files from outside, is
@@ -58,8 +72,12 @@ export const RECORDING_DRAG_TYPE = 'application/x-sonorus-recording'
 const carriesRecording = (event: DragEvent) => Array.from(event.dataTransfer.types).includes(RECORDING_DRAG_TYPE)
 
 const isSlot = (row: SidebarRow): row is SidebarSlot => 'kind' in row && row.kind === 'slot'
-// Every row has a key of its own for the arrows: a recording by its id, a slot by its key.
-const keyOf = (row: SidebarRow) => (isSlot(row) ? `slot:${row.key}` : `rec:${row.id}`)
+const isFolder = (row: SidebarRow): row is SidebarFolder => 'kind' in row && row.kind === 'folder'
+const isRecording = (row: SidebarRow): row is SidebarRecording => !('kind' in row)
+// Every row has a key of its own for the arrows: a recording and a folder by its id, a slot by its key.
+const keyOf = (row: SidebarRow) => (isSlot(row) ? `slot:${row.key}` : isFolder(row) ? `folder:${row.id}` : `rec:${row.id}`)
+// The rows to be seen, those of unfolded folders after them.
+const withFolders = (rows: readonly SidebarRow[]): SidebarRow[] => rows.flatMap(row => (isFolder(row) && row.expanded ? [row, ...row.rows] : [row]))
 
 interface SidebarProps {
   state?: 'loading' | 'error' | 'ready'
@@ -104,6 +122,17 @@ interface SidebarProps {
   // drop on the middle of another recording's row (anywhere on it outside a reorderable
   // section) reports the two. Rows of others and headers take no drop.
   onMerge?: (id: number, targetId: number) => void
+  // A click on a folder folds it or unfolds it, as do Left and Right on it; Left on a
+  // recording in it goes to the folder.
+  onFolderExpandedChange?: (id: number, expanded: boolean) => void
+  // The items of a folder's menu, opened as a row's.
+  folderMenu?: (folder: SidebarFolder) => ReactNode
+  // The folder whose name is a field, and what was typed in it (null: cancelled).
+  renamingFolderId?: number | null
+  onFolderRenameDone?: (id: number, next: string | null) => void
+  // Recordings dropped on a folder: with it every recording drags. The one dragged, or
+  // all those selected when it is one of them. A folder they are all in takes no drop.
+  onMoveToFolder?: (ids: number[], folderId: number) => void
   // Recordings being merged: they say so in place of their speakers, and neither drag
   // nor take a drop.
   mergingIds?: readonly number[]
@@ -112,13 +141,17 @@ interface SidebarProps {
 
 // The list of recordings, with rows of others among them. A section with nothing in it
 // is not passed at all.
-export function Sidebar({ state = 'ready', sections = [], currentId = null, onOpen, selectedIds, onSelectionChange, currentSlotKey = null, selectedSlotKeys, onSlotSelectionChange, onRetry, top, rowMenu, renamingId = null, onRenameDone, collapsed = [], onCollapsedChange, onMove, onMerge, mergingIds = [], className }: SidebarProps) {
+export function Sidebar({ state = 'ready', sections = [], currentId = null, onOpen, selectedIds, onSelectionChange, currentSlotKey = null, selectedSlotKeys, onSlotSelectionChange, onRetry, top, rowMenu, renamingId = null, onRenameDone, collapsed = [], onCollapsedChange, onMove, onMerge, onFolderExpandedChange, folderMenu, renamingFolderId = null, onFolderRenameDone, onMoveToFolder, mergingIds = [], className }: SidebarProps) {
   const { area, scrollRef, bottom } = useScrollEdges()
   const [menuOf, setMenuOf] = useState<number | null>(null)
   const rows = useRef(new Map<number, HTMLButtonElement>())
   // The recording dragged, and the row it would land next to now.
   const [dragged, setDragged] = useState<number | null>(null)
   const [dropAt, setDropAt] = useState<{ id: number; place: DropZone } | null>(null)
+  // The folder it would go into now, and the one whose menu is open.
+  const [dropInto, setDropInto] = useState<number | null>(null)
+  const [folderMenuOf, setFolderMenuOf] = useState<number | null>(null)
+  const folderRows = useRef(new Map<number, HTMLButtonElement>())
   // A recording moved from the keyboard, and where it was: it gets the focus back once
   // it shows in another place, which moving its row in the page may have taken away.
   const moved = useRef<{ id: number; at: number } | null>(null)
@@ -133,8 +166,8 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
   const folds = onCollapsedChange !== undefined
   const isFolded = (title: string) => folds && collapsed.includes(title)
   // The rows to be seen: those of folded sections are neither moved to nor selected.
-  const all = sections.flatMap(section => (isFolded(section.title) ? [] : section.rows))
-  const recordings = all.filter((row): row is SidebarRecording => !isSlot(row))
+  const all = sections.flatMap(section => (isFolded(section.title) ? [] : withFolders(section.rows)))
+  const recordings = all.filter(isRecording)
   const order = recordings.map(recording => recording.id)
   // The recordings that move in the section a recording is in, in its order; none
   // outside a reorderable one.
@@ -142,7 +175,7 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
   if (onMove) {
     for (const section of sections) {
       if (!section.reorderable || isFolded(section.title)) continue
-      const ids = section.rows.filter((row): row is SidebarRecording => !isSlot(row)).map(row => row.id)
+      const ids = section.rows.filter(isRecording).map(row => row.id)
       for (const id of ids) movable.set(id, ids)
     }
   }
@@ -152,9 +185,9 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
   // new place and the others make room (flight.ts). Only such a change is played; a new
   // recording, a job or a section that folds take their places at once. Where the rows
   // are seen is taken as the page still shows the old order, before it changes.
-  const layout: Layout = sections.map(section => ({ title: section.title, keys: section.rows.map(keyOf) }))
+  const layout: Layout = sections.map(section => ({ title: section.title, keys: withFolders(section.rows).map(keyOf) }))
   const reorderedKey = state === 'ready'
-    ? sections.filter(section => section.reorderable).map(section => `${section.title}:${section.rows.filter(row => !isSlot(row)).map(keyOf).join(',')}`).join('|')
+    ? sections.filter(section => section.reorderable).map(section => `${section.title}:${section.rows.filter(isRecording).map(keyOf).join(',')}`).join('|')
     : null
   const shown = useRef<{ key: string; layout: Layout } | null>(null)
   const leaving = useRef<Map<string, Place> | null>(null)
@@ -238,6 +271,7 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
     if (!(element instanceof Element)) return null
     const button = element.closest('button')
     for (const [id, row] of rows.current) if (row === button) return `rec:${id}`
+    for (const [id, row] of folderRows.current) if (row === button) return `folder:${id}`
     for (const [key, item] of slots.current) if (item.contains(element)) return `slot:${key}`
     return null
   }
@@ -245,11 +279,12 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
   const focusRow = (key: string) => {
     const id = idOf(key)
     if (id !== null) rows.current.get(id)?.focus()
+    else if (key.startsWith('folder:')) folderRows.current.get(Number(key.slice(7)))?.focus()
     else slots.current.get(key.slice(5))?.querySelector('button')?.focus()
   }
 
   // The kind of a row for the selection: a recording, a selectable row of others, or neither.
-  const kindOf = (key: string) => (key.startsWith('rec:') ? 'rec:' : slotOrder.includes(key.slice(5)) ? 'slot:' : null)
+  const kindOf = (key: string) => (key.startsWith('rec:') ? 'rec:' : key.startsWith('slot:') && slotOrder.includes(key.slice(5)) ? 'slot:' : null)
 
   // Up and Down, Home and End move between the rows, rows of others too, with Shift
   // selecting the rows of the anchor's kind on the way; Ctrl or Cmd with A selects every
@@ -269,6 +304,15 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
       return
     }
     if (event.ctrlKey || event.metaKey) return
+    if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !event.shiftKey) {
+      const folder = all.filter(isFolder).find(other => keyOf(other) === key || other.rows.some(row => keyOf(row) === key))
+      if (!folder) return
+      event.preventDefault()
+      if (keyOf(folder) !== key) {
+        if (event.key === 'ArrowLeft') focusRow(keyOf(folder))
+      } else if (folder.expanded !== (event.key === 'ArrowRight')) foldFolder(folder, event.key === 'ArrowRight')
+      return
+    }
     if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
     event.preventDefault()
     const nextKey = stepFrom(keys, key, event.key)
@@ -316,7 +360,7 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
   }
   const dragProps = (id: number) => {
     const moves = movableWith(id).length > 0
-    if (merging.has(id) || (!moves && !onMerge)) return {}
+    if (merging.has(id) || (!moves && !onMerge && !onMoveToFolder)) return {}
     const over = (event: DragEvent<HTMLButtonElement>) => {
       const place = zoneOver(id, event)
       // The row itself takes the drop, showing nothing: the drag is still a row's.
@@ -354,6 +398,36 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
       onDragEnd: () => {
         setDragged(null)
         setDropAt(null)
+        setDropInto(null)
+      },
+    }
+  }
+
+  // What goes into a folder with the recording dragged: it, or all those selected with it.
+  const draggedIds = dragged === null ? [] : selected.includes(dragged) ? selected : [dragged]
+  const folderOf = new Map(sections.flatMap(section => section.rows.flatMap(row => (isFolder(row) ? row.rows : [row]))).filter(isRecording).map(row => [row.id, row.folderId ?? null]))
+  const folderDropProps = (folder: SidebarFolder) => {
+    if (!onMoveToFolder) return {}
+    const takes = (event: DragEvent) => carriesRecording(event) && draggedIds.some(id => folderOf.get(id) !== folder.id)
+    const over = (event: DragEvent) => {
+      if (!takes(event)) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'move'
+      setDropInto(folder.id)
+    }
+    return {
+      onDragEnter: over,
+      onDragOver: over,
+      onDragLeave: (event: DragEvent<HTMLButtonElement>) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropInto(current => (current === folder.id ? null : current))
+      },
+      onDrop: (event: DragEvent) => {
+        setDropInto(null)
+        if (!takes(event)) return
+        event.preventDefault()
+        // The row leaves its list for the folder's, and one taken away gets no dragend.
+        setDragged(null)
+        onMoveToFolder(draggedIds, folder.id)
       },
     }
   }
@@ -371,25 +445,37 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
     setMenuOf(current => (open ? id : current === id ? null : current))
   }
 
-  // What was selected in a section goes as it folds; null when the open one is all that is left.
-  const fold = (section: SidebarSection, expanded: boolean) => {
-    if (!expanded && selectedIds !== undefined && select) {
-      const inside = new Set(section.rows.filter((row): row is SidebarRecording => !isSlot(row)).map(row => row.id))
+  // What was selected in a section or a folder goes as it folds; null when the open one is all that is left.
+  const leaveSelection = (gone: readonly SidebarRow[]) => {
+    if (selectedIds !== undefined && select) {
+      const inside = new Set(gone.filter(isRecording).map(row => row.id))
       const left = selectedIds.filter(id => !inside.has(id))
       if (left.length !== selectedIds.length) select(left.length === 0 ? null : left)
     }
-    if (!expanded && selectedSlotKeys !== undefined && onSlotSelectionChange) {
-      const inside = new Set(section.rows.filter(isSlot).map(slot => slot.key))
+    if (selectedSlotKeys !== undefined && onSlotSelectionChange) {
+      const inside = new Set(gone.filter(isSlot).map(slot => slot.key))
       const left = selectedSlotKeys.filter(key => !inside.has(key))
       if (left.length !== selectedSlotKeys.length) onSlotSelectionChange(left.length === 0 ? null : left)
     }
+  }
+  const fold = (section: SidebarSection, expanded: boolean) => {
+    if (!expanded) leaveSelection(withFolders(section.rows))
     onCollapsedChange?.(section.title, !expanded)
+  }
+  const foldFolder = (folder: SidebarFolder, expanded: boolean) => {
+    if (!expanded) leaveSelection(folder.rows)
+    onFolderExpandedChange?.(folder.id, expanded)
   }
 
   // The focus goes back to the row unless it already went somewhere else.
   const renameDone = (id: number, next: string | null) => {
     onRenameDone?.(id, next)
     requestAnimationFrame(() => { if (document.activeElement === document.body) rows.current.get(id)?.focus() })
+  }
+
+  const folderRenameDone = (id: number, next: string | null) => {
+    onFolderRenameDone?.(id, next)
+    requestAnimationFrame(() => { if (document.activeElement === document.body) folderRows.current.get(id)?.focus() })
   }
 
   const slotRow = (slot: SidebarSlot) => {
@@ -402,7 +488,7 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
     })
   }
 
-  const recordingRow = (recording: SidebarRecording) => {
+  const recordingRow = (recording: SidebarRecording, inFolder: boolean) => {
     const { id, title, speakers, isNew } = recording
     const targets = selected.includes(id) && selected.length > 1
       ? recordings.filter(other => selected.includes(other.id))
@@ -425,6 +511,7 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
         drop={dropAt?.id === id ? dropAt.place : null}
         dragging={dragged === id}
         merging={merging.has(id)}
+        inFolder={inFolder}
         {...dragProps(id)}
       />
     )
@@ -441,6 +528,75 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
       >
         {row}
       </ContextMenu>
+    )
+  }
+
+  const listItem = (row: SidebarRecording | SidebarSlot, inFolder: boolean) => (isSlot(row)
+    ? (
+      // A click or a menu of its own is for it alone: the selection goes, unless
+      // the row is one of the selection.
+      <li
+        key={keyOf(row)}
+        data-flight={keyOf(row)}
+        className={inFolder ? styles.slotInFolder : undefined}
+        ref={item => {
+          if (item) slots.current.set(row.key, item)
+          else slots.current.delete(row.key)
+        }}
+        onClickCapture={event => slotClick(event, row)}
+        onContextMenu={() => { if (!(pickable(row) && selectedSlots.includes(row.key))) backToOpen() }}
+      >
+        {slotRow(row)}
+      </li>
+    )
+    : <li key={keyOf(row)} data-flight={keyOf(row)}>{recordingRow(row, inFolder)}</li>)
+
+  const folderItem = (folder: SidebarFolder) => {
+    const { id, name, expanded } = folder
+    const inside = folder.rows.filter(isRecording)
+    const row = (
+      <FolderRow
+        ref={(element: HTMLButtonElement | null) => {
+          if (element) folderRows.current.set(id, element)
+          else folderRows.current.delete(id)
+        }}
+        name={name}
+        count={folder.rows.length}
+        expanded={expanded}
+        hasNew={inside.some(recording => recording.isNew)}
+        current={inside.some(recording => recording.id === currentId)}
+        menuOpen={folderMenuOf === id}
+        drop={dropInto === id}
+        renaming={renamingFolderId === id}
+        onRenameDone={next => folderRenameDone(id, next)}
+        onClick={() => foldFolder(folder, !expanded)}
+        {...folderDropProps(folder)}
+      />
+    )
+    return (
+      <li key={keyOf(folder)}>
+        <div data-flight={keyOf(folder)}>
+          {folderMenu
+            ? (
+              <ContextMenu
+                disabled={renamingFolderId === id}
+                content={folderMenu(folder)}
+                onOpenChange={open => setFolderMenuOf(current => (open ? id : current === id ? null : current))}
+                onCloseAutoFocus={event => { if (document.activeElement && document.activeElement !== document.body) event.preventDefault() }}
+              >
+                {row}
+              </ContextMenu>
+            )
+            : row}
+        </div>
+        <Reveal open={expanded} overflowAtRest="visible">
+          <Stack as="ul" gap="half" align="stretch" aria-label={name} className={styles.folderList}>
+            {folder.rows.length === 0
+              ? <li className={styles.emptyFolder}>Empty</li>
+              : folder.rows.map(inner => listItem(inner, true))}
+          </Stack>
+        </Reveal>
+      </li>
     )
   }
 
@@ -470,31 +626,14 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
             const folded = isFolded(section.title)
             const list = (
               <Stack as="ul" gap="half" align="stretch" className={styles.list}>
-                {section.rows.map(row => (isSlot(row)
-                  ? (
-                    // A click or a menu of its own is for it alone: the selection goes, unless
-                    // the row is one of the selection.
-                    <li
-                      key={keyOf(row)}
-                      data-flight={keyOf(row)}
-                      ref={item => {
-                        if (item) slots.current.set(row.key, item)
-                        else slots.current.delete(row.key)
-                      }}
-                      onClickCapture={event => slotClick(event, row)}
-                      onContextMenu={() => { if (!(pickable(row) && selectedSlots.includes(row.key))) backToOpen() }}
-                    >
-                      {slotRow(row)}
-                    </li>
-                  )
-                  : <li key={keyOf(row)} data-flight={keyOf(row)}>{recordingRow(row)}</li>))}
+                {section.rows.map(row => (isFolder(row) ? folderItem(row) : listItem(row, false)))}
               </Stack>
             )
             return (
               <section key={section.title} aria-label={section.title} className={styles.section}>
                 {folds
-                  ? <SectionHeader data-flight={`head:${section.title}`} title={section.title} meta={folded ? String(section.rows.length) : undefined} expanded={!folded} onExpandedChange={expanded => fold(section, expanded)} />
-                  : <SectionHeader data-flight={`head:${section.title}`} title={section.title} />}
+                  ? <SectionHeader data-flight={`head:${section.title}`} title={section.title} {...(folded ? { meta: String(section.rows.length) } : { action: section.action })} expanded={!folded} onExpandedChange={expanded => fold(section, expanded)} />
+                  : <SectionHeader data-flight={`head:${section.title}`} title={section.title} action={section.action} />}
                 {/* A row flying to another section is seen past the box it folds in. */}
                 {folds ? <Reveal open={!folded} overflowAtRest="visible">{list}</Reveal> : list}
               </section>

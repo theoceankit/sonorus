@@ -52,6 +52,25 @@
   margin-top: calc(var(--space-half) * -1);
 }
 
+/* The rows of an unfolded folder, as far under it as they are from each other. */
+.folderList {
+  margin: 0;
+  padding: var(--space-half) 0 0;
+  list-style: none;
+}
+
+/* A job over a recording in the folder: set in as the recordings are. */
+.slotInFolder {
+  padding-inline-start: calc(var(--space-2) + var(--size-icon-sm));
+}
+
+/* Where the title of a recording would start. */
+.emptyFolder {
+  padding: var(--space-1) var(--space-2) var(--space-1) calc(var(--space-2) * 3 + var(--size-icon-sm) * 2);
+  color: var(--color-text-secondary);
+  font: var(--font-body);
+}
+
 .message {
   color: var(--color-text-secondary);
   font: var(--font-body);

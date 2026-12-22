@@ -25,13 +25,15 @@ interface RecordingRowProps extends Omit<ComponentPropsWithRef<'button'>, 'title
   drop?: 'before' | 'after' | 'onto' | null
   // The row being dragged: paler while it is.
   dragging?: boolean
+  // In a folder of the sidebar: set in, so its title stands under the folder's name.
+  inFolder?: boolean
   // Being merged with another recording: it says so in place of the avatars.
   merging?: boolean
 }
 
 const MAX_AVATARS = 3
 
-export function RecordingRow({ title, speakers = [], isNew, current, selected, menuOpen, renaming, onRenameDone, drop, dragging, merging, type = 'button', className, ...props }: RecordingRowProps) {
+export function RecordingRow({ title, speakers = [], isNew, current, selected, menuOpen, renaming, onRenameDone, drop, dragging, merging, inFolder, type = 'button', className, ...props }: RecordingRowProps) {
   const content = (title: ReactNode) => (
     <>
       <span className={styles.status}>
@@ -46,7 +48,7 @@ export function RecordingRow({ title, speakers = [], isNew, current, selected, m
   // A field cannot stand inside a button, so the row is a box while it is there.
   if (renaming) {
     return (
-      <div className={cx(styles.recordingRow, styles.renaming, current && styles.current, selected && styles.selected, className)}>
+      <div className={cx(styles.recordingRow, styles.renaming, inFolder && styles.inFolder, current && styles.current, selected && styles.selected, className)}>
         {content(<TitleField title={title} label="Recording title" className={styles.input} onDone={next => onRenameDone?.(next)} />)}
       </div>
     )
@@ -58,7 +60,7 @@ export function RecordingRow({ title, speakers = [], isNew, current, selected, m
         type={type}
         aria-current={current ? 'true' : undefined}
         aria-pressed={selected === undefined ? undefined : selected}
-        className={cx(styles.recordingRow, current && styles.current, selected && styles.selected, menuOpen && styles.menuOpen, dragging && styles.dragging, className)}
+        className={cx(styles.recordingRow, inFolder && styles.inFolder, current && styles.current, selected && styles.selected, menuOpen && styles.menuOpen, dragging && styles.dragging, className)}
         {...props}
       >
         {content(<span className={styles.title}>{title}</span>)}

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ExportSheetProps } from '../ExportSheet/ExportSheet'
+import { FolderOptions } from '../FolderOptions/FolderOptions'
 import { MenuAction } from '../Menu/Menu'
 import { TranscriptHeader } from './TranscriptHeader'
 import styles from './TranscriptHeader.stories.module.css'
@@ -28,6 +29,12 @@ export const Sticky: Story = { args: { sticky: true } }
 // In Pinned: the button is Unpin, pressed.
 export const Pinned: Story = { args: { pinned: true } }
 export const PinnedSticky: Story = { args: { pinned: true, sticky: true } }
+const FOLDERS = [{ id: 1, name: 'Acme' }, { id: 2, name: 'Interviews' }, { id: 3, name: 'Product team' }]
+const folderMenu = (folderId: number | null) => <FolderOptions folders={FOLDERS} folderId={folderId} onSelect={() => {}} onNewFolder={() => {}} />
+// The folder over the title; a click opens the menu that moves the recording.
+export const InFolder: Story = { args: { folder: 'Product team', folderMenu: folderMenu(3) } }
+export const NoFolder: Story = { args: { folder: null, folderMenu: folderMenu(null) } }
+export const LongFolderName: Story = { args: { folder: 'A folder with a name long enough that it has to be cut before the buttons', folderMenu: folderMenu(3) } }
 // No recording to pin, as for a new file in the queue.
 export const NothingToPin: Story = { args: { onTogglePin: undefined } }
 // A recording transcribed again: the step of its job and how long it has run.
