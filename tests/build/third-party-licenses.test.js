@@ -146,3 +146,20 @@ test('the bundle of this checkout has a licence for every package it ships', { s
   assert.ok(ui.some(p => p.name === 'react'), 'react is among the UI libraries')
   assert.deepEqual([...collect.licenseProblems('Python packages', python, {}), ...collect.licenseProblems('UI libraries', ui, {})], [])
 })
+
+// npm ci leaves node_modules/electron/dist empty: the electron package fetches its
+// binary when it is first asked for its path. The licences of Electron and
+// Chromium come with that binary, so the script asks for it before reading them.
+test('Electron licences are read from the binary the electron package fetches', () => {
+  const exe = require('electron')
+  const dist = collect.electronDist()
+  assert.ok(exe.startsWith(dist + path.sep), `${exe} is inside ${dist}`)
+  assert.ok(fs.existsSync(path.join(dist, 'LICENSE')))
+  assert.ok(fs.existsSync(path.join(dist, 'LICENSES.chromium.html')))
+
+  const fake = tempDir()
+  fs.writeFileSync(path.join(fake, 'LICENSE'), 'Copyright (c) Electron contributors\n')
+  const section = collect.electronSection('linux', fake)
+  assert.equal(section.title, 'Electron and Chromium')
+  assert.match(section.body, /Copyright \(c\) Electron contributors$/)
+})

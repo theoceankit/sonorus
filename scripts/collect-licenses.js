@@ -231,8 +231,17 @@ function interSection() {
   }
 }
 
-function electronSection(platform = process.platform) {
-  const license = readFile(path.join(ROOT, 'node_modules', 'electron', 'dist', 'LICENSE'), 'Electron')
+// npm ci does not download Electron: the electron package fetches its binary,
+// with the licences of Electron and Chromium, when first asked for its path.
+function electronDist() {
+  const exe = require('electron')
+  const dist = path.join(path.dirname(require.resolve('electron')), 'dist')
+  if (!exe.startsWith(dist + path.sep)) throw new Error(`Electron: ${exe} is not in ${dist}`)
+  return dist
+}
+
+function electronSection(platform = process.platform, dist = electronDist()) {
+  const license = readFile(path.join(dist, 'LICENSE'), 'Electron')
   const chromium = platform === 'darwin'
     ? 'the licences of Chromium and its components are in electron/LICENSES.chromium.html next to this file.'
     : 'the licences of Chromium and its components are in LICENSES.chromium.html next to the Sonorus program.'
@@ -287,6 +296,7 @@ function main() {
     console.error(`${problems.join('\n')}\nAdd the licence to PYTHON_EXCEPTIONS or UI_EXCEPTIONS in scripts/collect-licenses.js, with the reason.`)
     process.exit(1)
   }
+  const electron = electronDist()
   const sections = [
     ffmpegSection(BACKEND, ffmpeg['ffmpeg-static']['binary-release-tag']),
     diarizationSection(BACKEND),
@@ -295,7 +305,7 @@ function main() {
     { title: 'UI libraries', entries: applyExceptions(ui, UI_EXCEPTIONS) },
     interSection(),
     punktSection(pyDist),
-    electronSection(),
+    electronSection(process.platform, electron),
   ]
   if (process.platform === 'win32') sections.push(vcRuntimeSection(require('./bundle-backend.js').VC_RUNTIME_DLLS))
 
@@ -307,14 +317,14 @@ function main() {
   // Windows; the macOS app bundle has no such place, so they go here.
   if (process.platform === 'darwin') {
     fs.mkdirSync(path.join(OUT, 'electron'))
-    fs.copyFileSync(path.join(ROOT, 'node_modules', 'electron', 'dist', 'LICENSES.chromium.html'), path.join(OUT, 'electron', 'LICENSES.chromium.html'))
+    fs.copyFileSync(path.join(electron, 'LICENSES.chromium.html'), path.join(OUT, 'electron', 'LICENSES.chromium.html'))
   }
   console.log(`licenses-dist ready: ${python.length} Python packages, ${ui.length} UI libraries.`)
 }
 
 module.exports = {
   PYTHON_EXCEPTIONS, UI_EXCEPTIONS,
-  applyExceptions, diarizationSection, ffmpegSection, licenseFromText, licenseName, licenseProblems, pythonPackages, renderNotices, uiPackages,
+  applyExceptions, diarizationSection, electronDist, electronSection, ffmpegSection, licenseFromText, licenseName, licenseProblems, pythonPackages, renderNotices, uiPackages,
 }
 
 if (require.main === module) main()
