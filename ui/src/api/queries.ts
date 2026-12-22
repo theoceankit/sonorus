@@ -4,8 +4,9 @@ import type { JSONContent } from '@tiptap/react'
 import { rewriteMentions, type MentionChange } from '../components/NoteEditor/note-content'
 import { useApi } from './ApiProvider'
 import { ApiError, type ApiClient, type SearchParams, type SpeakerAssignment, type SpeakerUndo, type TranscribeAgain, type WaveformStretch } from './client'
-import type { HandleFormat, RecordingEventKey, Highlight, HighlightPoint, Note, NoteDocument, NoteOwner, QueueJob, QueueSnapshot, TextFragment, QueueJobUpdate, QueueStartMode, QueueUpdate, Speaker, SpeakerCreate, SpeakerUpdate, Transcript, TranscriptListItem } from './types'
+import type { Folder, HandleFormat, RecordingEventKey, Highlight, HighlightPoint, Note, NoteDocument, NoteOwner, QueueJob, QueueSnapshot, TextFragment, QueueJobUpdate, QueueStartMode, QueueUpdate, Speaker, SpeakerCreate, SpeakerUpdate, Transcript, TranscriptListItem } from './types'
 import { withTextEvent } from './job-text'
+import { withFolder } from './folders'
 import { withPinOrder, withPins } from './pins'
 import { announceMentionChange } from './note-mentions'
 
@@ -17,6 +18,7 @@ export const queryKeys = {
   candidates: (id: number) => ['transcripts', id, 'candidates'],
   // Under the transcript: what changes its text or replaces it changes them too.
   highlights: (id: number) => ['transcripts', id, 'highlights'],
+  folders: ['folders'],
   // Not under the transcript: a refresh of the list must not load the note again
   // under the text being typed.
   notes: ['note'],
@@ -83,6 +85,12 @@ export function useSearch(filters: SearchFilters, open: boolean) {
 export function useTranscripts() {
   const api = useApi()
   return useQuery({ queryKey: queryKeys.transcripts, queryFn: () => api.listTranscripts() })
+}
+
+// In the order they were made; sortFolders() gives the one to show.
+export function useFolders() {
+  const api = useApi()
+  return useQuery({ queryKey: queryKeys.folders, queryFn: () => api.listFolders() })
 }
 
 // With no id nothing is asked for: no recording is open.
@@ -424,21 +432,22 @@ export function useSetOpened() {
   })
 }
 
-// Pin or Unpin, for one recording or several, and the order of Pinned: the list changes
-// at once and goes back if the request fails. The requests go one after another, as the
-// changes were made: sent together, the backend could keep the older of two orders.
-// While a later change waits, the list is neither put back nor read again, either of
-// which would show an order without it; the last one reads what the backend has.
-const PINS_KEY = ['pins']
+// Pin or Unpin, for one recording or several, the order of Pinned, a move to a folder and
+// the order there: the list changes at once and goes back if the request fails. The
+// requests go one after another, as the changes were made: sent together, the backend
+// could keep the older of two orders. While a later change waits, the list is neither put
+// back nor read again, either of which would show an order without it; the last one reads
+// what the backend has.
+const PLACES_KEY = ['places']
 
-function useChangePins<V>(send: (api: ApiClient, variables: V) => Promise<void>, change: (list: TranscriptListItem[], variables: V) => TranscriptListItem[]) {
+function useChangeList<V>(send: (api: ApiClient, variables: V) => Promise<void>, change: (list: TranscriptListItem[], variables: V) => TranscriptListItem[]) {
   const api = useApi()
   const queries = useQueryClient()
   // The change that is ending still counts itself.
-  const isLast = () => queries.isMutating({ mutationKey: PINS_KEY }) === 1
+  const isLast = () => queries.isMutating({ mutationKey: PLACES_KEY }) === 1
   return useMutation({
-    mutationKey: PINS_KEY,
-    scope: { id: 'pins' },
+    mutationKey: PLACES_KEY,
+    scope: { id: 'places' },
     mutationFn: (variables: V) => send(api, variables),
     onMutate: async (variables: V) => {
       await queries.cancelQueries({ queryKey: queryKeys.transcripts, exact: true })
@@ -455,7 +464,7 @@ function useChangePins<V>(send: (api: ApiClient, variables: V) => Promise<void>,
 }
 
 export function useSetPinned() {
-  return useChangePins<{ transcriptIds: number[]; pinned: boolean }>(
+  return useChangeList<{ transcriptIds: number[]; pinned: boolean }>(
     (api, { transcriptIds, pinned }) => api.setTranscriptsPinned(transcriptIds, pinned),
     (list, { transcriptIds, pinned }) => withPins(list, transcriptIds, pinned),
   )
@@ -463,10 +472,71 @@ export function useSetPinned() {
 
 // Every pinned recording, top first.
 export function useReorderPinned() {
-  return useChangePins<readonly number[]>(
+  return useChangeList<readonly number[]>(
     (api, ids) => api.reorderPinned(ids),
     (list, ids) => withPinOrder(list, ids),
   )
+}
+
+// Into a folder, or out of the one each is in (null).
+export function useMoveToFolder() {
+  return useChangeList<{ transcriptIds: number[]; folderId: number | null }>(
+    (api, { transcriptIds, folderId }) => api.setTranscriptsFolder(transcriptIds, folderId),
+    (list, { transcriptIds, folderId }) => withFolder(list, transcriptIds, folderId),
+  )
+}
+
+const refreshFolders = (queries: QueryClient) => Promise.all([
+  queries.invalidateQueries({ queryKey: queryKeys.folders }),
+  queries.invalidateQueries({ queryKey: queryKeys.transcripts, exact: true }),
+])
+
+// A new folder and the recordings that go into it. It shows once it is made: its id is
+// the backend's to give.
+export function useCreateFolder() {
+  const api = useApi()
+  const queries = useQueryClient()
+  return useMutation({
+    mutationFn: ({ name, transcriptIds }: { name: string; transcriptIds: number[] }) => api.createFolder(name, transcriptIds),
+    onSuccess: (folder, { transcriptIds }) => {
+      queries.setQueryData<Folder[]>(queryKeys.folders, folders => folders && [...folders.filter(other => other.id !== folder.id), folder])
+      queries.setQueryData<TranscriptListItem[]>(queryKeys.transcripts, items => items && withFolder(items, transcriptIds, folder.id))
+    },
+    onSettled: () => { void refreshFolders(queries) },
+  })
+}
+
+// The new name shows at once and goes back if it is refused.
+export function useRenameFolder() {
+  const api = useApi()
+  const queries = useQueryClient()
+  return useMutation({
+    mutationFn: ({ folderId, name }: { folderId: number; name: string }) => api.renameFolder(folderId, name),
+    onMutate: async ({ folderId, name }) => {
+      await queries.cancelQueries({ queryKey: queryKeys.folders })
+      const before = queries.getQueryData<Folder[]>(queryKeys.folders)
+      queries.setQueryData<Folder[]>(queryKeys.folders, folders => folders?.map(folder => (folder.id === folderId ? { ...folder, name } : folder)))
+      return { before }
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.before) queries.setQueryData(queryKeys.folders, context.before)
+    },
+    onSettled: () => queries.invalidateQueries({ queryKey: queryKeys.folders }),
+  })
+}
+
+// Its recordings stay, in no folder.
+export function useDeleteFolder() {
+  const api = useApi()
+  const queries = useQueryClient()
+  return useMutation({
+    mutationFn: (folderId: number) => api.deleteFolder(folderId),
+    onSuccess: (_result, folderId) => {
+      queries.setQueryData<Folder[]>(queryKeys.folders, folders => folders?.filter(folder => folder.id !== folderId))
+      queries.setQueryData<TranscriptListItem[]>(queryKeys.transcripts, items => items?.map(item => (item.folder_id === folderId ? { ...item, folder_id: null } : item)))
+    },
+    onSettled: () => { void refreshFolders(queries) },
+  })
 }
 
 // One recording or several, all or none. One already gone counts as deleted.

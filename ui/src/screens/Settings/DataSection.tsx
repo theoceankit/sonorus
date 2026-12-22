@@ -67,6 +67,7 @@ export function DataSection() {
     }
     await Promise.all([
       queries.invalidateQueries({ queryKey: queryKeys.transcripts }),
+      queries.invalidateQueries({ queryKey: queryKeys.folders }),
       queries.invalidateQueries({ queryKey: queryKeys.speakers }),
       queries.invalidateQueries({ queryKey: queryKeys.queue }),
       // The backend turns the MCP server off with the data.

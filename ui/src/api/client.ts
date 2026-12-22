@@ -1,4 +1,5 @@
 import type {
+  Folder,
   TextFragment,
   AudioSource, Calendar, CalendarEvent, DataResetSummary, GpuStatus, JobWaveform, HandleFormat, Highlight, HighlightAdded, HighlightPoint, LiveRecording, McpSettings, MicWatch, ModelInfo, ModelsFolder, Note, NoteDocument, NoteSaved, RecordingEvent, RecordingEventKey, AppEvent, QueueJob, QueueJobUpdate, QueueSnapshot, QueueStartMode, QueueUpdate, RecordingLevels, RecordingSourceChange, RecordingSourceKind, RecordingStart, RefusalCode, Speaker, SpeakerCandidates, SpeakerDeleteSummary, SpeakerMergeSummary, SpeakerSample, SpeakerTranscript, SpeakerCreate, SpeakerUpdate, SearchResponse, Transcript, TranscriptListItem,
 } from './types'
@@ -81,6 +82,17 @@ export interface ApiClient {
   // The order of Pinned, top first: every pinned recording once, or refused with
   // pin_order_stale.
   reorderPinned(transcriptIds: readonly number[]): Promise<void>
+  // Into a folder, or out of the one each is in (null). Ids of recordings that are not
+  // there are skipped; a folder that is not is a 404.
+  setTranscriptsFolder(transcriptIds: number[], folderId: number | null): Promise<void>
+  // Every folder, empty ones too, in no order to show.
+  listFolders(): Promise<Folder[]>
+  // A new folder with the recordings in it, both or neither. A name another folder has,
+  // whatever its case, is refused with folder_name_taken, here and in renameFolder.
+  createFolder(name: string, transcriptIds: number[]): Promise<Folder>
+  renameFolder(folderId: number, name: string): Promise<Folder>
+  // Its recordings stay, in no folder.
+  deleteFolder(folderId: number): Promise<void>
   // All or none; one that is not there counts as deleted.
   deleteTranscripts(transcriptIds: number[]): Promise<void>
   // Two recordings made one, in the order they were recorded: the id of the earlier,
