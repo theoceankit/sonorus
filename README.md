@@ -224,6 +224,9 @@ cd website && npm ci && npm start
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). If you work with an AI coding tool, it reads [AGENTS.md](AGENTS.md).
+Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+Found a security vulnerability? Report it privately, see [SECURITY.md](SECURITY.md).
 
 ---
 
