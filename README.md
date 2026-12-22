@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/theoceankit/sonorus/releases"><b>Download</b></a>
   &nbsp;&nbsp;&nbsp;
-  <a href="docs/introduction/intro.md"><b>Documentation</b></a>
+  <a href="https://theoceankit.github.io/sonorus/"><b>Documentation</b></a>
 </p>
 
 Sonorus is a free, open-source app that records and transcribes meetings on your computer. Record a call in any app, whether it's Zoom, Google Meet, Microsoft Teams or something else, and no bot joins the meeting. Name the people you meet with once, and they are recognized by voice in every meeting after.
@@ -63,7 +63,7 @@ When a call starts, Sonorus offers to record it, and it can stop on its own when
 Installers for Linux, macOS (Apple Silicon) and Windows are on the
 [Releases](https://github.com/theoceankit/sonorus/releases) page. They include Python and every
 library the app needs; transcription models are downloaded in **Settings → Models**. Per-platform
-instructions: `docs/build-and-install/`.
+instructions: [Build and install](https://theoceankit.github.io/sonorus/category/build-and-install/).
 
 ---
 
@@ -204,7 +204,7 @@ Tests do not require ML models or audio files. See [CONTRIBUTING.md](CONTRIBUTIN
 
 ## Documentation
 
-Full documentation is in `docs/`; the Docusaurus site that renders it is in `website/`. To run locally (it opens at `http://localhost:3000/sonorus/`):
+The documentation is published at [theoceankit.github.io/sonorus](https://theoceankit.github.io/sonorus/). Its texts are in `docs/`; the Docusaurus site that renders them is in `website/`. To run locally (it opens at `http://localhost:3000/sonorus/`):
 
 ```bash
 cd website && npm ci && npm start
