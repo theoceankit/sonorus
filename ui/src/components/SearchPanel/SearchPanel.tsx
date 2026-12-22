@@ -14,6 +14,7 @@ import { ScrollFade, useScrollEdges } from '../ScrollFade/ScrollFade'
 import { SearchHit, type SearchHitKind } from '../SearchHit/SearchHit'
 import { SearchResult } from '../SearchResult/SearchResult'
 import { SpeakerFilterMenu, type FilterSpeaker } from '../SpeakerFilterMenu/SpeakerFilterMenu'
+import { useArrowRowTooltip } from '../Tooltip/arrow-row'
 import { Tooltip } from '../Tooltip/Tooltip'
 import shimmer from '../../styles/shimmer.module.css'
 import styles from './SearchPanel.module.css'
@@ -107,6 +108,7 @@ export function SearchPanel({
   activeHit, onActiveHit, onOpenHit, onOpenRecording, onRetry, onLoadMore, mentions, initialMenu, className, ...props
 }: SearchPanelProps) {
   const [menu, setMenu] = useState<'speaker' | 'date' | null>(initialMenu ?? null)
+  const arrowRow = useArrowRowTooltip(activeHit)
   const { area, scrollRef, top, bottom } = useScrollEdges()
   const filtered = speakerFilter !== null || dateFilter !== null
   const shownSuggestions = speakerFilter || mentions ? [] : suggestions
@@ -167,6 +169,7 @@ export function SearchPanel({
               duration={recording.duration}
               hitCount={recording.hitCount}
               active={recording.key === activeHit}
+              nameTooltip={arrowRow.slot(recording.key === activeHit)}
               data-active={recording.key === activeHit ? '' : undefined}
               onPointerMove={() => { if (recording.key !== activeHit) onActiveHit?.(recording.key) }}
               // The field keeps the focus.
@@ -191,6 +194,7 @@ export function SearchPanel({
                   speaker={hit.speaker}
                   time={hit.time}
                   active={hit.key === activeHit}
+                  nameTooltip={arrowRow.slot(hit.key === activeHit)}
                   data-active={hit.key === activeHit ? '' : undefined}
                   onPointerMove={() => { if (hit.key !== activeHit) onActiveHit?.(hit.key) }}
                   // The field keeps the focus.

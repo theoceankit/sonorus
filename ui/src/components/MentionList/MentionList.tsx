@@ -2,6 +2,7 @@ import { useEffect, useRef, type ComponentPropsWithRef } from 'react'
 import { cx } from '../../styles/cx'
 import { Avatar } from '../Avatar/Avatar'
 import { Icon } from '../Icon/Icon'
+import { useArrowRowTooltip } from '../Tooltip/arrow-row'
 import { Tooltip } from '../Tooltip/Tooltip'
 import type { MentionOption, MentionSection } from './mention-list'
 import styles from './MentionList.module.css'
@@ -18,6 +19,7 @@ type MentionListProps = Omit<ComponentPropsWithRef<'div'>, 'children' | 'onSelec
 // reach this list through the editor, so its rows are not focusable.
 export function MentionList({ sections, active, onSelect, onHover, className, ...props }: MentionListProps) {
   const list = useRef<HTMLDivElement>(null)
+  const arrowRow = useArrowRowTooltip(active)
   useEffect(() => {
     list.current?.querySelector('[data-active]')?.scrollIntoView({ block: 'nearest' })
   }, [active])
@@ -45,14 +47,14 @@ export function MentionList({ sections, active, onSelect, onHover, className, ..
                   ? (
                       <>
                         <Avatar name={option.speaker.name} color={option.speaker.color} photo={option.speaker.photo} size="small" />
-                        <Tooltip text={option.speaker.name} whenCut><span className={styles.label}>{option.speaker.name}</span></Tooltip>
+                        <Tooltip text={option.speaker.name} whenCut {...arrowRow.slot(current)}><span className={styles.label}>{option.speaker.name}</span></Tooltip>
                         {option.speaker.handle && <span className={styles.meta}>@{option.speaker.handle}</span>}
                       </>
                     )
                   : (
                       <>
                         <Icon name="add" className={styles.leading} />
-                        <Tooltip text={`Mention "${option.name}"`} whenCut><span className={styles.label}>Mention "{option.name}"</span></Tooltip>
+                        <Tooltip text={`Mention "${option.name}"`} whenCut {...arrowRow.slot(current)}><span className={styles.label}>Mention "{option.name}"</span></Tooltip>
                       </>
                     )}
               </div>

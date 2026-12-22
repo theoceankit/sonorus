@@ -2,6 +2,7 @@ import type { ComponentPropsWithRef } from 'react'
 import { cx } from '../../styles/cx'
 import { Avatar } from '../Avatar/Avatar'
 import type { FilterSpeaker } from '../SpeakerFilterMenu/SpeakerFilterMenu'
+import { useArrowRowTooltip } from '../Tooltip/arrow-row'
 import { Tooltip } from '../Tooltip/Tooltip'
 import styles from './SpeakerMentionList.module.css'
 
@@ -18,6 +19,7 @@ type SpeakerMentionListProps = Omit<ComponentPropsWithRef<'div'>, 'onSelect'> & 
 // focus stays in the field, which moves the highlight with the arrow keys. A row's
 // id is the list's id and the speaker's, for the field's aria-activedescendant.
 export function SpeakerMentionList({ speakers, activeId, onActive, onSelect, id, className, ...props }: SpeakerMentionListProps) {
+  const arrowRow = useArrowRowTooltip(activeId)
   return (
     <div id={id} role="listbox" aria-label="Speakers" className={cx(styles.speakerMentionList, className)} {...props}>
       {speakers.map(speaker => {
@@ -36,8 +38,8 @@ export function SpeakerMentionList({ speakers, activeId, onActive, onSelect, id,
             onClick={() => onSelect(speaker)}
           >
             <Avatar size="small" name={speaker.name} color={speaker.color} photo={speaker.photo} aria-hidden />
-            <Tooltip text={speaker.name} whenCut><span className={styles.name}>{speaker.name}</span></Tooltip>
-            <Tooltip text={`@${speaker.handle}`} whenCut><span className={styles.handle}>@{speaker.handle}</span></Tooltip>
+            <Tooltip text={speaker.name} whenCut {...arrowRow.slot(active, 0)}><span className={styles.name}>{speaker.name}</span></Tooltip>
+            <Tooltip text={`@${speaker.handle}`} whenCut {...arrowRow.slot(active, 1)}><span className={styles.handle}>@{speaker.handle}</span></Tooltip>
           </div>
         )
       })}

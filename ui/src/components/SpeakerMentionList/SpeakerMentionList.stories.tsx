@@ -27,3 +27,8 @@ export const LongNames: Story = {
     activeId: 'long',
   },
 }
+// The arrow keys reach a row whose name and handle are cut: the name shows whole at once.
+export const LongNamesByArrowKeys: Story = {
+  args: LongNames.args,
+  play: () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' })) },
+}

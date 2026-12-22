@@ -13,9 +13,9 @@ const CANDIDATES: MentionCandidate[] = [
   { id: 'kate', name: 'Kate Reyes', handle: 'kate', color: 2, inRecording: false },
 ]
 
-function Shown({ query, active = 0 }: { query: string; active?: number }) {
+function Shown({ query, active = 0, candidates = CANDIDATES }: { query: string; active?: number; candidates?: MentionCandidate[] }) {
   const [at, setAt] = useState(active)
-  return <MentionList sections={mentionList(CANDIDATES, query).sections} active={at} onHover={setAt} onSelect={() => {}} />
+  return <MentionList sections={mentionList(candidates, query).sections} active={at} onHover={setAt} onSelect={() => {}} />
 }
 
 const meta: Meta<typeof Shown> = {
@@ -33,3 +33,12 @@ export const SearchByHandle: Story = { args: { query: 'dan' } }
 // Someone from a chat: only the person as typed.
 export const NotInTheBase: Story = { args: { query: 'Slack Person' } }
 export const LastOptionActive: Story = { args: { query: 'an', active: 3 } }
+// The arrow keys reach a name cut to fit: it shows whole at once, as focus would show it.
+export const CutNameByArrowKeys: Story = {
+  args: {
+    query: '',
+    active: 1,
+    candidates: [CANDIDATES[0], { id: 'long', name: 'Maximiliane Alexandra von Hohenberg-Schwarzenfels', handle: 'maxi', color: 3, inRecording: true }, ...CANDIDATES.slice(1)],
+  },
+  play: () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' })) },
+}

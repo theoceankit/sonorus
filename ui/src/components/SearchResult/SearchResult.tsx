@@ -1,6 +1,7 @@
 import { Children, useId, type ComponentPropsWithRef, type ReactNode } from 'react'
 import { cx } from '../../styles/cx'
 import { Badge } from '../Badge/Badge'
+import type { ArrowRowSlot } from '../Tooltip/arrow-row'
 import { Tooltip } from '../Tooltip/Tooltip'
 import styles from './SearchResult.module.css'
 
@@ -15,19 +16,21 @@ type SearchResultProps = Omit<ComponentPropsWithRef<'div'>, 'title'> & {
   children?: ReactNode
   // Under the arrow keys or the pointer, as an option.
   active?: boolean
+  // For the list: the cut title shown as the arrow keys reach the recording as an option.
+  nameTooltip?: ArrowRowSlot
 }
 
 // One recording in the results of a search: its title, date and length over the
 // first matches in it, title first, then the transcript, then the note. With no
 // matches, as found by filters alone, it is one row to open.
-export function SearchResult({ title, date, duration, hitCount, children, active, className, ...props }: SearchResultProps) {
+export function SearchResult({ title, date, duration, hitCount, children, active, nameTooltip, className, ...props }: SearchResultProps) {
   const titleId = useId()
   const shown = Children.toArray(children).length
   const more = hitCount - shown
   if (shown === 0 && hitCount === 0) {
     return (
       <div role="option" aria-selected={active ?? false} className={cx(styles.header, styles.option, active && styles.active, className)} {...props}>
-        <Tooltip text={title} whenCut><span className={styles.title}>{title}</span></Tooltip>
+        <Tooltip text={title} whenCut {...nameTooltip}><span className={styles.title}>{title}</span></Tooltip>
         <span className={styles.spacer} />
         <span className={styles.meta}>{date}</span>
         <span className={styles.meta}>{duration}</span>
