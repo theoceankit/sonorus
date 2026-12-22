@@ -26,9 +26,10 @@ from app.api.schemas import (
     SegmentTextRequest, HighlightAdded, HighlightCommentRequest, HighlightRangeRequest, HighlightResponse,
     SpeakerCandidate, UnknownSpeakerCandidates, VoiceClip, SpeakerAssignmentRequest,
     SpeakerAssignmentResponse, SpeakerAssignmentUndoRequest, WaveformResponse, RefusalResponse,
-    NoteResponse, NoteRequest, NoteSaved, NoteConflictResponse, NoteWriterKind,
+    NoteResponse, NoteRequest, NoteSaved, NoteConflictResponse, NoteWriterKind, MergedRecording,
 )
 from app.services import audio_export
+from app.services.recording_merge import AudioMergeError, MergeNotFound, MergeRefused, merge_recordings
 from app.services.audio_store import discard_levels
 from app.services.transcript_text import effective_speaker
 from app.services.speaker_candidates import is_possible_match, possible_match_candidates, rank_candidates, voice_centroid
@@ -61,6 +62,13 @@ def _refuse_if_busy(queue: TranscriptionQueue, transcript_id: int) -> None:
     if job is not None and job["status"] != "failed":
         raise Refusal("transcript_busy", "This recording is in the transcription queue. Wait until it is done.",
                       status_code=409)
+    _refuse_if_merging(queue, transcript_id)
+
+
+def _refuse_if_merging(queue: TranscriptionQueue, transcript_id: int) -> None:
+    """A recording being merged with another changes only by the merge."""
+    if queue.is_merging(transcript_id):
+        raise Refusal("transcript_busy", "This recording is being merged. Wait until it is done.", status_code=409)
 
 
 def _load(storage: TranscriptStorageService, transcript_id: int):
@@ -229,14 +237,15 @@ def get_transcript_audio(
     storage: TranscriptStorageService = Depends(get_storage_service),
 ):
     """The audio file of a recording, with Range requests for seeking. The path
-    comes from the database only."""
+    comes from the database only. no-cache: a merge gives a recording a new file at
+    the same address, so the window checks before it plays what it has."""
     try:
         audio_path = storage.audio_file(transcript_id)
     except ValueError:
         raise HTTPException(status_code=404, detail="Transcript not found")
     if not audio_path or not os.path.isfile(audio_path):
         raise HTTPException(status_code=404, detail="Audio file not found")
-    return FileResponse(audio_path)
+    return FileResponse(audio_path, headers={"Cache-Control": "no-cache"})
 
 
 @router.get(
@@ -540,6 +549,7 @@ def delete_transcript(
     """Its job goes first (a running one is stopped), keeping the audio for the
     recording, which then takes it along as always."""
     t = _load(storage, transcript_id)
+    _refuse_if_merging(queue, transcript_id)
     queue.delete_for_transcript(transcript_id)
     _delete_transcripts([t], storage, memory)
 
@@ -560,9 +570,36 @@ def delete_transcripts(
         except ValueError:
             pass
     for t in transcripts:
+        _refuse_if_merging(queue, t.db_id)
+    for t in transcripts:
         queue.delete_for_transcript(t.db_id)
     if transcripts:
         _delete_transcripts(transcripts, storage, memory)
+
+
+@router.post("/merge", response_model=MergedRecording,
+             responses={400: {"model": RefusalResponse}, 404: {"description": "No such transcript"},
+                        409: {"model": RefusalResponse}, 422: {"model": RefusalResponse}})
+def merge_transcripts(
+    body: TranscriptIdsRequest,
+    storage: TranscriptStorageService = Depends(get_storage_service),
+    memory: SpeakerMemoryService = Depends(get_memory_service),
+    queue: TranscriptionQueue = Depends(get_transcription_queue),
+):
+    """Make one recording of two, in the order they were recorded: the earlier
+    one stays, with the later one's text, speakers, highlights, note and audio
+    after its own. All or nothing; it cannot be undone."""
+    try:
+        merged_id = merge_recordings(body.ids, storage, memory, queue, config.RECORDINGS_DIR,
+                                     delete_audio=lambda path: _delete_owned_recording(path, storage))
+    except MergeNotFound:
+        raise HTTPException(status_code=404, detail="Transcript not found")
+    except MergeRefused as refused:
+        raise Refusal(refused.code, refused.message, status_code=refused.status_code)
+    except AudioMergeError as exc:
+        log.warning(f"Could not join the audio of {body.ids}: {exc}")
+        raise Refusal("audio_not_readable", "The audio of these recordings could not be joined.", status_code=422)
+    return MergedRecording(id=merged_id)
 
 
 @router.post(

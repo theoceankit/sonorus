@@ -371,10 +371,10 @@ describe('the menu of a recording in the sidebar', () => {
     await screen.findByRole('heading', { level: 1 })
   }
 
-  test('has Rename, Mark as unread, Pin, Transcribe again and Delete recording, and a right click opens nothing', async () => {
+  test('has Rename, Mark as unread, Pin, Transcribe again, Merge recordings and Delete recording, and a right click opens nothing', async () => {
     await open()
     const menu = await menuOf(/Call with Mark/)
-    expect(within(menu).getAllByRole('menuitem').map(item => item.textContent!.trim())).toEqual(['Rename', 'Mark as unread', 'Pin', 'Transcribe again', 'Delete recording'])
+    expect(within(menu).getAllByRole('menuitem').map(item => item.textContent!.trim())).toEqual(['Rename', 'Mark as unread', 'Pin', 'Transcribe again', 'Merge recordings', 'Delete recording'])
     expect(within(menu).getAllByRole('separator')).toHaveLength(2)
     expect(within(menu).getByRole('menuitem', { name: 'Pin' }).getAttribute('aria-disabled')).toBeNull()
     expect(panelTitle()).toBe('Weekly product sync')
@@ -1269,10 +1269,10 @@ describe('several recordings selected in the sidebar', () => {
     const user = await open(listedWithoutSpeakers([4, 5, 6], [6]))
     await ctrlClick(user, /Call with Mark/, /Customer call/)
     const names = async (row: RegExp) => within(await menuOf(row)).getAllByRole('menuitem').map(item => item.textContent!.trim())
-    expect(await names(/Call with Mark/)).toEqual(['Rename', 'Mark as unread', 'Pin', 'Transcribe again', 'Delete 3 recordings'])
+    expect(await names(/Call with Mark/)).toEqual(['Rename', 'Mark as unread', 'Pin', 'Transcribe again', 'Merge recordings', 'Delete 3 recordings'])
     await user.keyboard('{Escape}')
     await ctrlClick(user, /Weekly product sync/)
-    expect(await names(/Call with Mark/)).toEqual(['Rename', 'Mark as unread', 'Pin', 'Transcribe again', 'Identify speakers', 'Delete 2 recordings'])
+    expect(await names(/Call with Mark/)).toEqual(['Rename', 'Mark as unread', 'Pin', 'Transcribe again', 'Identify speakers', 'Merge recordings', 'Delete 2 recordings'])
     await user.keyboard('{Escape}')
     // Without speech, nobody to find.
     fireEvent.contextMenu(sidebarRow(/Silent test recording/))
@@ -1308,7 +1308,7 @@ describe('several recordings selected in the sidebar', () => {
     await ctrlClick(user, /Call with Mark/)
     const menu = await menuOf(/Call with Mark/)
     const items = within(menu).getAllByRole('menuitem')
-    expect(items.map(item => item.textContent!.trim())).toEqual(['Rename', 'Mark as unread', 'Pin', 'Transcribe again', 'Delete 2 recordings'])
+    expect(items.map(item => item.textContent!.trim())).toEqual(['Rename', 'Mark as unread', 'Pin', 'Transcribe again', 'Merge recordings', 'Delete 2 recordings'])
     expect(items[0].getAttribute('aria-disabled')).toBe('true')
   })
 
@@ -1359,6 +1359,101 @@ describe('several recordings selected in the sidebar', () => {
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
     expect(await screen.findByText('Could not delete: Server error 500')).toBeTruthy()
     expect(sidebarRow(/Call with Mark/)).toBeTruthy()
+    expect(panelTitle()).toBe('Weekly product sync')
+  })
+
+  test('Merge recordings for two asks, earlier first, and opens the merged one; the later leaves the list', async () => {
+    const client = createFixtureClient()
+    const merge = vi.spyOn(client, 'mergeTranscripts')
+    atWidth(1200)
+    const user = userEvent.setup()
+    render(<ApiProvider client={client}><OverlayProvider><EditorScreen initialSelectedId={WEEKLY_SYNC_ID} /></OverlayProvider></ApiProvider>)
+    await waitFor(() => expect(panelTitle()).toBe('Weekly product sync'))
+    await user.click(sidebarRow(/Design review/))
+    await ctrlClick(user, /Weekly product sync/)
+    await user.click(within(await menuOf(/Weekly product sync/)).getByRole('menuitem', { name: 'Merge recordings' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByRole('heading').textContent).toBe('Merge 2 recordings?')
+    expect(dialog.textContent).toContain('"Weekly product sync" and "Design review" become one recording, in the order they were made.')
+    expect(dialog.textContent).toContain('This cannot be undone.')
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Merge' }))
+    expect(merge).toHaveBeenCalledExactlyOnceWith([WEEKLY_SYNC_ID, DESIGN_REVIEW_ID])
+    await waitFor(() => expect(within(screen.getByLabelText('Recordings')).queryByText('Design review')).toBeNull())
+    expect(panelTitle()).toBe('Weekly product sync')
+    expect(pressed()).toEqual(['Weekly product sync'])
+  })
+
+  test('a recording dropped on another asks to merge them; meanwhile both say Merging… and do not drag', async () => {
+    let finish = () => {}
+    const client = createFixtureClient()
+    const merge = client.mergeTranscripts
+    const mergeTranscripts = vi.spyOn(client, 'mergeTranscripts').mockImplementation(ids => new Promise(resolve => { finish = () => resolve(merge(ids)) }))
+    atWidth(1200)
+    const user = userEvent.setup()
+    render(<ApiProvider client={client}><OverlayProvider><EditorScreen initialSelectedId={WEEKLY_SYNC_ID} /></OverlayProvider></ApiProvider>)
+    await waitFor(() => expect(panelTitle()).toBe('Weekly product sync'))
+    const transfer = new Map<string, string>()
+    const dataTransfer = {
+      get types() { return [...transfer.keys()] },
+      setData: (type: string, value: string) => transfer.set(type, value),
+      getData: (type: string) => transfer.get(type) ?? '',
+      effectAllowed: 'all', dropEffect: 'none',
+    }
+    fireEvent.dragStart(sidebarRow(/Design review/), { dataTransfer })
+    fireEvent.dragOver(sidebarRow(/Weekly product sync/), { dataTransfer })
+    fireEvent.drop(sidebarRow(/Weekly product sync/), { dataTransfer })
+    fireEvent.dragEnd(sidebarRow(/Design review/), { dataTransfer })
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Merge' }))
+    await waitFor(() => expect(within(sidebarRow(/Design review/)).getByText('Merging…')).toBeTruthy())
+    expect(within(sidebarRow(/Weekly product sync/)).getByText('Merging…')).toBeTruthy()
+    expect(sidebarRow(/Weekly product sync/).getAttribute('draggable')).not.toBe('true')
+    expect(mergeTranscripts).toHaveBeenCalledExactlyOnceWith([WEEKLY_SYNC_ID, DESIGN_REVIEW_ID])
+    act(() => finish())
+    await waitFor(() => expect(within(screen.getByLabelText('Recordings')).queryByText('Design review')).toBeNull())
+    expect(within(sidebarRow(/Weekly product sync/)).queryByText('Merging…')).toBeNull()
+  })
+
+  test('Cancel merges nothing', async () => {
+    const mergeTranscripts = vi.fn()
+    const user = await open({ overrides: { mergeTranscripts } })
+    await ctrlClick(user, /Call with Mark/)
+    await user.click(within(await menuOf(/Call with Mark/)).getByRole('menuitem', { name: 'Merge recordings' }))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(mergeTranscripts).not.toHaveBeenCalled()
+  })
+
+  test('Merge recordings is unavailable but says why for one, three, or one with speakers and one without', async () => {
+    const mergeTranscripts = vi.fn()
+    const user = await open({ ...listedWithoutSpeakers([5]), overrides: { ...listedWithoutSpeakers([5]).overrides, mergeTranscripts } })
+    const mergeItem = async (row: RegExp) => within(await menuOf(row)).getByRole('menuitem', { name: 'Merge recordings' })
+    const item = await mergeItem(/Call with Mark/)
+    expect(item.getAttribute('aria-disabled')).toBe('true')
+    await user.click(item)
+    expect(await screen.findByText('Select two recordings to merge.')).toBeTruthy()
+    dismissAllToasts()
+    await ctrlClick(user, /Call with Mark/, /Customer call/)
+    await user.click(await mergeItem(/Customer call/))
+    expect(await screen.findByText('Select two recordings to merge.')).toBeTruthy()
+    dismissAllToasts()
+    await user.click(sidebarRow(/Call with Mark/))
+    await ctrlClick(user, /Customer call/)
+    const mixed = await mergeItem(/Customer call/)
+    expect(mixed.getAttribute('aria-disabled')).toBe('true')
+    await user.click(mixed)
+    expect(await screen.findByText('Identify speakers in "Customer call, Acme" first.')).toBeTruthy()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(mergeTranscripts).not.toHaveBeenCalled()
+  })
+
+  test('a refused merge says so and both stay', async () => {
+    const user = await open({ overrides: { mergeTranscripts: () => Promise.reject(new ApiError(409, '"Design review" is in the transcription queue.', 'transcript_busy')) } })
+    await ctrlClick(user, /Design review/)
+    await user.click(within(await menuOf(/Design review/)).getByRole('menuitem', { name: 'Merge recordings' }))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Merge' }))
+    expect(await screen.findByText('Could not merge the recordings: "Design review" is in the transcription queue.')).toBeTruthy()
+    expect(sidebarRow(/Design review/)).toBeTruthy()
     expect(panelTitle()).toBe('Weekly product sync')
   })
 

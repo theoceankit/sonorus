@@ -929,6 +929,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/transcripts/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge Transcripts
+         * @description Make one recording of two, in the order they were recorded: the earlier
+         *     one stays, with the later one's text, speakers, highlights, note and audio
+         *     after its own. All or nothing; it cannot be undone.
+         */
+        post: operations["merge_transcripts_transcripts_merge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transcripts/opened": {
         parameters: {
             query?: never;
@@ -1050,7 +1072,8 @@ export interface paths {
         /**
          * Get Transcript Audio
          * @description The audio file of a recording, with Range requests for seeking. The path
-         *     comes from the database only.
+         *     comes from the database only. no-cache: a merge gives a recording a new file at
+         *     the same address, so the window checks before it plays what it has.
          */
         get: operations["get_transcript_audio_transcripts__transcript_id__audio_get"];
         put?: never;
@@ -1904,6 +1927,14 @@ export interface components {
             enabled: boolean;
         };
         /**
+         * MergedRecording
+         * @description The recording two became (POST /transcripts/merge): the earlier one's id.
+         */
+        MergedRecording: {
+            /** Id */
+            id: number;
+        };
+        /**
          * MicAppActiveEvent
          * @description Another app has held a microphone for a while and no recording runs:
          *     a call may have started. Once per hold; app_id is stable across holds,
@@ -2275,7 +2306,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "whisper_model_missing" | "whisper_model_unknown" | "diarization_model_missing" | "alignment_model_missing" | "language_not_supported" | "audio_not_found" | "audio_not_readable" | "audio_copy_failed" | "job_running" | "handle_invalid" | "handle_taken" | "handle_needs_name" | "photo_needs_name" | "merge_into_self" | "email_invalid" | "email_taken" | "email_needs_name" | "transcript_not_diarized" | "note_version_conflict" | "transcript_busy" | "transcript_already_diarized" | "transcript_without_language" | "job_settings_fixed" | "mic_permission_denied" | "mic_permission_unanswered" | "pin_order_stale";
+            code: "whisper_model_missing" | "whisper_model_unknown" | "diarization_model_missing" | "alignment_model_missing" | "language_not_supported" | "audio_not_found" | "audio_not_readable" | "audio_copy_failed" | "job_running" | "handle_invalid" | "handle_taken" | "handle_needs_name" | "photo_needs_name" | "merge_into_self" | "email_invalid" | "email_taken" | "email_needs_name" | "transcript_not_diarized" | "note_version_conflict" | "transcript_busy" | "transcript_already_diarized" | "transcript_without_language" | "job_settings_fixed" | "mic_permission_denied" | "mic_permission_unanswered" | "pin_order_stale" | "merge_needs_two" | "merge_speakers_differ";
             /** Detail */
             detail: string;
         };
@@ -4771,6 +4802,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    merge_transcripts_transcripts_merge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscriptIdsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergedRecording"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
+            };
+            /** @description No such transcript */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
                 };
             };
         };

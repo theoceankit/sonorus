@@ -299,6 +299,12 @@ Indexes again the notes that mention a speaker, so that a mention is found by th
 
 ---
 
+### `merge(earlier_id, later_id, audio_file, offset) → dict`
+
+Makes two transcriptions one in one transaction, for [Recording merge](RecordingMerge.md): the later one's segments move to the earlier one, their `start` and `end` moved by `offset` (the length of the earlier audio), corrections and embeddings kept. Raw labels of the later part are renumbered after the earlier part's highest (`SPEAKER_00` of the later one becomes `SPEAKER_03` after `SPEAKER_02`), so two voices never share one. Highlights move with their words. A speaker in both keeps one `speaker_matches` row: an unconfirmed possible match on either side stays a guess with the lower score; otherwise the higher score, confirmed if either was. The notes join, the earlier's blocks, an empty paragraph, the later's, as a new version; the later note goes. The earlier recording keeps its calendar event, or takes the later one's; its place in Pinned is the higher of the two; its title stays, its file name when it had none (`shown_title()`); it ends when the later one did, and counts as opened. Then `audio_file` becomes the new file and the later row goes, with its title in the search index. Returns `{"speakers": set, "audio_files": [earlier, later]}`: the speakers of both, to recompute, and the old audio files, to delete.
+
+---
+
 ### `delete(db_id)`
 
 Deletes a transcription, all its segments and highlights, its `speaker_matches` rows, its note and its calendar event, and everything of it in the search index.

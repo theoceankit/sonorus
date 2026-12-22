@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { isTextField } from '../../keys'
-import { dropPlace, stepTarget, type DropPlace } from '../../reorder'
+import { dropPlace, dropZone, stepTarget, type DropPlace, type DropZone } from '../../reorder'
 import { currentOs } from '../../platform/os'
 import { prefersReducedMotion } from '../../presence'
 import { cx } from '../../styles/cx'
@@ -100,18 +100,25 @@ interface SidebarProps {
   // in the section stay where they are and are passed over. The row keeps the focus
   // once the new order shows.
   onMove?: (id: number, targetId: number, place: DropPlace) => void
+  // A recording dragged onto another to merge them: with it every recording drags, and a
+  // drop on the middle of another recording's row (anywhere on it outside a reorderable
+  // section) reports the two. Rows of others and headers take no drop.
+  onMerge?: (id: number, targetId: number) => void
+  // Recordings being merged: they say so in place of their speakers, and neither drag
+  // nor take a drop.
+  mergingIds?: readonly number[]
   className?: string
 }
 
 // The list of recordings, with rows of others among them. A section with nothing in it
 // is not passed at all.
-export function Sidebar({ state = 'ready', sections = [], currentId = null, onOpen, selectedIds, onSelectionChange, currentSlotKey = null, selectedSlotKeys, onSlotSelectionChange, onRetry, top, rowMenu, renamingId = null, onRenameDone, collapsed = [], onCollapsedChange, onMove, className }: SidebarProps) {
+export function Sidebar({ state = 'ready', sections = [], currentId = null, onOpen, selectedIds, onSelectionChange, currentSlotKey = null, selectedSlotKeys, onSlotSelectionChange, onRetry, top, rowMenu, renamingId = null, onRenameDone, collapsed = [], onCollapsedChange, onMove, onMerge, mergingIds = [], className }: SidebarProps) {
   const { area, scrollRef, bottom } = useScrollEdges()
   const [menuOf, setMenuOf] = useState<number | null>(null)
   const rows = useRef(new Map<number, HTMLButtonElement>())
   // The recording dragged, and the row it would land next to now.
   const [dragged, setDragged] = useState<number | null>(null)
-  const [dropAt, setDropAt] = useState<{ id: number; place: DropPlace } | null>(null)
+  const [dropAt, setDropAt] = useState<{ id: number; place: DropZone } | null>(null)
   // A recording moved from the keyboard, and where it was: it gets the focus back once
   // it shows in another place, which moving its row in the page may have taken away.
   const moved = useRef<{ id: number; at: number } | null>(null)
@@ -297,20 +304,31 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
     onMove?.(id, to.target, to.place)
   }
 
-  // A recording of a reorderable section drags onto another of the same section.
+  // A recording of a reorderable section drags onto another of the same section, to
+  // move it; with onMerge any recording drags onto any other, to merge them.
+  const merging = new Set(mergingIds)
+  const zoneOver = (id: number, event: DragEvent<HTMLButtonElement>): DropZone | null => {
+    if (!carriesRecording(event) || dragged === null || dragged === id || merging.has(id) || merging.has(dragged)) return null
+    const rect = event.currentTarget.getBoundingClientRect()
+    const reorders = movableWith(id).includes(dragged)
+    if (onMerge) return dropZone(rect, event.clientY, reorders)
+    return reorders ? dropPlace(rect, event.clientY) : null
+  }
   const dragProps = (id: number) => {
-    if (movableWith(id).length === 0) return {}
-    const takes = (event: DragEvent) => carriesRecording(event) && dragged !== null && movableWith(id).includes(dragged)
+    const moves = movableWith(id).length > 0
+    if (merging.has(id) || (!moves && !onMerge)) return {}
     const over = (event: DragEvent<HTMLButtonElement>) => {
-      if (!takes(event)) return
+      const place = zoneOver(id, event)
+      // The row itself takes the drop, showing nothing: the drag is still a row's.
+      if (place === null && !(dragged === id && carriesRecording(event))) return
       event.preventDefault()
       event.dataTransfer.dropEffect = 'move'
-      const next = dragged === id ? null : { id, place: dropPlace(event.currentTarget.getBoundingClientRect(), event.clientY) }
+      const next = place === null ? null : { id, place }
       setDropAt(current => (next?.id === current?.id && next?.place === current?.place ? current : next))
     }
     return {
       draggable: true,
-      'aria-keyshortcuts': 'Alt+ArrowUp Alt+ArrowDown',
+      ...(moves ? { 'aria-keyshortcuts': 'Alt+ArrowUp Alt+ArrowDown' } : {}),
       onDragStart: (event: DragEvent<HTMLButtonElement>) => {
         event.dataTransfer.setData(RECORDING_DRAG_TYPE, String(id))
         event.dataTransfer.effectAllowed = 'move'
@@ -324,11 +342,14 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropAt(current => (current?.id === id ? null : current))
       },
       onDrop: (event: DragEvent<HTMLButtonElement>) => {
-        if (!takes(event)) return
+        const place = zoneOver(id, event)
+        if (!carriesRecording(event) || dragged === null) return
         event.preventDefault()
         const from = Number(event.dataTransfer.getData(RECORDING_DRAG_TYPE))
         setDropAt(null)
-        if (from !== id) onMove?.(from, id, dropPlace(event.currentTarget.getBoundingClientRect(), event.clientY))
+        if (place === null || from !== dragged) return
+        if (place === 'onto') onMerge?.(from, id)
+        else onMove?.(from, id, place)
       },
       onDragEnd: () => {
         setDragged(null)
@@ -403,6 +424,7 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
         onClick={event => click(event, id)}
         drop={dropAt?.id === id ? dropAt.place : null}
         dragging={dragged === id}
+        merging={merging.has(id)}
         {...dragProps(id)}
       />
     )

@@ -112,3 +112,17 @@
 .dropLine[data-place='after'] {
   bottom: calc(var(--space-half) * -1);
 }
+
+/* A dragged row dropped here merges with this one: a ring inside the row, as the focus ring. */
+.dropOnto {
+  position: absolute;
+  inset: 0;
+  border: var(--border-width-strong) solid var(--color-focus);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.merging {
+  flex: none;
+  color: var(--color-text-secondary);
+}

@@ -52,6 +52,8 @@ A storage error in the worker — while it picks the next job or records an outc
 
 The preparation is a lease of `RESTART_LEASE` (30 s), renewed by every call; the app asks every few seconds while it waits. If nobody asks again in that time (the restart failed, the window was closed), it lapses: the worker logs it, clears `resume_after_restart` and goes on. `cancel_restart()` drops it at once the same way; `POST /gpu/restart` calls it when there is nothing left to apply (a pack removed while the app waited).
 
+`hold_for_merge(ids)` is a context manager that holds two recordings while they are merged ([Recording merge](RecordingMerge.md)): it raises `TranscriptBusy` if either has a job or is held already, and until it ends `add()` and `add_many()` refuse a job over either with `TranscriptBusy`, and `is_merging(id)` is true for both, which the routes that change a recording check.
+
 `hold()` keeps the worker from starting a job and raises `QueueBusy` if one is running — `POST /data/reset` clears the queue inside it. `is_running()` is what `DELETE /speakers/{id}` checks: only a running job blocks it, queued ones resolve speakers when they run.
 
 ---

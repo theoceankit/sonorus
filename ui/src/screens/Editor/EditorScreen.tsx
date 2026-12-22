@@ -2,8 +2,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { useApi } from '../../api/ApiProvider'
+import type { TranscriptListItem } from '../../api/types'
 import { pinnedIdsOf } from '../../api/pins'
-import { queryKeys, useQueue, useReorderPinned, useSetOpened, useSetPinned, useSpeakers, useTranscripts, useUpdateTranscriptTitle } from '../../api/queries'
+import { queryKeys, useMergeRecordings, useMergingIds, useQueue, useReorderPinned, useSetOpened, useSetPinned, useSpeakers, useTranscripts, useUpdateTranscriptTitle } from '../../api/queries'
 import { MenuAction, MenuDivider } from '../../components/Menu/Menu'
 import { PanelResizer } from '../../components/PanelResizer/PanelResizer'
 import { Sidebar, type SidebarRecording, type SidebarSection, type SidebarSlotState } from '../../components/Sidebar/Sidebar'
@@ -36,13 +37,14 @@ import { useRecording } from '../../recording/RecordingProvider'
 import { SpeakersDialog } from '../Speakers/SpeakersDialog'
 import type { Playback } from '../../media/playback'
 import { DeleteRecordingDialog, type RecordingToDelete } from './DeleteRecordingDialog'
+import { MergeRecordingsDialog, type RecordingToMerge } from './MergeRecordingsDialog'
 import { EditorNotes } from './EditorNotes'
 import { restoreTranscriptPlace, transcriptPlace } from './swap-place'
 import { useNotesSaver } from './useNotesSaver'
 import { EditorPlayer, useTranscriptPlayback } from './EditorPlayer'
 import { InspectorPanel } from './InspectorPanel'
 import { INITIAL_PANELS, shownInspectorWidth, shownSidebarWidth, togglePanel, visiblePanels, type Panel } from './panels'
-import { goneFromList, groupRecordings, leftList, placeJobs, stackSpeakers } from './recordings'
+import { goneFromList, groupRecordings, leftList, mergeOrder, mergeRefusal, placeJobs, stackSpeakers } from './recordings'
 import { useEscapeClose } from './escape-close'
 import { useIdentifySpeakersOf } from './identify-speakers'
 import { TranscribeAgain } from './TranscribeAgainDialog'
@@ -230,6 +232,20 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
   const { mutate: rename } = useUpdateTranscriptTitle()
   const { mutate: setOpened } = useSetOpened()
   const { mutate: setPinned } = useSetPinned()
+  // Two recordings to merge, by a drop of one on the other or from the menu: the question
+  // first, earlier one first; recordings that cannot be merged say why instead.
+  const [toMerge, setToMerge] = useState<[RecordingToMerge, RecordingToMerge] | null>(null)
+  const mergeDialog = useLingering(toMerge)
+  const { mutateAsync: mergeRecordings } = useMergeRecordings()
+  const mergingIds = useMergingIds()
+  const askMerge = useCallback((ids: number[]) => {
+    const listed = ids.map(id => transcripts.data?.find(item => item.id === id)).filter(item => item !== undefined)
+    const refusal = listed.length === ids.length ? mergeRefusal(listed) : 'Select two recordings to merge.'
+    if (refusal) return toast({ message: refusal, type: 'error' })
+    const [earlier, later] = mergeOrder(listed[0], listed[1])
+    setToMerge([{ id: earlier.id, title: earlier.title }, { id: later.id, title: later.title }])
+  }, [transcripts.data])
+  const mergeRef = useRef<(recordings: [RecordingToMerge, RecordingToMerge]) => void>(() => {})
 
   // The menu of a recording in the sidebar, or of the recordings selected there. A right
   // click does not open it. With one new among them, all are marked read. Identify
@@ -265,12 +281,20 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
           <MenuAction icon="speakers" onSelect={() => identifySpeakers(listed.map(item => ({ id: item!.id, language: item!.language })))}>Identify speakers</MenuAction>
         )}
         <MenuDivider />
+        {/* Unavailable, it can still be chosen from the keyboard and says why. */}
+        <MenuAction
+          icon="link"
+          aria-disabled={listed.some(item => !item) || mergeRefusal(listed as TranscriptListItem[]) !== null || undefined}
+          onSelect={() => askMerge(recordings.map(recording => recording.id))}
+        >
+          Merge recordings
+        </MenuAction>
         <MenuAction icon="delete" onSelect={() => setToDelete(recordings.map(({ id, title }) => ({ id, title })))}>
           {several ? `Delete ${recordings.length} recordings` : 'Delete recording'}
         </MenuAction>
       </>
     )
-  }, [setOpened, setPinned, transcripts.data, identifySpeakers])
+  }, [setOpened, setPinned, transcripts.data, identifySpeakers, askMerge])
   const renameDone = (id: number, typed: string | null) => {
     setRenamingId(null)
     const current = transcripts.data?.find(item => item.id === id)?.title ?? ''
@@ -469,6 +493,21 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
     if (order.every((other, i) => other === pinnedIds[i])) return
     reorderPinned(order, { onError: error => toast({ message: `Could not move: ${error.message}`, type: 'error' }) })
   }
+  // The note open is saved first, so that the merge takes what was typed. The two say
+  // Merging… until it is done; then the merged one opens, the later one gone from the
+  // history as a deleted one is.
+  mergeRef.current = async recordings => {
+    const ids = recordings.map(recording => recording.id) as [number, number]
+    await notesSaver.flush()
+    try {
+      const { id } = await mergeRecordings(ids)
+      for (const other of ids) if (other !== id) select({ type: 'gone', id: other })
+      openRecording(id)
+      setPicked(null)
+    } catch (error) {
+      toast({ message: `Could not merge the recordings: ${(error as Error).message}`, type: 'error' })
+    }
+  }
   const placed = useMemo(() => {
     if (!transcripts.data || !speakers.data) return []
     return placeJobs(groupRecordings(transcripts.data, api.now(), { firstDay, pinnedIds }), queueRows.jobs)
@@ -631,6 +670,8 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
               collapsed={collapsed}
               onCollapsedChange={collapse}
               onMove={movePinned}
+              onMerge={(id, targetId) => askMerge([id, targetId])}
+              mergingIds={mergingIds}
               top={<LiveRecordingSection selected={livePage} onOpen={showRecording} />}
               onRetry={() => {
                 if (transcripts.isError) transcripts.refetch()
@@ -709,6 +750,16 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
           open={transcribeAgainDialog.open}
           onClose={() => setToTranscribeAgain(null)}
           onExited={transcribeAgainDialog.exited}
+        />
+      )}
+      {mergeDialog.value && (
+        <MergeRecordingsDialog
+          key={mergeDialog.key}
+          recordings={mergeDialog.value}
+          open={mergeDialog.open}
+          onMerge={recordings => void mergeRef.current(recordings)}
+          onClose={() => setToMerge(null)}
+          onExited={mergeDialog.exited}
         />
       )}
       {deleteDialog.value && (

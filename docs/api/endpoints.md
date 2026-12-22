@@ -557,7 +557,7 @@ Full transcript with segments.
 
 ### `GET /transcripts/{id}/audio`
 
-The audio file of a recording, for the UI's player. Answers `Range` requests with `206`, so an audio element can seek. The path comes from the database only. Returns `404` for an unknown id, or when the recording has no file or its file is gone.
+The audio file of a recording, for the UI's player. Answers `Range` requests with `206`, so an audio element can seek. The path comes from the database only. It is sent with `Cache-Control: no-cache`: a merge gives a recording a new file at the same address ([`POST /transcripts/merge`](#post-transcriptsmerge)), so the window checks before it plays a copy it has. Returns `404` for an unknown id, or when the recording has no file or its file is gone.
 
 ### `GET /transcripts/{id}/audio/mp3`
 
@@ -759,6 +759,31 @@ It needs the diarization model and the alignment model of the recording's langua
 ```
 
 Deletes several transcripts at once, as Delete in the menu of recordings selected in the sidebar asks. What goes is what `DELETE /transcripts/{id}` deletes for each: their jobs first, then the transcripts in one transaction: all of them or, on an error, none. Each speaker who appeared in any of them is recomputed once, after all are gone, and a recording of the app is deleted once no remaining transcript references it, also one the deleted transcripts shared. An id that is not there counts as already deleted, and one given twice counts once. `ids` holds at least one id. Returns `204`.
+
+### `POST /transcripts/merge`
+
+```json
+{ "ids": [12, 15] }
+```
+
+Makes two recordings one, as a drop of one on the other in the sidebar or Merge recordings in its menu asks ([Recording merge](../services/RecordingMerge.md)). They follow each other in the order they were made, by their date (`created_at`), then by id, whatever the order of `ids`: the earlier one stays, with its id, and the later one is gone. Their audio is joined into one new file of the app, the earlier part first; the later part's segments, corrections, highlights and speakers come after it, moved by the length of the earlier audio. The merged recording keeps the earlier one's title (its file name when it had none), start time, calendar event (the later one's when it had none) and the higher place in Pinned of the two, and ends when the later one ended; it counts as opened. A note of each is kept, the earlier first, an empty paragraph between. The old audio of the app and its waveform levels are deleted; an imported original is never touched. Every speaker of the two is recomputed afterwards. Returns `200`:
+
+```json
+{ "id": 12 }
+```
+
+All or none: a refusal or an error changes nothing.
+
+| Status | `code` | When |
+|---|---|---|
+| `400` | `merge_needs_two` | `ids` does not hold two different ids |
+| `404` | — | One of them is not there |
+| `409` | `merge_speakers_differ` | One has speakers and the other not (`diarized`): identify speakers in it first |
+| `409` | `transcript_busy` | One has a job in the queue, or is being merged already |
+| `409` | `audio_not_found` | The audio of one is gone |
+| `422` | `audio_not_readable` | ffmpeg could not join the audio |
+
+While a merge runs, both recordings are held: the routes that change a recording's text, speakers, highlights or note, its deletion and a new job over it answer `409 transcript_busy`.
 
 ### `PATCH /transcripts/{id}/segments/{start}/text`
 

@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { createPortal } from 'react-dom'
 import {
   useAddHighlight, useDeleteHighlight, useDeleteSegment, useHighlightComment, useHighlights, useMarkOpened, useNote, useRemoveHighlightWords, useSpeakers, useTranscript,
-  useJobText, useQueue, useTranscriptJob, useTranscripts, useUpdateSegmentText, useUpdateTranscriptTitle, useSetPinned,
+  useJobText, useMergingIds, useQueue, useTranscriptJob, useTranscripts, useUpdateSegmentText, useUpdateTranscriptTitle, useSetPinned,
 } from '../../api/queries'
 import { effectiveSpeaker, type Highlight, type HighlightPoint, type Speaker, type Transcript } from '../../api/types'
 import { touchesHighlight, wordIndex } from '../../api/highlight-words'
@@ -157,7 +157,9 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
   // A job in the queue replaces the text and speakers: until then they stay as they are.
   // A failed job holds nothing, but stays the recording's one job until retried or deleted.
   const job = useTranscriptJob(transcriptId)
-  const locked = jobHoldsRecording(job)
+  // So does a merge on its way: it moves them.
+  const merging = useMergingIds().includes(transcriptId)
+  const locked = jobHoldsRecording(job) || merging
   const identify = useIdentifySpeakersAction(transcript)
   // Transcribed again: the new text as it comes stands in for the current version,
   // which stays until the new one is saved.

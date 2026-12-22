@@ -23,7 +23,7 @@ const MANY: StackSpeaker[] = [...SPEAKERS, { id: 'lena', name: 'Lena Kovacs', co
 
 const STATES = ['Default', 'Hover', 'Focus'] as const
 
-const row = (label: string, props: { isNew?: boolean; current?: boolean; selected?: boolean; menuOpen?: boolean; drop?: 'before' | 'after'; dragging?: boolean }) => ({
+const row = (label: string, props: { isNew?: boolean; current?: boolean; selected?: boolean; menuOpen?: boolean; drop?: 'before' | 'after' | 'onto'; dragging?: boolean; merging?: boolean }) => ({
   label,
   render: () => <div className={styles.column}><RecordingRow title="Weekly product sync" speakers={SPEAKERS} {...props} /></div>,
 })
@@ -47,6 +47,10 @@ export const Matrix: Story = {
         row('Dragged', { dragging: true }),
         row('Drop before', { drop: 'before' }),
         row('Drop after', { drop: 'after' }),
+        row('Drop onto, to merge', { drop: 'onto' }),
+        row('Drop onto Selected', { drop: 'onto', current: true, selected: true }),
+        row('Merging', { merging: true }),
+        row('Merging Selected', { merging: true, current: true, selected: true }),
       ]}
     />
   ),

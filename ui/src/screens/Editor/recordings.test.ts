@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { TRANSCRIPTS, SPEAKERS, SPEAKER_IDS, FIXTURE_NOW, QUEUE_JOB, WEEKLY_SYNC_ID } from '../../api/fixtures/data'
 import type { QueueJob, Speaker, TranscriptListItem } from '../../api/types'
-import { deleteRecordingPrompt, deleteRecordingsPrompt, goneFromList, groupRecordings, leftList, placeJobs, stackSpeakers, startOfWeek } from './recordings'
+import { deleteRecordingPrompt, deleteRecordingsPrompt, mergeOrder, mergeRecordingsPrompt, mergeRefusal, goneFromList, groupRecordings, leftList, placeJobs, stackSpeakers, startOfWeek } from './recordings'
 
 const item = (id: number, created_at: string, speakers: string[] = []): TranscriptListItem => ({
   id, created_at, speakers, title: `Recording ${id}`, status: 'done', opened: true, has_note: false, edited_segments: 0, diarized: true, has_speech: true, language: 'en', section: '', duration: '',
@@ -219,5 +219,34 @@ describe('jobs of the queue in the list', () => {
   test('without jobs the sections stay as they are', () => {
     const sections = groupRecordings(items, NOW, week(MONDAY))
     expect(rows(placeJobs(sections, []))).toEqual([['This week', [1]], ['Earlier', [2, 3]]])
+  })
+})
+
+describe('merging two recordings', () => {
+  const item = (id: number, created_at: string, diarized = true, title = `Recording ${id}`) => ({ id, created_at, diarized, title })
+
+  test('the earlier one comes first, whatever the order given, and by id on the same date', () => {
+    const early = item(7, '2026-12-21T10:00:00+01:00')
+    const late = item(3, '2026-12-21T10:40:00+01:00')
+    expect(mergeOrder(late, early)).toEqual([early, late])
+    expect(mergeOrder(early, late)).toEqual([early, late])
+    const same = item(9, '2026-12-21T10:00:00+01:00')
+    expect(mergeOrder(same, early)).toEqual([early, same])
+  })
+
+  test('two are needed, both with speakers or both without', () => {
+    expect(mergeRefusal([item(1, 'a')])).toBe('Select two recordings to merge.')
+    expect(mergeRefusal([item(1, 'a'), item(2, 'b'), item(3, 'c')])).toBe('Select two recordings to merge.')
+    expect(mergeRefusal([item(1, 'a'), item(2, 'b', false, 'Notes only')])).toBe('Identify speakers in "Notes only" first.')
+    expect(mergeRefusal([item(1, 'a'), item(2, 'b')])).toBeNull()
+    expect(mergeRefusal([item(1, 'a', false), item(2, 'b', false)])).toBeNull()
+  })
+
+  test('the question names both, earlier first', () => {
+    expect(mergeRecordingsPrompt('Planning call', 'Planning call 2')).toEqual({
+      title: 'Merge 2 recordings?',
+      body: '"Planning call" and "Planning call 2" become one recording, in the order they were made.',
+      warning: 'This cannot be undone.',
+    })
   })
 })

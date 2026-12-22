@@ -76,6 +76,7 @@ export type FixtureClient = ApiClient & {
 
 const EDITOR_WRITER: NoteWriter = { kind: 'editor', name: null }
 const AGENT_WRITER: NoteWriter = { kind: 'mcp', name: 'Claude Code' }
+const API_WRITER: NoteWriter = { kind: 'api', name: null }
 
 // What the backend answers for a job that looks for speakers in a broken installation.
 export const NO_MODELS = 'The speaker diarization model is missing from this installation. Reinstall Sonorus.'
@@ -845,6 +846,42 @@ export function createFixtureClient({
         notes.delete(id)
         highlights.delete(id)
       }
+    }),
+    // As the backend: the later after the earlier, by duration; its note after the
+    // earlier's with an empty paragraph between; pinned if either was, at the higher place.
+    mergeTranscripts: ids => answer(() => {
+      const [a, b] = ids.map(id => {
+        const item = listItem(id)
+        if (!item) throw new ApiError(404, 'Transcript not found')
+        return item
+      })
+      if (a.id === b.id) throw new ApiError(400, 'Choose two recordings to merge.', 'merge_needs_two')
+      if (a.diarized !== b.diarized) {
+        throw new ApiError(409, `Identify speakers in "${(a.diarized ? b : a).title}" first.`, 'merge_speakers_differ')
+      }
+      const [early, late] = a.created_at < b.created_at || (a.created_at === b.created_at && a.id < b.id) ? [a, b] : [b, a]
+      // Only a recording with details has segments to move.
+      const target = data.details.find(t => t.id === early.id)
+      const moved = data.details.find(t => t.id === late.id)
+      if (target && moved) {
+        const offset = Math.max(0, ...target.segments.map(seg => seg.end))
+        target.segments.push(...moved.segments.map(seg => ({ ...seg, start: seg.start + offset, end: seg.end + offset })))
+      }
+      early.speakers = [...new Set([...early.speakers, ...late.speakers])]
+      early.opened = true
+      const pins = [early.pinned, late.pinned].filter((p): p is number => p != null)
+      early.pinned = pins.length ? Math.min(...pins) : null
+      const [first, second] = [notes.get(early.id)?.content, notes.get(late.id)?.content]
+      if (first || second) {
+        const blocks = (doc: NoteDocument) => (doc as { content?: unknown[] }).content ?? []
+        const content = first && second ? { ...first, content: [...blocks(first), { type: 'paragraph' }, ...blocks(second)] } : (first ?? second)!
+        writeNote(early.id, content as NoteDocument, undefined, API_WRITER)
+        writeNote(late.id, null, undefined, API_WRITER)
+      }
+      data.details = data.details.filter(t => t.id !== late.id)
+      data.transcripts = data.transcripts.filter(t => t.id !== late.id)
+      highlights.delete(late.id)
+      return { id: early.id }
     }),
     getNote: id => answer(() => {
       transcript(id)
