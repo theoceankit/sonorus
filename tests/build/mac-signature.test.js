@@ -126,13 +126,17 @@ test('the usage descriptions must be in the built Info.plist', () => {
   assert.deepEqual(missingInfoKeys(full, REQUIRED_INFO_KEYS), [])
 })
 
-// Signing walks every file of the app bundle at once; the bundled tzdata alone has
-// some 600 files, past the runner's default limit of open files (EMFILE).
-test('build-mac raises the limit of open files before electron-builder signs the app', () => {
+// Signing (@electron/osx-sign) opens every file of the app bundle at once to see
+// whether it is a binary: some 33,000 files, past the open-file limits of the
+// runner (EMFILE). The process limit alone is not enough: macOS caps it with
+// kern.maxfiles and kern.maxfilesperproc, so the step raises those too.
+test('build-mac raises the limits of open files before electron-builder signs the app', () => {
   const build = read('.github/workflows/build.yml')
   const mac = build.slice(build.indexOf('build-mac:'), build.indexOf('build-win:'))
-  const limit = mac.indexOf('ulimit -n')
-  assert.ok(limit > 0, 'build-mac does not raise the limit of open files')
-  const step = mac.slice(limit, mac.indexOf('electron-builder --mac'))
-  assert.ok(step.length > 0 && !step.includes('- name:'), 'the limit must be raised in the step that runs electron-builder')
+  const start = mac.lastIndexOf('- name:', mac.indexOf('electron-builder --mac'))
+  const step = mac.slice(start, mac.indexOf('electron-builder --mac'))
+  for (const limit of ['kern.maxfiles=', 'kern.maxfilesperproc=', 'ulimit -n']) {
+    assert.ok(step.includes(limit), `the step that runs electron-builder must raise ${limit}`)
+  }
+  assert.ok(step.indexOf('sysctl') < step.indexOf('ulimit -n'), 'the kernel limits come first: ulimit cannot go past them')
 })

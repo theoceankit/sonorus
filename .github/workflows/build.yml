@@ -56,11 +56,13 @@ jobs:
       - name: Collect licences
         run: node scripts/collect-licenses.js
 
-      # Signing opens the files of the bundle at once, past the default limit (EMFILE).
+      # Signing opens every file of the bundle at once (some 33,000), past the open-file
+      # limits (EMFILE); macOS caps the process limit with the kernel ones, so both go up.
       - name: Build Electron app
         run: |
-          ulimit -n 65536 2>/dev/null || ulimit -n "$(ulimit -Hn)"
-          echo "open files limit: $(ulimit -n)"
+          sudo sysctl -w kern.maxfiles=524288 kern.maxfilesperproc=262144
+          ulimit -n 262144 2>/dev/null || ulimit -n "$(ulimit -Hn)"
+          echo "open files: process $(ulimit -n), $(sysctl -n kern.maxfilesperproc) per process, $(sysctl -n kern.maxfiles) in all"
           npx electron-builder --mac --arm64 --publish never
 
       - name: Check code signature

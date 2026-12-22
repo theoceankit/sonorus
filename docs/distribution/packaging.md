@@ -348,7 +348,7 @@ Without it electron-builder leaves only the signature the linker puts on every a
 
 `build-mac` runs `node scripts/check-mac-signature.js dist` after electron-builder. It mounts the `.dmg` and fails if `codesign --verify --deep --strict` fails for `Sonorus.app`, if the app's `Info.plist` is not bound or its resources are not sealed, if the app, `sonorus-capture` or the bundled Python is signed only by the linker or without the hardened runtime, if an entitlement of `build/entitlements.mac.plist` is missing from one of them, or if `Info.plist` lacks a usage description of `build.mac.extendInfo`. It needs macOS (`codesign`, `hdiutil`); to check a local build: `npm run build:mac && node scripts/check-mac-signature.js dist` with only the new `.dmg` in `dist/`.
 
-Signing opens the files of the bundle at once, and the bundled Python has more of them than the runner's default limit of open files allows (`EMFILE`), so `build-mac` raises it with `ulimit -n` in the step that runs electron-builder.
+Signing (`@electron/osx-sign`) opens every file of the bundle at once to find the binaries, and with the bundled Python that is some 33,000 files, past the runner's limits of open files (`EMFILE`). macOS caps the process limit with the kernel's, so in the step that runs electron-builder `build-mac` raises `kern.maxfiles` and `kern.maxfilesperproc` with `sudo sysctl`, then the process limit with `ulimit -n`.
 
 What an ad hoc signature does not give:
 
