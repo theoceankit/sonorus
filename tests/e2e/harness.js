@@ -127,6 +127,7 @@ async function startApp({ seed: profile = 'full' } = {}) {
     const launch = async () => {
       app = await electron.launch({ args: [ROOT, `--user-data-dir=${profileDir}`, '--mute-audio'], cwd: ROOT, env })
       const page = await app.firstWindow()
+      await ignoreRealMouse(app)
       await page.waitForLoadState('domcontentloaded')
       return page
     }
@@ -145,6 +146,16 @@ async function startApp({ seed: profile = 'full' } = {}) {
     await stop()
     throw err
   }
+}
+
+// The desktop's mouse goes through the window to what is under it; the test's own events
+// go straight to the page. Otherwise a move of the real mouse over the window comes in
+// between them: with no button down it ends a drag, and it takes the hover away from what
+// the test points at.
+async function ignoreRealMouse(app) {
+  await app.evaluate(({ BrowserWindow }) => {
+    for (const win of BrowserWindow.getAllWindows()) win.setIgnoreMouseEvents(true)
+  })
 }
 
 // What the window showed when a test failed. Best effort: the window may be gone.
