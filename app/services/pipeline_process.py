@@ -12,6 +12,7 @@ as it is then, and saves and commits them, so a stopped job never leaves
 anything in the database.
 
 Messages from the child (over a Pipe):
+    ("started",)          — the child runs, the first message of all
     ("progress", step)    — a step starts (job_steps)
     ("share", 0…1)        — how much of the step is done; sent when it moved
         by a percent or more
@@ -24,7 +25,9 @@ Messages from the child (over a Pipe):
 import multiprocessing
 import os
 import signal
+import sys
 import threading
+import traceback
 
 # ML modules (torch, whisperx, …) are imported inside the functions: the
 # spawned child imports this module first, and warnings must be silenced
@@ -35,6 +38,7 @@ import threading
 RUN_PIPELINE_IN_SUBPROCESS = True
 
 _POLL_INTERVAL = 0.2  # seconds between cancel checks while the child is silent
+_EXIT_TIMEOUT = 5      # seconds a child gets to exit on its own once it is done
 _SHARE_STEP = 0.01    # the child sends a share when it moved by this much
 
 
@@ -43,12 +47,34 @@ class PipelineCancelled(Exception):
 
 
 class PipelineInterrupted(PipelineCancelled):
-    """The child was stopped from outside the backend: SIGTERM, SIGINT or
-    SIGHUP (session logout, system shutdown, a task manager)."""
+    """The child was stopped from outside the backend: session logout, system
+    shutdown, a task manager (stopped_from_outside())."""
 
+
+_WINDOWS = os.name == "nt"
 
 # Deaths that mean "someone stopped it", unlike e.g. the OOM killer's SIGKILL.
-_INTERRUPT_EXIT_CODES = {-s for s in (getattr(signal, n, None) for n in ("SIGTERM", "SIGINT", "SIGHUP")) if s}
+_INTERRUPT_SIGNALS = {-s for s in (getattr(signal, n, None) for n in ("SIGTERM", "SIGINT", "SIGHUP")) if s}
+# Windows has no signals; whoever ends a process chooses its exit code:
+# sign-out, restart and shutdown (DBG_TERMINATE_PROCESS), PowerShell's
+# Stop-Process (-1).
+_WINDOWS_INTERRUPT_CODES = {0x40010004, 0xFFFFFFFF}
+# Task Manager's End task and taskkill /F. Also what a Python that failed to
+# start exits with, so it counts only once the child has started; from then on
+# the child itself never exits with it (UNREPORTED_ERROR_EXIT_CODE).
+_WINDOWS_END_TASK_CODE = 1
+# What _stop() leaves, on Windows as well (multiprocessing's own mapping).
+_OWN_STOP_CODES = {-signal.SIGTERM, -getattr(signal, "SIGKILL", signal.SIGTERM)}
+# The child's exit code after an exception it could not report.
+UNREPORTED_ERROR_EXIT_CODE = 70
+
+
+def stopped_from_outside(exitcode: int, started: bool, windows: bool) -> bool:
+    """Whether a child that ended without a result was stopped by someone,
+    rather than failed. started: its first message had arrived."""
+    if not windows:
+        return exitcode in _INTERRUPT_SIGNALS
+    return exitcode in _WINDOWS_INTERRUPT_CODES or (started and exitcode == _WINDOWS_END_TASK_CODE)
 
 
 def _pipeline_worker(args: dict, conn) -> None:
@@ -151,7 +177,13 @@ def _child_main(worker, args: dict, conn, lifeline) -> None:
         os._exit(1)
 
     threading.Thread(target=watch_backend, daemon=True).start()
-    worker(args, conn)
+    conn.send(("started",))
+    try:
+        worker(args, conn)
+    except Exception:
+        traceback.print_exc()
+        sys.stderr.flush()
+        os._exit(UNREPORTED_ERROR_EXIT_CODE)
 
 
 def _stop(proc) -> None:
@@ -186,6 +218,7 @@ def run_pipeline_process(args: dict, on_progress, cancel_event, worker=_pipeline
     send_conn.close()
     life_recv.close()
     result = None
+    started = hung = False
     on_share = getattr(on_progress, "share", None)
     on_text = getattr(on_progress, "text", None)
     try:
@@ -196,8 +229,14 @@ def run_pipeline_process(args: dict, on_progress, cancel_event, worker=_pipeline
                 try:
                     msg = recv_conn.recv()
                 except EOFError:  # child died without reporting
+                    # The pipe closes a moment before the process is gone: its
+                    # own exit code tells why, ours (_stop below) would not.
+                    proc.join(timeout=_EXIT_TIMEOUT)
+                    hung = proc.is_alive()
                     break
-                if msg[0] == "progress":
+                if msg[0] == "started":
+                    started = True
+                elif msg[0] == "progress":
                     on_progress(msg[1])
                 elif msg[0] == "share":
                     if on_share is not None:
@@ -211,7 +250,7 @@ def run_pipeline_process(args: dict, on_progress, cancel_event, worker=_pipeline
                 break
     finally:
         if result is not None:
-            proc.join(timeout=5)  # finished: let it exit on its own
+            proc.join(timeout=_EXIT_TIMEOUT)  # finished: let it exit on its own
         if proc.is_alive():
             _stop(proc)
         else:
@@ -220,7 +259,11 @@ def run_pipeline_process(args: dict, on_progress, cancel_event, worker=_pipeline
         life_send.close()
 
     if result is None:
-        if proc.exitcode in _INTERRUPT_EXIT_CODES:
+        # Still ending when we stopped it (Windows takes its time on a busy
+        # computer), it keeps the code of whoever was first.
+        if hung and proc.exitcode in _OWN_STOP_CODES:
+            raise RuntimeError("Transcription process stopped responding")
+        if stopped_from_outside(proc.exitcode, started, _WINDOWS):
             raise PipelineInterrupted()
         raise RuntimeError(f"Transcription process exited unexpectedly (code {proc.exitcode})")
     kind = result[0]

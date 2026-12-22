@@ -37,7 +37,7 @@ One daemon thread (`start_worker()` / `stop_worker()`, called by the API lifespa
 |---|---|
 | Transcript id returned | Already deleted by the save (deleted here otherwise); `job_done` |
 | `PipelineCancelled` (pause, recording, delete, shutdown) | `waiting` (or deleted, if a delete stopped it) |
-| `PipelineInterrupted` — the child was stopped from outside (SIGTERM/SIGINT/SIGHUP: logout, shutdown, a task manager) | `waiting`, and the queue pauses |
+| `PipelineInterrupted` — the child was stopped from outside (logout, shutdown, a task manager; [which exit codes](PipelineProcess.md#stopped-from-outside)) | `waiting`, and the queue pauses |
 | An exception with an error code (`job_error_code()` in `app/services/job_errors.py`) | `failed`, moved to the end; `job_failed` with `error_code` and, for a language, `error_language` ([the codes](../api/endpoints.md#job)) |
 | Any exception while the worker is stopping | `waiting` (the child may die from the shutdown first) |
 | Any other exception | `failed`, moved to the end; `job_failed` with `error_code: null` |

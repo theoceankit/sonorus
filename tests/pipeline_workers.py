@@ -47,6 +47,33 @@ def crashing_worker(args, conn):
     os._exit(3)  # dies without reporting, e.g. killed by the OOM killer
 
 
+def silent_worker(args, conn):
+    """Gives up its pipe without a word and only then exits, on its own."""
+    import os
+    import time
+    conn.close()
+    time.sleep(1)
+    os._exit(3)
+
+
+def hung_worker(args, conn):
+    """Gives up its pipe and stays."""
+    import time
+    conn.close()
+    time.sleep(60)
+
+
+def raising_worker(args, conn):
+    """An exception that reaches no message (the real worker reports its own)."""
+    raise ValueError("not reported")
+
+
+def exit_1_worker(args, conn):
+    """What Task Manager's End task looks like to the backend on Windows."""
+    import os
+    os._exit(1)
+
+
 def run_and_report(report):
     """Middle process for the parent-death test: runs pid_worker through
     run_pipeline_process and reports the grandchild's pid, then blocks.
