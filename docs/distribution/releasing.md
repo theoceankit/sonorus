@@ -66,7 +66,7 @@ the installers are then uploaded as workflow artifacts and no release is created
 
 | Job | Runner | Output |
 |---|---|---|
-| `build-mac` (arm64) | `macos-latest` | `Sonorus-x.x.x-arm64.dmg` |
+| `build-mac` (arm64) | `macos-15` (a fixed image: `macos-latest` had no free runners for hours) | `Sonorus-x.x.x-arm64.dmg` |
 | `build-win` | `windows-latest` | `Sonorus Setup x.x.x.exe` |
 | `build-linux` | `ubuntu-latest` | `Sonorus-x.x.x.AppImage` |
 | `release` (tags only) | `ubuntu-latest` | Draft GitHub Release with all artifacts |

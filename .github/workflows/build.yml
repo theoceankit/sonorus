@@ -20,7 +20,7 @@ jobs:
   # ── macOS arm64 (Apple Silicon) ──────────────────────────────────────────────
   build-mac:
     timeout-minutes: 60
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
