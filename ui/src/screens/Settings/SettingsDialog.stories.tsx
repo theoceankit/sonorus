@@ -168,3 +168,5 @@ export const DataLive: Story = {
 }
 
 export const Appearance: Story = { args: { section: 'appearance' }, decorators: [withSettings({ scale: 125 })] }
+
+export const AppearanceWeekFromSaturday: Story = { args: { section: 'appearance' }, decorators: [withSettings({ firstDayOfWeek: 'saturday' })] }
