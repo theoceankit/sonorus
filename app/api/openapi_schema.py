@@ -7,7 +7,7 @@ from pydantic.json_schema import models_json_schema
 from app.api.main import app
 from app.api.schemas import (
     CalendarsChangedEvent, CallEndedEvent, EventsConnectedEvent, HeartbeatEvent, NoteChangedEvent, JobDoneEvent, JobFailedEvent, MicAppActiveEvent, RecordingFailedEvent,
-    RecordingSourceLostEvent, RecordingSystemSilentEvent, TextFragmentsEvent,
+    RecordingSourceLostEvent, RecordingSystemSilentEvent, SpeakerChangedEvent, TextFragmentsEvent, TranscriptRenamedEvent,
 )
 
 # WebSocket routes are not part of OpenAPI. QueueSnapshot, the other event of
@@ -16,7 +16,7 @@ _QUEUE_EVENTS = (JobDoneEvent, JobFailedEvent, RecordingFailedEvent, RecordingSo
                  RecordingSystemSilentEvent, MicAppActiveEvent, CallEndedEvent, HeartbeatEvent,
                  TextFragmentsEvent)
 # WS /ws/events (app/services/app_events.py).
-_APP_EVENTS = (EventsConnectedEvent, NoteChangedEvent, CalendarsChangedEvent)
+_APP_EVENTS = (EventsConnectedEvent, NoteChangedEvent, SpeakerChangedEvent, TranscriptRenamedEvent, CalendarsChangedEvent)
 
 
 def build_schema() -> dict:

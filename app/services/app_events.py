@@ -2,7 +2,7 @@
 each event on to the UI. Services publish from whichever thread made the change.
 
 Services are made per request, so the bus is one for the process: `app_events`.
-Today the only event is note_changed, sent by TranscriptStorageService."""
+docs/services/AppEvents.md lists the events and who sends them."""
 import threading
 
 from app.logger import get_logger

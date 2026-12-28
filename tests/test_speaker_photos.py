@@ -11,6 +11,7 @@ from app.api.dependencies import get_live_recording_service, get_memory_service,
 from app.api.main import app
 from app.models.segment import Segment
 from app.models.transcript import Transcript
+from app.services.app_events import app_events
 from app.services.commit_service import CommitService
 from app.services.speaker_memory_service import PhotoNeedsName, SpeakerMemoryService
 from app.services.speaker_photos import MAX_PHOTO_BYTES, remove_orphan_photos, save_photo
@@ -185,6 +186,19 @@ def test_put_photo_returns_the_speaker_with_it(client, photos):
     assert _files(photos) == [photo]
     row = next(row for row in client.get("/speakers").json() if row["id"] == spk)
     assert row["photo"] == photo
+
+
+def test_a_photo_set_or_removed_is_announced(client):
+    spk = _memory().create_named_speaker("Anna")
+    seen = []
+    leave = app_events.subscribe(seen.append)
+    try:
+        _put(client, spk)
+        _put(client, spk, b"no picture")  # refused: nothing changed
+        client.delete(f"/speakers/{spk}/photo")
+    finally:
+        leave()
+    assert seen == [{"type": "speaker_changed", "speaker_id": spk}] * 2
 
 
 def test_get_photo_serves_the_file(client):

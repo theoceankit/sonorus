@@ -119,6 +119,9 @@ class _Layout:
                 result.append({"segment_start": start, "first_word": a - first, "last_word": b - first})
         return result
 
+# Characters of a recording's title.
+TITLE_MAX_LENGTH = 200
+
 
 class TranscriptStorageService:
     def __init__(self, db_path="speaker_memory.db", events: AppEvents | None = None):
@@ -290,19 +293,20 @@ class TranscriptStorageService:
         log.info(f"UPDATE segments speaker_id={speaker_id} for {len(ranges)} segments of transcription={db_id}")
 
     def update_title(self, db_id: int, title: str) -> bool:
-        """Set the transcript title. Returns False if the transcript does not exist."""
+        """Set the transcript title and announce it if it changed. Returns False
+        if the transcript does not exist."""
         with self._connect() as conn:
-            updated = conn.execute(
-                "UPDATE transcriptions SET title = ? WHERE id = ?", (title, db_id)
-            ).rowcount
-            if updated:
-                (audio_file,) = conn.execute(
-                    "SELECT audio_file FROM transcriptions WHERE id = ?", (db_id,)
-                ).fetchone()
-                search_index.index_title(conn, db_id, title, audio_file)
-        if updated:
-            log.info(f"UPDATE transcriptions title for id={db_id}")
-        return bool(updated)
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT title, audio_file FROM transcriptions WHERE id = ?", (db_id,)).fetchone()
+            if row is None:
+                return False
+            before, audio_file = row
+            conn.execute("UPDATE transcriptions SET title = ? WHERE id = ?", (title, db_id))
+            search_index.index_title(conn, db_id, title, audio_file)
+        log.info(f"UPDATE transcriptions title for id={db_id}")
+        if title != before:
+            self.events.publish({"type": "transcript_renamed", "transcript_id": db_id, "title": title})
+        return True
 
     def mark_opened(self, db_id: int) -> bool:
         """Mark the transcript as opened by the user. Returns False if it does not exist."""

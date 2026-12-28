@@ -855,7 +855,12 @@ export function useUpdateSpeaker() {
   const queries = useQueryClient()
   return useMutation({
     mutationFn: ({ speakerId, update }: { speakerId: string; update: SpeakerUpdate }) => api.updateSpeaker(speakerId, update),
-    onSuccess: () => refreshTranscriptsAndSpeakers(queries),
+    // The answer shows at once: the refresh below may give way to one of
+    // useAppEventsSync(), and the card drops its edits when this is done.
+    onSuccess: saved => {
+      queries.setQueryData<Speaker[]>(queryKeys.speakers, speakers => speakers?.map(speaker => (speaker.id === saved.id ? saved : speaker)))
+      return refreshTranscriptsAndSpeakers(queries)
+    },
   })
 }
 
@@ -1080,6 +1085,30 @@ export function useDeleteQueueJobs() {
 const refreshedOnReturn = ({ queryKey: [kind], state }: Query) => (
   kind !== queryKeys.connected[0] && !(kind === queryKeys.notes[0] && state.data !== undefined)
 )
+
+// Keeps the cache up with what others change (WS /ws/events) while the calling component
+// is mounted: the app's root calls it once. The window's own changes come back here too.
+export function useAppEventsSync() {
+  const api = useApi()
+  const queries = useQueryClient()
+  useEffect(() => {
+    let heard = false
+    return api.subscribeAppEvents(event => {
+      // Back after a break: what changed meanwhile was not heard. The first time
+      // everything has just been read.
+      const back = event.type === 'connected' && heard
+      if (event.type === 'connected') heard = true
+      if (!back && event.type !== 'speaker_changed' && event.type !== 'transcript_renamed') return
+      // The window's own rename, shown before the backend answered.
+      if (event.type === 'transcript_renamed'
+        && queries.getQueryData<TranscriptListItem[]>(queryKeys.transcripts)?.find(item => item.id === event.transcript_id)?.title === event.title) return
+      // Both, for either: a speaker's card lists recordings by title, and
+      // candidates, under the transcripts, name speakers.
+      void refreshTranscriptsAndSpeakers(queries)
+      void queries.invalidateQueries({ queryKey: ['search'] })
+    })
+  }, [api, queries])
+}
 
 // Keeps the cache up with WS /ws/queue while the calling component is mounted:
 // the app's root calls it once. onEvent is for what a screen shows itself, such

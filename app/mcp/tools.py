@@ -5,7 +5,7 @@ import re
 
 from app.services.transcript_text import clock
 
-__all__ = ["MAX_CHARS", "Refused", "clock", "fit", "parse_clock"]
+__all__ = ["MAX_CHARS", "Refused", "clock", "fit", "one_line", "parse_clock"]
 
 # The longest answer of a tool. Claude Code warns of a tool answer from 10,000
 # tokens and cuts it at 25,000. Measured there, a Russian transcript runs about
@@ -34,6 +34,12 @@ def parse_clock(value) -> float:
         hours, minutes, seconds = (int(part or 0) for part in match.groups())
         return hours * 3600 + minutes * 60 + seconds
     raise Refused(f"{value!r} is not a time: write it as mm:ss, h:mm:ss or seconds.")
+
+
+def one_line(text: str) -> str:
+    """The text without spaces around it and with line breaks as spaces, as a
+    field of one line in the UI takes it."""
+    return re.sub(r"\s*[\r\n]+\s*", " ", text).strip()
 
 
 def fit(text: str, limit: int = MAX_CHARS) -> str:

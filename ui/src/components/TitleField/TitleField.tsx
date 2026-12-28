@@ -4,7 +4,8 @@ interface TitleFieldProps {
   title: string
   // What a screen reader calls the field.
   label: string
-  // Gets what was typed on Enter or when the field is left, null on Escape; once.
+  // Gets what was typed on Enter or when the field is left, null on Escape or when the
+  // title was not edited: it may have changed elsewhere since the field opened. Once.
   // Checking it is up to the caller.
   onDone: (next: string | null) => void
   // The look is the caller's: the field stands in place of the title it edits.
@@ -14,6 +15,7 @@ interface TitleFieldProps {
 // The field that renames a recording in place of its title: focused with the title
 // selected, saved on Enter or by leaving it, cancelled by Escape.
 export function TitleField({ title, label, onDone, className }: TitleFieldProps) {
+  const [opened] = useState(title)
   const [value, setValue] = useState(title)
   const input = useRef<HTMLInputElement>(null)
   // Taking the field away moves the focus, and that must not finish twice.
@@ -27,7 +29,7 @@ export function TitleField({ title, label, onDone, className }: TitleFieldProps)
   const finish = (next: string | null) => {
     if (finished.current) return
     finished.current = true
-    onDone(next)
+    onDone(next === opened ? null : next)
   }
 
   return (

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 
 from app.services.commit_service import CommitService
+from app.services.speaker_changes import SpeakerChanges
 from app.services.speaker_memory_service import (
     EmailNeedsName, EmailTaken, HandleNeedsName, HandleTaken, InvalidEmail, InvalidHandle, PhotoNeedsName,
     SpeakerMemoryService, PALETTE_SIZE,
@@ -159,39 +160,14 @@ def update_speaker(
         raise HTTPException(status_code=400, detail=f"color_index must be in 0..{PALETTE_SIZE - 1}")
     stats = storage.speaker_stats()
     _require_speaker(speaker_id, memory, stats)
-    # "" (or spaces) is the handle made from the name.
-    handle = body.handle if body.handle is None or body.handle.strip() else ""
-    emails = None
-    if body.emails is not None:
-        try:
-            emails = memory.check_emails(speaker_id, body.emails, named=bool(body.name or memory.get_name(speaker_id)))
-        except EMAIL_ERRORS as exc:
-            raise email_refusal(exc, memory)
     try:
-        # Checked before anything is written, so a refused handle changes nothing.
-        if handle:
-            memory.check_handle(handle, exclude_id=speaker_id)
-        if handle is not None and body.name is None and not memory.get_name(speaker_id):
-            raise HandleNeedsName("Only a speaker with a name has a handle")
-        if body.name is not None:
-            with memory.lock:  # no reload or other rename between the two
-                memory.set_name(speaker_id, body.name)
-                memory.save_names_only()
-            storage.reindex_notes_mentioning(speaker_id)
-            # A voice no job recognized has segments but no profile: naming it
-            # must make it recognizable, as naming it in the editor does.
-            CommitService(memory, storage).commit_speaker(speaker_id)
-        if handle is not None:
-            memory.set_handle(speaker_id, handle or None)
+        SpeakerChanges(memory, storage).update(
+            speaker_id, name=body.name, handle=body.handle, emails=body.emails, color_index=body.color_index,
+        )
     except HANDLE_ERRORS as exc:
         raise handle_refusal(exc, memory)
-    if emails is not None:
-        try:
-            memory.set_emails(speaker_id, emails)
-        except EMAIL_ERRORS as exc:  # taken meanwhile
-            raise email_refusal(exc, memory)
-    if body.color_index is not None:
-        memory.set_color(speaker_id, body.color_index)
+    except EMAIL_ERRORS as exc:
+        raise email_refusal(exc, memory)
     return _speaker_response(speaker_id, memory, stats)
 
 
@@ -293,7 +269,7 @@ async def set_speaker_photo(
         if len(data) > MAX_PHOTO_BYTES:
             raise HTTPException(status_code=413, detail="The photo is larger than 2 MB")
     try:
-        memory.set_photo(speaker_id, bytes(data), mime)
+        SpeakerChanges(memory, storage).set_photo(speaker_id, bytes(data), mime)
     except PhotoNeedsName:
         raise Refusal("photo_needs_name", "Give the speaker a name first.")
     except ValueError as e:
@@ -311,7 +287,7 @@ def remove_speaker_photo(
 ):
     stats = storage.speaker_stats()
     _require_speaker(speaker_id, memory, stats)
-    memory.remove_photo(speaker_id)
+    SpeakerChanges(memory, storage).remove_photo(speaker_id)
     return _speaker_response(speaker_id, memory, stats)
 
 

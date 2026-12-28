@@ -14,6 +14,8 @@ Services are made per request, so the bus is one for the process: `app_events`. 
 | Event | Published by | When |
 |---|---|---|
 | `note_changed {transcript_id, version, writer}` | `TranscriptStorageService.save_note()`, `delete_note()` | after every write and delete of a note, `version` `null` for a delete |
+| `speaker_changed {speaker_id}` | `SpeakerChanges` (`app/services/speaker_changes.py`) | after a speaker's name, handle, emails, colour or photo is changed (`PATCH /speakers/{id}`, the photo routes, the MCP tools); not after one is made, merged or deleted; once a change, after all of it is written |
+| `transcript_renamed {transcript_id, title}` | `TranscriptStorageService.update_title()` | after a recording gets another title, from the user or an agent; not when the title is the one it has |
 | `calendars_changed` | [CalendarService](CalendarService.md) | after a calendar is added, renamed, refreshed, fails to refresh or is removed, and after its events are cleared by a data reset |
 
 Nothing is kept: a client that was not connected missed the events. `WS /ws/events` sends `{"type": "connected"}` first, once it is subscribed, and the UI reads again what it shows each time it gets it.

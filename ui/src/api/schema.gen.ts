@@ -2721,6 +2721,20 @@ export interface components {
             suggested: boolean;
         };
         /**
+         * SpeakerChangedEvent
+         * @description WS /ws/events: who a speaker is changed (name, handle, emails, colour or
+         *     photo), by the user or an agent: the UI reads the speakers, and what names them, again.
+         */
+        SpeakerChangedEvent: {
+            /** Speaker Id */
+            speaker_id: string;
+            /**
+             * Type
+             * @constant
+             */
+            type: "speaker_changed";
+        };
+        /**
          * SpeakerCreateRequest
          * @description A speaker made by name, before any recording has them. handle: one set by
          *     hand (a leading @ and the case do not matter); left out or "", the one made
@@ -2999,6 +3013,21 @@ export interface components {
             status: string;
             /** Title */
             title: string;
+        };
+        /**
+         * TranscriptRenamedEvent
+         * @description WS /ws/events: a recording has a new title, given by the user or an agent.
+         */
+        TranscriptRenamedEvent: {
+            /** Title */
+            title: string;
+            /** Transcript Id */
+            transcript_id: number;
+            /**
+             * Type
+             * @constant
+             */
+            type: "transcript_renamed";
         };
         /** TranscriptResponse */
         TranscriptResponse: {

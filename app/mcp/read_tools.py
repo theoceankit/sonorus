@@ -36,14 +36,30 @@ def _answer(text: str, error: bool = False) -> CallToolResult:
     return CallToolResult(content=[TextContent(type="text", text=text)], is_error=error)
 
 
-def _not_found(recording_id: int) -> Refused:
+def recording_not_found(recording_id: int) -> Refused:
     return Refused(f"Recording {recording_id} not found: use list_recordings to see recording_ids.")
 
 
-def _check_handle(search: SearchService, speaker: str | None) -> None:
-    if speaker and search.speaker_id(speaker) is None:
+def answer(tool: Callable[[], str]) -> CallToolResult:
+    """What the tool answers, or its refusal as an error result."""
+    try:
+        return _answer(tool())
+    except Refused as refusal:
+        return _answer(str(refusal), error=True)
+
+
+def speaker_by_handle(search: SearchService, speaker: str) -> str:
+    """The id of the speaker with this handle; Refused when there is none."""
+    spk_id = search.speaker_id(speaker)
+    if spk_id is None:
         raise Refused(f"No speaker has the handle {handle_of(speaker)}: "
                       "use the handle of a named speaker (list_speakers).")
+    return spk_id
+
+
+def _check_handle(search: SearchService, speaker: str | None) -> None:
+    if speaker:
+        speaker_by_handle(search, speaker)
 
 
 def _speakers_of(memory: SpeakerMemoryService, ids) -> list[NoteSpeaker]:
@@ -74,6 +90,7 @@ def recordings(storage, memory, search, speaker=None, date_from=None, date_to=No
 
 def speakers(storage, memory) -> str:
     stats = storage.speaker_stats()
+    emails = memory.emails_by_speaker()
     rows, unnamed = [], 0
     for spk_id in memory.speaker_ids() | set(stats):
         name = memory.get_name(spk_id)
@@ -82,7 +99,8 @@ def speakers(storage, memory) -> str:
             continue
         stat = stats.get(spk_id, {})
         rows.append({"name": name, "handle": memory.get_handle(spk_id), "recordings": stat.get("transcripts", 0),
-                     "duration_sec": stat.get("duration_sec", 0.0), "last_seen": stat.get("last_seen", "")})
+                     "duration_sec": stat.get("duration_sec", 0.0), "last_seen": stat.get("last_seen", ""),
+                     "photo": bool(memory.get_photo(spk_id)), "emails": emails.get(spk_id, [])})
     rows.sort(key=lambda row: (row["name"].strip().casefold(), row["handle"] or ""))
     return format_speakers(rows, unnamed)
 
@@ -90,7 +108,7 @@ def speakers(storage, memory) -> str:
 def transcript(storage, memory, recording_id: int, start=None, end=None) -> str:
     meta = storage.recording_meta(recording_id)
     if meta is None:
-        raise _not_found(recording_id)
+        raise recording_not_found(recording_id)
     low = parse_clock(start) if start not in (None, "") else None
     high = parse_clock(end) if end not in (None, "") else None
     loaded = storage.load(recording_id, with_embeddings=False)
@@ -113,7 +131,7 @@ def found(storage, memory, search, query, speaker=None, date_from=None, date_to=
     except (SearchQueryError, SearchRefused) as refusal:
         raise Refused(str(refusal))
     except RecordingNotFound:
-        raise _not_found(recording_id)
+        raise recording_not_found(recording_id)
     labels = {}
     for recording in result["recordings"]:
         if any(hit["kind"] == "segment" and hit["speaker_id"] and not hit["speaker_name"] for hit in recording["hits"]):
@@ -128,12 +146,6 @@ def register_read_tools(server: MCPServer, storage: Callable[[], TranscriptStora
     """The read tools; storage, memory and search give the services each call uses."""
     search_service = search   # the name search is the tool's below
 
-    def run(read: Callable[[], str]) -> CallToolResult:
-        try:
-            return _answer(read())
-        except Refused as refusal:
-            return _answer(str(refusal), error=True)
-
     @server.tool()
     def list_recordings(speaker: Speaker = None, date_from: DateFrom = None, date_to: DateTo = None,
                         limit: Annotated[int, Field(ge=1, le=200, description="Recordings per page.")] = 50,
@@ -141,14 +153,15 @@ def register_read_tools(server: MCPServer, storage: Callable[[], TranscriptStora
         """List the user's recordings in Sonorus, newest first: recording_id, title, date (YYYY-MM-DD), length,
         named speakers by @handle, how many unknown speakers, and whether it has a note. Filter by a named
         speaker and by dates."""
-        return run(lambda: recordings(storage(), memory(), search_service(), speaker, date_from, date_to, limit, offset))
+        return answer(lambda: recordings(storage(), memory(), search_service(), speaker, date_from, date_to, limit, offset))
 
     @server.tool()
     def list_speakers() -> CallToolResult:
-        """List the speakers with a name, by name: @handle, in how many recordings they speak, their talk time
-        and the date they last spoke. Use the @handle to filter list_recordings and search. Speakers without a
-        name are only counted: in a transcript each has a label of its own recording (Unknown speaker N)."""
-        return run(lambda: speakers(storage(), memory()))
+        """List the speakers with a name, by name: @handle, in how many recordings they speak, their talk time,
+        the date they last spoke, whether they have a photo, and their emails. Use the @handle to filter
+        list_recordings and search. Speakers without a name are only counted: in a transcript each has a
+        label of its own recording (Unknown speaker N)."""
+        return answer(lambda: speakers(storage(), memory()))
 
     @server.tool()
     def get_transcript(recording_id: RecordingId, start: Time = None, end: Time = None) -> CallToolResult:
@@ -158,7 +171,7 @@ def register_read_tools(server: MCPServer, storage: Callable[[], TranscriptStora
         segments that start in [start, end); a part too long is cut at a turn and says where to read on.
         Words the user highlighted stand between == and ==; a highlight's comment follows its last piece as
         [comment: text]."""
-        return run(lambda: transcript(storage(), memory(), recording_id, start, end))
+        return answer(lambda: transcript(storage(), memory(), recording_id, start, end))
 
     @server.tool()
     def search(query: Annotated[str, Field(description="What to find; see the tool's description.")],
@@ -175,5 +188,5 @@ def register_read_tools(server: MCPServer, storage: Callable[[], TranscriptStora
         little before its time. Query: words match by their beginning (releas finds release, released);
         "a phrase" in double quotes matches word for word; AND (the default between words), OR and NOT in
         capitals, and parentheses, e.g. (budget OR price) NOT draft. Case and ё/е do not matter."""
-        return run(lambda: found(storage(), memory(), search_service(), query, speaker, date_from, date_to,
+        return answer(lambda: found(storage(), memory(), search_service(), query, speaker, date_from, date_to,
                                  recording_id, limit, offset, sort))

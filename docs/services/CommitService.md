@@ -38,9 +38,9 @@ Any other code writing to `known_speakers` or calling `memory.save()` violates t
 - Only after user review is the final speaker assignment known
 
 Permitted exceptions that do not write embeddings:
-- `SpeakerMemoryService.save_names_only()` — writes only `speaker_names`. Called from `PATCH /speakers/{id}` and via `create_named_speaker()` when segments are assigned to a new name or a speaker is created with `POST /speakers`.
-- `SpeakerMemoryService.set_color()` — writes only `speaker_meta`. Called from `PATCH /speakers/{id}` and when an assign endpoint creates a speaker by name with `color_index`.
-- `SpeakerMemoryService.set_handle()` and the handle `save_names_only()` makes from a new name — write only `speaker_meta`. Called from `PATCH /speakers/{id}` and when a speaker is created by name.
+- `SpeakerMemoryService.save_names_only()` — writes only `speaker_names`. Called from `SpeakerChanges.update()` (`PATCH /speakers/{id}`) and via `create_named_speaker()` when segments are assigned to a new name or a speaker is created with `POST /speakers`.
+- `SpeakerMemoryService.set_color()` — writes only `speaker_meta`. Called from `SpeakerChanges.update()` (`PATCH /speakers/{id}`) and when an assign endpoint creates a speaker by name with `color_index`.
+- `SpeakerMemoryService.set_handle()` and the handle `save_names_only()` makes from a new name — write only `speaker_meta`. Called from `SpeakerChanges.update()` (`PATCH /speakers/{id}`) and when a speaker is created by name.
 - `SpeakerMemoryService.remove_speaker()` — deletes a speaker's profile, names, color and handle; called only through `CommitService` (`recompute_or_remove()`, `release_speaker()`, `delete_speaker()`, `merge_speaker()`).
 - `SpeakerMemoryService.take_identity()` — moves one speaker's names, colour, handle and photo to another; writes only `speaker_names` and `speaker_meta`. Called only by `merge_speaker()`.
 - `SpeakerMemoryService.clear()` — full data reset (`POST /data/reset`).
@@ -74,7 +74,7 @@ memory.update_embedding(spk_id, avg, count)  # count: turns averaged
 
 With nothing to recompute from the profile stays as it is.
 
-Called from `POST /transcripts/{id}/speaker-assignments` for the speaker the segments go to, so an assignment does not re-count every speaker, and from `PATCH /speakers/{id}` with a `name`, so a voice no job recognized becomes recognizable once it is named in the Speakers window.
+Called from `POST /transcripts/{id}/speaker-assignments` for the speaker the segments go to, so an assignment does not re-count every speaker, and from `SpeakerChanges.update()` (`PATCH /speakers/{id}`) with a `name`, so a voice no job recognized becomes recognizable once it is named in the Speakers window.
 
 ---
 

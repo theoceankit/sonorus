@@ -55,7 +55,7 @@ CREATE TABLE _meta (
 
 Every row of `speaker_meta` is written as an upsert of its own columns: a colour save never wipes the handle or the photo, nor a handle save the colour. Handles are unique through the index, not through the in-memory state, since the API and a pipeline job each hold their own instance. `_meta` also keeps the handle format (`handle_format`) and how the stored profiles were averaged (`voice_averaging`, read and written by `voice_averaging()` / `set_voice_averaging()`; see [CommitService](CommitService.md) → `recompute_outdated_profiles()`).
 
-**Photos.** `speaker_meta.photo` is the name of a file in `$SONORUS_DATA_DIR/speaker_photos/` (`app/services/speaker_photos.py`): a fresh UUID4 hex plus `.jpg`, `.png` or `.webp`, new with every upload. `set_photo()` checks that the bytes are the image their type says, writes the file (temporary file, then rename), stores the name and deletes the file it replaces; `remove_photo()` clears it. Only a named speaker has a photo (`PhotoNeedsName`). The files belong to the instance built with `photos_dir`, the API's: its `remove_speaker()` deletes the speaker's file too. An instance without it (a pipeline job) leaves files alone, and the backend removes files no speaker refers to when it starts (`remove_orphan_photos()`). A photo is metadata like the colour: it never reads or writes an embedding.
+**Photos.** `speaker_meta.photo` is the name of a file in `$SONORUS_DATA_DIR/speaker_photos/` (`app/services/speaker_photos.py`): a fresh UUID4 hex plus `.jpg`, `.png` or `.webp`, new with every upload. `set_photo()` checks that the bytes are the image their type says, writes the file (temporary file, then rename), stores the name and deletes the file it replaces; `remove_photo()` clears it. Only a named speaker has a photo (`PhotoNeedsName`). The files belong to the instance built with `photos_dir`, the API's: its `remove_speaker()` deletes the speaker's file too. An instance without it (a pipeline job) leaves files alone, and the backend removes files no speaker refers to when it starts (`remove_orphan_photos()`). A photo is metadata like the colour: it never reads or writes an embedding. The API and the MCP tools set and remove it through `SpeakerChanges` (`app/services/speaker_changes.py`), which announces `speaker_changed` ([AppEvents](AppEvents.md)).
 
 **Emails.** `speaker_emails` holds a speaker's email addresses, any number, each one speaker's (the key). They are metadata like the photo: not cached in memory, read from the database each time, and never seen by `resolve()`. `normalize_email()` trims and lowers an address and checks it: one `@` with something on both sides, no spaces, at most 254 characters (`InvalidEmail`). `check_emails(spk_id, emails, named=None)` checks a list without writing: it raises `InvalidEmail`, `EmailNeedsName` for a speaker without a name, or `EmailTaken` (with the owner) for an address of another speaker, and returns the list normalized, sorted and without repeats. `set_emails()` replaces the list in one transaction, `add_email()` adds one (`True` if it was new), `remove_email()` takes one away, and `move_emails(from_id, to_id)` gives all of one speaker's to another, for a merge. `get_emails()`, `emails_by_speaker()` and `speaker_by_email()` read them. `remove_speaker()` and `clear()` delete them.
 
@@ -85,7 +85,7 @@ known_names = {
 The API's instance (`get_memory_service()`) is shared by the request threads (sync routes run in FastAPI's thread pool) and the queue's worker thread, which calls `reload()` after every saved transcript. Every method that changes the in-memory state holds the instance's re-entrant lock, `memory.lock`: `set_name()`, `save()`, `save_names_only()`, `reload()`, `reload_names()`, `update_embedding()` and the other setters. A change made of several calls holds it for all of them, so a reload or another request never lands in between and drops what is not saved yet:
 
 - every public method of [CommitService](CommitService.md) (read memory, recompute, save);
-- a rename in `PATCH /speakers/{id}` (`set_name()` then `save_names_only()`).
+- a change of a speaker in `SpeakerChanges.update()` (`PATCH /speakers/{id}`) (`set_name()` then `save_names_only()`).
 
 A reader that walks `known_speakers`, `known_names` or `known_handles` takes a copy under the lock (`SearchService`, `GET /transcripts/{id}/speaker-candidates`), since a request may be adding a speaker meanwhile. Reading one entry (`get_name()`, `get_handle()`) needs no lock: `reload()` replaces the dictionaries whole. `tests/test_speaker_memory_race.py` forces each interleaving.
 
@@ -176,7 +176,7 @@ Called only from `CommitService`.
 
 ### `save_names_only()`
 
-Persists names changed by `set_name()` since the last save (including speakers without an embedding) to `speaker_names` without touching `speaker_embeddings`. Each of those speakers whose handle was not set by hand then gets the handle made from the new name. Called from `PATCH /speakers/{id}` and the assign-by-name path.
+Persists names changed by `set_name()` since the last save (including speakers without an embedding) to `speaker_names` without touching `speaker_embeddings`. Each of those speakers whose handle was not set by hand then gets the handle made from the new name. Called from `SpeakerChanges.update()` (`PATCH /speakers/{id}`) and the assign-by-name path.
 
 ---
 
@@ -208,7 +208,7 @@ Every speaker memory knows about: with a voice profile (`known_speakers`), a nam
 
 ### `get_color_index(spk_id) → int | None` / `set_color(spk_id, color_index)`
 
-Read / persist the palette slot. `set_color()` raises `ValueError` outside `0..PALETTE_SIZE-1` and writes `speaker_meta.color_index` immediately. Called from `PATCH /speakers/{id}` and from `POST /transcripts/{id}/speaker-assignments` when it creates a speaker by name with `color_index`.
+Read / persist the palette slot. `set_color()` raises `ValueError` outside `0..PALETTE_SIZE-1` and writes `speaker_meta.color_index` immediately. Called from `SpeakerChanges.update()` (`PATCH /speakers/{id}`) and from `POST /transcripts/{id}/speaker-assignments` when it creates a speaker by name with `color_index`.
 
 ---
 

@@ -108,21 +108,40 @@ export function formatLastSeen(iso: string): string {
 }
 
 // What the card holds until Save: the name, handle and emails as edited, of one speaker.
-// The colour is not here: the Avatar window keeps it at once. handle is null until the
+// The colour is not here: the Avatar window keeps it at once. It keeps the
+// edits alone, so what the user did not touch follows the speaker when an agent changes
+// them meanwhile. name is null until the name differs from the saved one; handle until the
 // handle field is typed in: the card then shows the handle the backend gives, which
-// follows the name unless it was set by hand. emails is null until one is added or
-// removed; email is what the email field holds, not added yet.
+// follows the name unless it was set by hand. added and removed are the emails edited;
+// email is what the email field holds, not added yet.
 export interface SpeakerDraft {
   id: string
-  name: string
+  name: string | null
   handle: string | null
-  emails: string[] | null
+  added: string[]
+  removed: string[]
   email: string
 }
 
 type Saved = Pick<Speaker, 'id' | 'name' | 'handle' | 'handle_manual' | 'emails'>
 
-export const speakerDraft = (speaker: Saved): SpeakerDraft => ({ id: speaker.id, name: speaker.name ?? '', handle: null, emails: null, email: '' })
+export const speakerDraft = (speaker: Pick<Speaker, 'id'>): SpeakerDraft => ({ id: speaker.id, name: null, handle: null, added: [], removed: [], email: '' })
+
+// The name the card shows.
+export const draftName = (draft: SpeakerDraft, saved: Pick<Speaker, 'name'>) => draft.name ?? saved.name ?? ''
+
+export const withEmail = (draft: SpeakerDraft, email: string): SpeakerDraft => (
+  { ...draft, added: [...draft.added.filter(other => other !== email), email], removed: draft.removed.filter(other => other !== email) }
+)
+
+export const withoutEmail = (draft: SpeakerDraft, email: string): SpeakerDraft => (
+  { ...draft, added: draft.added.filter(other => other !== email), removed: [...draft.removed.filter(other => other !== email), email] }
+)
+
+// The emails the card lists: those saved now, with the ones added and without the ones removed.
+export const listedEmails = ({ added, removed }: SpeakerDraft, saved: Pick<Speaker, 'emails'>): string[] => (
+  [...new Set([...saved.emails, ...added])].filter(email => !removed.includes(email)).sort()
+)
 
 // What Save sends for the handle, or undefined: one typed that differs from the saved
 // one, or '' to go back to the one made from the name when it was set by hand.
@@ -135,7 +154,7 @@ function handleChange(draft: SpeakerDraft, saved: Saved): string | undefined {
 
 // The emails as Save would leave them: the list as edited and the one typed, if any.
 export function draftEmails(draft: SpeakerDraft, saved: Saved): string[] {
-  const emails = draft.emails ?? saved.emails
+  const emails = listedEmails(draft, saved)
   const typed = normalizeEmail(draft.email)
   return typed && !emails.includes(typed) ? [...emails, typed].sort() : emails
 }
@@ -149,12 +168,12 @@ function emailsChange(draft: SpeakerDraft, saved: Saved): string[] | undefined {
 
 // Anything edited, a blank name too: Cancel and the question on leaving cover it.
 export const draftDirty = (draft: SpeakerDraft, saved: Saved) =>
-  draft.name.trim() !== (saved.name ?? '') || handleChange(draft, saved) !== undefined || emailsChange(draft, saved) !== undefined
+  draftName(draft, saved).trim() !== (saved.name ?? '') || handleChange(draft, saved) !== undefined || emailsChange(draft, saved) !== undefined
 
 // What Save sends, or null when there is nothing it can send. A blank name is not
 // saved: a speaker keeps the name they had.
 export function draftChanges(draft: SpeakerDraft, saved: Saved): SpeakerUpdate | null {
-  const name = draft.name.trim()
+  const name = draftName(draft, saved).trim()
   if (!name && saved.name) return null
   const update: SpeakerUpdate = {}
   if (name && name !== saved.name) update.name = name

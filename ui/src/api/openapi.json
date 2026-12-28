@@ -2763,6 +2763,26 @@
         "title": "SpeakerCandidate",
         "type": "object"
       },
+      "SpeakerChangedEvent": {
+        "description": "WS /ws/events: who a speaker is changed (name, handle, emails, colour or\nphoto), by the user or an agent: the UI reads the speakers, and what names them, again.",
+        "properties": {
+          "speaker_id": {
+            "title": "Speaker Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "speaker_changed",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "speaker_id"
+        ],
+        "title": "SpeakerChangedEvent",
+        "type": "object"
+      },
       "SpeakerCreateRequest": {
         "description": "A speaker made by name, before any recording has them. handle: one set by\nhand (a leading @ and the case do not matter); left out or \"\", the one made\nfrom the name. color_index: the palette colour, else the least used one.",
         "properties": {
@@ -3447,6 +3467,31 @@
           "duration"
         ],
         "title": "TranscriptListItem",
+        "type": "object"
+      },
+      "TranscriptRenamedEvent": {
+        "description": "WS /ws/events: a recording has a new title, given by the user or an agent.",
+        "properties": {
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "transcript_id": {
+            "title": "Transcript Id",
+            "type": "integer"
+          },
+          "type": {
+            "const": "transcript_renamed",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "transcript_id",
+          "title"
+        ],
+        "title": "TranscriptRenamedEvent",
         "type": "object"
       },
       "TranscriptResponse": {
