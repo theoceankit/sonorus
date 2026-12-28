@@ -7,11 +7,11 @@ sidebar_position: 1
 ## How to run
 
 ```bash
-# All unit tests
+# All unit tests, in as many processes as the machine has cores
 pytest tests/ -v
 
-# Single file
-pytest tests/test_commit_service.py -v
+# Single file, in this process: no workers to start, and print() and a debugger work
+pytest tests/test_commit_service.py -v -n 0
 
 # Electron main process tests (Node >= 22, no dependencies)
 node --test 'tests/electron/*.test.js'
@@ -27,9 +27,18 @@ npm run test:e2e
 node --test 'tests/build/*.test.js'
 ```
 
+### Python tests in parallel
+
+`pytest.ini` runs the Python tests in parallel (`-n auto`, [pytest-xdist](https://pytest-xdist.readthedocs.io)): one process per core, each with some of the tests, in no fixed order. `-n 0` runs them in one process, `-n 4` in four. The quality and speed tests load real models or measure time, so with `SONORUS_QUALITY=1` or `SONORUS_PERF=1` everything runs in one process (`pytest_xdist_auto_num_workers` in `tests/conftest.py`). `unrecognized arguments: -n` means the venv was made before this: install its requirements again.
+
+A test must therefore pass on its own, after any other and beside any other:
+
+- Files go to `tmp_path`, a port is one the system gives (`port 0`), and nothing is written into the repository.
+- State of the whole process (a logger, an environment variable, a cached service) is set by the test that needs it, not only cleaned up after it: importing the app in an earlier test may have changed it.
+
 ### No network in tests
 
-`tests/conftest.py` replaces `huggingface_hub.snapshot_download` (no-op), `huggingface_hub.model_info` (raises `OSError`, so download size falls back to the catalog estimate) and `huggingface_hub.list_repo_files` (a typical alignment repo: config, preprocessor config, vocab and `pytorch_model.bin`) for the whole session. Download jobs run in background threads that outlive a test's own `patch()`, so a per-test stub is not enough. `ModelService.RUN_DOWNLOADS_IN_SUBPROCESS` is also set to `False`, so tests can patch `snapshot_download` in-process, and `pipeline_process.RUN_PIPELINE_IN_SUBPROCESS` to `False`, so tests can patch `create_controller`. An autouse fixture replaces `get_transcription_queue` in every test with a paused queue on a temporary database. Another points `config.DB_PATH` at a temporary database for every test and clears the cached services of `app/api/dependencies.py` before and after it, so what the app makes itself (the lifespan of `with TestClient(app)`, a dependency without an override) never opens the real `DB_PATH` (without `SONORUS_DATA_DIR` that is the current directory) and no service made for one test outlives it. `app/api/dependencies.py` and `create_controller()` therefore read `config.DB_PATH` when called, never at import. A third gives every test a temp folder of its own for audio export (`audio_export._temp_dir`), as the lifespan removes the export leftovers of its data folder there and a test must not touch the exports of a backend running on the machine.
+`tests/conftest.py` replaces `huggingface_hub.snapshot_download` (no-op), `huggingface_hub.model_info` (raises `OSError`, so download size falls back to the catalog estimate) and `huggingface_hub.list_repo_files` (a typical alignment repo: config, preprocessor config, vocab and `pytorch_model.bin`) for the whole session. Download jobs run in background threads that outlive a test's own `patch()`, so a per-test stub is not enough. `ModelService.RUN_DOWNLOADS_IN_SUBPROCESS` is also set to `False`, so tests can patch `snapshot_download` in-process, and `pipeline_process.RUN_PIPELINE_IN_SUBPROCESS` to `False`, so tests can patch `create_controller`. An autouse fixture replaces `get_transcription_queue` in every test with a paused queue on a temporary database, and another `get_app_settings` with settings on one; both are made when a test first asks for them. Another points `config.DB_PATH` at a temporary database for every test and clears the cached services of `app/api/dependencies.py` before and after it, so what the app makes itself (the lifespan of `with TestClient(app)`, a dependency without an override) never opens the real `DB_PATH` (without `SONORUS_DATA_DIR` that is the current directory) and no service made for one test outlives it. `app/api/dependencies.py` and `create_controller()` therefore read `config.DB_PATH` when called, never at import. A third gives every test a temp folder of its own for audio export (`audio_export._temp_dir`), as the lifespan removes the export leftovers of its data folder there and a test must not touch the exports of a backend running on the machine.
 
 ### CI environment
 

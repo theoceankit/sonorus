@@ -10,8 +10,14 @@ from app.logger import setup_logging, get_logger, _APP_LOGGER
 
 @pytest.fixture(autouse=True)
 def reset_app_logger():
-    """Remove all handlers and reset the app logger between tests."""
+    """Remove all handlers and reset the app logger before and after each test:
+    importing the API in an earlier test of the same process has set it up too."""
+    _reset()
     yield
+    _reset()
+
+
+def _reset():
     logger = logging.getLogger(_APP_LOGGER)
     logger.handlers.clear()
     logger.setLevel(logging.WARNING)
