@@ -78,7 +78,7 @@ Storybook is not the place to judge timings on long recordings: its highlight ad
 
 ## Driving Electron with Playwright
 
-`tests/e2e/harness.js` starts the app on seeded data for a script or a test ([Testing → End-to-end tests](../../testing/overview.md#end-to-end-tests)).
+`tests/e2e/harness.js` starts the app on seeded data for a script or a test ([Testing → End-to-end tests](../../testing/overview.md#end-to-end-tests)). `npm run test:e2e` runs the tests on a virtual display on Linux; a script of your own opens its window on the desktop, unless it is given to the same launcher: `npm run test:e2e -- <script>.js`.
 
 - Pass `--mute-audio` to Electron in automatic runs.
 - Playwright adds `--hide-scrollbars`; use `ignoreDefaultArgs: ['--hide-scrollbars']` to see the scrollbars.

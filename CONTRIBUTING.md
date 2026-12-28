@@ -62,7 +62,8 @@ npm --prefix ui run typecheck
 npm run test:e2e                          # built app end to end (needs ui/dist and a free port 8000)
 ```
 
-The end-to-end tests need the full `.venv`, and CI does not run them, so run them yourself before a pull
+On Linux the end-to-end tests run on a virtual display and need `mutter`; `SONORUS_E2E_WINDOW=1` shows their
+windows instead. They need the full `.venv`, and CI does not run them, so run them yourself before a pull
 request that changes the window.
 
 All suites must pass before a pull request is merged. CI runs them without the ML libraries, which
