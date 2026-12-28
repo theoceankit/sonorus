@@ -35,3 +35,22 @@ test('Escape gives nothing, and the blur after it does not finish again', async 
   fireEvent.blur(field)
   expect(onDone).toHaveBeenCalledExactlyOnceWith(null)
 })
+
+test('leaving it as it was gives nothing, whatever the title became meanwhile', () => {
+  const onDone = vi.fn()
+  const { rerender } = render(<TitleField title="Weekly sync" label="Recording title" onDone={onDone} />)
+  rerender(<TitleField title="Renamed by an agent" label="Recording title" onDone={onDone} />)
+  const field = screen.getByLabelText<HTMLInputElement>('Recording title')
+  expect(field.value).toBe('Weekly sync')
+  fireEvent.blur(field)
+  expect(onDone).toHaveBeenCalledExactlyOnceWith(null)
+})
+
+test('what was typed is given though the title changed meanwhile', async () => {
+  const onDone = vi.fn()
+  const { rerender } = render(<TitleField title="Weekly sync" label="Recording title" onDone={onDone} />)
+  await userEvent.keyboard('Mine')
+  rerender(<TitleField title="Renamed by an agent" label="Recording title" onDone={onDone} />)
+  await userEvent.keyboard('{Enter}')
+  expect(onDone).toHaveBeenCalledExactlyOnceWith('Mine')
+})
