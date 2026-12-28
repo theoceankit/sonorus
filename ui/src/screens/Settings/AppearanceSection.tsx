@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
+import { weekdayNames } from '../../components/Calendar/calendar-days'
 import { FieldRow } from '../../components/FieldRow/FieldRow'
 import { Inline } from '../../components/Inline/Inline'
 import { SectionCard } from '../../components/SectionCard/SectionCard'
 import { Select } from '../../components/Select/Select'
 import { Slider } from '../../components/Slider/Slider'
 import { markNotImplemented } from '../../not-implemented'
-import type { ThemeSource } from '../../platform/electron-api'
-import { settingsStore, useSettings } from '../../platform/settings'
+import type { FirstDayOfWeek, ThemeSource } from '../../platform/electron-api'
+import { resolveFirstDay, settingsStore, useSettings } from '../../platform/settings'
 import { setThemeSource } from '../../platform/theme'
 import { LANGUAGES } from '../../transcribe/languages'
 import styles from './Settings.module.css'
@@ -67,19 +68,46 @@ function Theme({ saved }: { saved: ThemeSource }) {
   )
 }
 
-// How the app looks. The language is not there yet: the interface has one language.
+// Where the week starts: This week of the sidebar and the calendars follow it.
+// Automatic says which day the system gives.
+function FirstDayOfWeekField({ value }: { value: FirstDayOfWeek }) {
+  const automatic = weekdayNames(resolveFirstDay('auto'))[0].long
+  const options: { value: FirstDayOfWeek; label: string }[] = [
+    { value: 'auto', label: `Automatic (${automatic})` },
+    { value: 'monday', label: 'Monday' },
+    { value: 'sunday', label: 'Sunday' },
+    { value: 'saturday', label: 'Saturday' },
+  ]
+  return (
+    <FieldRow label="First day of week" hint="Where This week in the sidebar and the calendars start. Automatic follows the system's region.">
+      <Select
+        aria-label="First day of week"
+        value={value}
+        options={options}
+        onValueChange={next => void settingsStore().patch({ firstDayOfWeek: next as FirstDayOfWeek })}
+      />
+    </FieldRow>
+  )
+}
+
+// How the app looks and where its weeks start. The language is not there yet: the interface has one language.
 export function AppearanceSection() {
   const settings = useSettings()
   if (!settings) return null
   return (
-    <SectionCard title="Interface">
-      <Theme saved={THEMES.some(({ value }) => value === settings.theme) ? settings.theme : 'system'} />
-      <FieldRow label="App language" hint="Language used across menus and dialogs.">
-        <div className={styles.stretch} {...markNotImplemented('settings.app-language')}>
-          <Select aria-label="App language" value="en" options={INTERFACE_LANGUAGES} onValueChange={() => {}} />
-        </div>
-      </FieldRow>
-      <InterfaceScale saved={settings.scale} />
-    </SectionCard>
+    <>
+      <SectionCard title="Interface">
+        <Theme saved={THEMES.some(({ value }) => value === settings.theme) ? settings.theme : 'system'} />
+        <FieldRow label="App language" hint="Language used across menus and dialogs.">
+          <div className={styles.stretch} {...markNotImplemented('settings.app-language')}>
+            <Select aria-label="App language" value="en" options={INTERFACE_LANGUAGES} onValueChange={() => {}} />
+          </div>
+        </FieldRow>
+        <InterfaceScale saved={settings.scale} />
+      </SectionCard>
+      <SectionCard title="Dates">
+        <FirstDayOfWeekField value={settings.firstDayOfWeek} />
+      </SectionCard>
+    </>
   )
 }
