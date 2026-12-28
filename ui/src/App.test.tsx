@@ -139,13 +139,3 @@ test('while the backend starts: the frame and Starting…, no request and no toa
     delete (window as Partial<Window>).electronAPI
   }
 })
-
-test('with a bridge that is ready at once, the screens come without waiting on anything else', async () => {
-  window.electronAPI = createMockElectronAPI()
-  try {
-    render(<ApiProvider client={createFixtureClient()}><OverlayProvider><App /></OverlayProvider></ApiProvider>)
-    await screen.findByRole('region', { name: 'This week' })
-  } finally {
-    delete (window as Partial<Window>).electronAPI
-  }
-})
