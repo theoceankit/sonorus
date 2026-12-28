@@ -304,7 +304,7 @@ A new file in the queue has a note before its transcript does, written to its jo
 
 ### `reindex_notes_mentioning(speaker_id)`
 
-Indexes again the notes that mention a speaker, so that a mention is found by the name the speaker has now. Called after a speaker's name changes (`PATCH /speakers/{id}`) and by `CommitService.merge_speaker()` for the speaker kept, who may take the merged one's name.
+Indexes again the notes that mention a speaker, so that a mention is found by the name the speaker has now. Called after a speaker's name changes (`SpeakerChanges.update()`) and by `CommitService.merge_speaker()` for the speaker kept, who may take the merged one's name.
 
 ---
 

@@ -2722,8 +2722,8 @@ export interface components {
         };
         /**
          * SpeakerChangedEvent
-         * @description WS /ws/events: who a speaker is changed (their photo), by the user or an
-         *     agent: the UI reads the speakers, and what names them, again.
+         * @description WS /ws/events: who a speaker is changed (name, handle, emails, colour or
+         *     photo), by the user or an agent: the UI reads the speakers, and what names them, again.
          */
         SpeakerChangedEvent: {
             /** Speaker Id */

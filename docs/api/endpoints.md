@@ -347,7 +347,7 @@ What changed in the app's data, whoever changed it, for the UI to follow ([AppEv
 
 `note_changed` comes after every write and delete of a note, through any route, the writer's own included: a writer knows its own by the version it got back. `job_id` is the job the note was written to ([`GET /queue/jobs/{id}/note`](#get-queuejobsidnote)), `null` for one never written to a job; `transcript_id` is `null` while the job has no transcript. When the transcript is saved, or a recording without audio is kept, the note is announced with both and the version it had. Mentions rewritten after a speaker is merged or deleted change no version and send nothing. Closing the socket changes nothing.
 
-`speaker_changed` comes after a speaker's photo is set or removed, through these routes or by an agent.
+`speaker_changed` comes after a speaker's name, handle, emails, colour or photo is changed, through these routes or by an agent; not after a speaker is made, merged or deleted.
 
 `calendars_changed` comes after every change of a calendar or of its events ([Calendars](#calendars)), the background refreshes of Electron included.
 

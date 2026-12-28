@@ -85,7 +85,7 @@ known_names = {
 The API's instance (`get_memory_service()`) is shared by the request threads (sync routes run in FastAPI's thread pool) and the queue's worker thread, which calls `reload()` after every saved transcript. Every method that changes the in-memory state holds the instance's re-entrant lock, `memory.lock`: `set_name()`, `save()`, `save_names_only()`, `reload()`, `reload_names()`, `update_embedding()` and the other setters. A change made of several calls holds it for all of them, so a reload or another request never lands in between and drops what is not saved yet:
 
 - every public method of [CommitService](CommitService.md) (read memory, recompute, save);
-- a rename in `PATCH /speakers/{id}` (`set_name()` then `save_names_only()`).
+- a change of a speaker in `SpeakerChanges.update()` (`PATCH /speakers/{id}`) (`set_name()` then `save_names_only()`).
 
 A reader that walks `known_speakers`, `known_names` or `known_handles` takes a copy under the lock (`SearchService`, `GET /transcripts/{id}/speaker-candidates`), since a request may be adding a speaker meanwhile. Reading one entry (`get_name()`, `get_handle()`) needs no lock: `reload()` replaces the dictionaries whole. `tests/test_speaker_memory_race.py` forces each interleaving.
 
@@ -176,7 +176,7 @@ Called only from `CommitService`.
 
 ### `save_names_only()`
 
-Persists names changed by `set_name()` since the last save (including speakers without an embedding) to `speaker_names` without touching `speaker_embeddings`. Each of those speakers whose handle was not set by hand then gets the handle made from the new name. Called from `PATCH /speakers/{id}` and the assign-by-name path.
+Persists names changed by `set_name()` since the last save (including speakers without an embedding) to `speaker_names` without touching `speaker_embeddings`. Each of those speakers whose handle was not set by hand then gets the handle made from the new name. Called from `SpeakerChanges.update()` (`PATCH /speakers/{id}`) and the assign-by-name path.
 
 ---
 
@@ -208,7 +208,7 @@ Every speaker memory knows about: with a voice profile (`known_speakers`), a nam
 
 ### `get_color_index(spk_id) → int | None` / `set_color(spk_id, color_index)`
 
-Read / persist the palette slot. `set_color()` raises `ValueError` outside `0..PALETTE_SIZE-1` and writes `speaker_meta.color_index` immediately. Called from `PATCH /speakers/{id}` and from `POST /transcripts/{id}/speaker-assignments` when it creates a speaker by name with `color_index`.
+Read / persist the palette slot. `set_color()` raises `ValueError` outside `0..PALETTE_SIZE-1` and writes `speaker_meta.color_index` immediately. Called from `SpeakerChanges.update()` (`PATCH /speakers/{id}`) and from `POST /transcripts/{id}/speaker-assignments` when it creates a speaker by name with `color_index`.
 
 ---
 

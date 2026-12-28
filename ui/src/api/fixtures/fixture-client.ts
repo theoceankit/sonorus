@@ -1068,6 +1068,7 @@ export function createFixtureClient({
       if (update.color_index != null) found.color_index = update.color_index
       if (handle === '') Object.assign(found, { handle: autoHandle(found.name!, id), handle_manual: false })
       else if (handle != null) Object.assign(found, { handle, handle_manual: true })
+      speakerChanged(id)
       return found
     }),
     getHandleSuggestion: (name, exclude) => answer(() => autoHandle(name, exclude)),
