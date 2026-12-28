@@ -13,6 +13,8 @@ import { SettingsProvider } from './SettingsProvider'
 import { EditorScreen } from '../Editor/EditorScreen'
 import { findDialog, findTitlebarButton, getDialog, getTitlebarButton } from '../../test-queries'
 
+vi.mock('../Editor/EditorScreen', () => import('../../test-editor'))
+
 afterEach(() => {
   dismissAllToasts()
   vi.unstubAllGlobals()

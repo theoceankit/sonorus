@@ -13,6 +13,8 @@ import { selectTranscribeModel } from '../platform/transcribe-defaults'
 import { modelDownloadsFor } from './model-downloads'
 import { findDialog, findTitlebarButton, toasts } from '../test-queries'
 
+vi.mock('../screens/Editor/EditorScreen', () => import('../test-editor'))
+
 afterEach(() => {
   dismissAllToasts()
   vi.unstubAllGlobals()

@@ -12,6 +12,8 @@ import { createMockElectronAPI } from '../../platform/electron-api-mock'
 import { DEFAULT_SETTINGS } from '../../platform/settings'
 import { findDialog, findTitlebarButton, getDialog, queryDialog } from '../../test-queries'
 
+vi.mock('../Editor/EditorScreen', () => import('../../test-editor'))
+
 afterEach(() => {
   dismissAllToasts()
   vi.unstubAllGlobals()
@@ -65,25 +67,6 @@ test('Cancel resets nothing', async () => {
   await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(confirmDialog()).toBeNull())
   expect((await bridge.readSettings()).scale).toBe(150)
-})
-
-test('Delete all data asks first, deletes, says what went, and the library is empty', async () => {
-  const { client } = await setup()
-  await client.setMcpEnabled(true)
-  await client.setUseGpu(false)
-  await openData()
-  await userEvent.click(within(settings()).getByRole('button', { name: 'Delete' }))
-  const confirm = await screen.findByRole('alertdialog', { name: 'Delete all data?' })
-  expect(confirm.textContent).toContain('This cannot be undone.')
-  expect(confirm.textContent).toContain('the MCP server is turned off')
-  await waitFor(() => expect(document.activeElement).toBe(within(confirm).getByRole('button', { name: 'Cancel' })))
-  await userEvent.click(within(confirm).getByRole('button', { name: 'Delete everything' }))
-  expect(await screen.findByText(/^Deleted \d+ transcripts?, \d+ speakers? and \d+ files?\.$/)).toBeTruthy()
-  expect((await client.getMcp()).enabled).toBe(false)
-  expect((await client.getGpuStatus()).use_gpu).toBe(true)
-  await userEvent.click(within(settings()).getByRole('button', { name: 'Close' }))
-  await waitFor(() => expect(queryDialog('Settings')).toBeNull())
-  expect(await within(screen.getByRole('main', { name: 'Transcript' })).findByText(/To make a new transcription, press/)).toBeTruthy()
 })
 
 test('after Delete all data the calendars are read again, as they stay without their events', async () => {

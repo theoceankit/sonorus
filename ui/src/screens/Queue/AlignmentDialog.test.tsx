@@ -13,6 +13,8 @@ import { OverlayProvider } from '../../OverlayProvider'
 import { modelDownloadsFor } from '../../transcribe/model-downloads'
 import { findDialog } from '../../test-queries'
 
+vi.mock('../Editor/EditorScreen', () => import('../../test-editor'))
+
 afterEach(() => {
   dismissAllToasts()
   vi.unstubAllGlobals()
@@ -173,13 +175,14 @@ test('another failure is left to the queue: no dialog', async () => {
   expect(dialog()).toBeNull()
 })
 
-test('a failure while another window is open waits for it to close', async () => {
-  const { fail } = setup()
-  await userEvent.click(await screen.findByRole('button', { name: 'New recording' }))
-  await screen.findByRole('dialog', { name: 'New recording' })
+test('a failed job is an error toast; one on a missing alignment model opens its dialog instead', async () => {
+  const { client, fail } = setup()
+  await screen.findByRole('region', { name: 'This week' })
+  act(() => {
+    client.playEvents({ steps: [{ afterMs: 0, event: { type: 'job_failed', job_id: 'x', title: 'Old call', error: 'Failed to load audio', error_code: null, error_language: null } }] })
+  })
+  expect((await screen.findAllByText('Transcription failed: "Old call"')).length).toBeGreaterThan(0)
   await fail(failedJob('a', 'cs'))
-  expect(screen.getAllByRole('dialog')).toHaveLength(1)
-  expect(screen.queryByRole('dialog', { name: /alignment/i })).toBeNull()
-  await userEvent.keyboard('{Escape}')
-  await waitFor(() => expect(dialog()?.textContent).toContain('Czech'))
+  await screen.findByRole('dialog')
+  expect(screen.queryByText('Transcription failed: "Call a"')).toBeNull()
 })

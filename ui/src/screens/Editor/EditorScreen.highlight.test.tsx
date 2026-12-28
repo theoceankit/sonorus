@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ApiProvider } from '../../api/ApiProvider'
@@ -8,6 +8,7 @@ import { dismissAllToasts } from '../../components/Toast/toast-store'
 import { OverlayProvider } from '../../OverlayProvider'
 import { HOVER_DELAY } from '../../styles/motion'
 import { EditorScreen } from './EditorScreen'
+import { getButton } from '../../test-queries'
 
 // The pointer has to stay on a speaker for the delay; the clock also runs on its own,
 // so that loading still settles.
@@ -32,8 +33,8 @@ function setup() {
   )
 }
 
-const inspector = () => within(screen.getByRole('region', { name: 'Inspector' }))
-const row = (name: string) => inspector().getByRole('button', { name: `Assign ${name}` }).closest('[class~="speakerRow"]')!
+const inspector = () => screen.getByLabelText('Inspector', { selector: 'section' })
+const row = (name: string) => getButton(`Assign ${name}`, inspector()).closest('[class~="speakerRow"]')!
 const litTurns = () => [...document.querySelectorAll('[data-speaker][data-highlighted]')].map(turn => turn.getAttribute('data-speaker'))
 const barColours = () => new Set(
   [...screen.getByRole('slider', { name: 'Position' }).firstElementChild!.children].map(bar => (bar as HTMLElement).style.background),
@@ -42,7 +43,7 @@ const barColours = () => new Set(
 test('a row under the pointer marks the speaker in the transcript and the player, and leaving clears both', async () => {
   setup()
   await screen.findByText('Retry for failed jobs works too, I checked it.')
-  await userEvent.hover(await inspector().findByRole('button', { name: 'Assign Mark Ellis' }).then(found => found.closest('[class~="speakerRow"]')!))
+  await userEvent.hover(await waitFor(() => row('Mark Ellis')))
   rest()
 
   expect(litTurns()).toEqual([SPEAKER_IDS.mark, SPEAKER_IDS.mark])
@@ -59,7 +60,7 @@ test('another recording starts with nothing highlighted', async () => {
   await userEvent.hover(row('Anna Petrova'))
   rest()
   expect(litTurns().length).toBeGreaterThan(0)
-  await userEvent.click(screen.getAllByRole('button', { name: /Design review/ })[0])
+  await userEvent.click(within(screen.getByLabelText('Recordings')).getByText('Design review'))
   await screen.findByText('Good, these are the cases to check.')
   expect(litTurns()).toEqual([])
 })

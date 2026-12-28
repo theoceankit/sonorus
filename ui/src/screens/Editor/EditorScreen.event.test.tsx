@@ -7,6 +7,7 @@ import type { Calendar, CalendarEvent } from '../../api/types'
 import { dismissAllToasts } from '../../components/Toast/toast-store'
 import { OverlayProvider } from '../../OverlayProvider'
 import { EditorScreen } from './EditorScreen'
+import { findButton, getButton } from '../../test-queries'
 
 afterEach(() => dismissAllToasts())
 
@@ -34,14 +35,14 @@ const picker = () => screen.findByRole('dialog', { name: /Link to event|Change e
 
 test('Link to event lists the day of the recording and links the event picked', async () => {
   const client = setup()
-  fireEvent.click(within(await header()).getByRole('button', { name: 'Link to event' }))
+  fireEvent.click(getButton('Link to event', await header()))
   const dialog = await picker()
-  await within(dialog).findByRole('button', { name: /^Weekly product sync/ })
+  await findButton(/^Weekly product sync/, dialog)
   expect(within(dialog).queryByRole('button', { name: /^Planning/ })).toBeNull()
 
-  fireEvent.click(within(dialog).getByRole('button', { name: /^Weekly product sync/ }))
+  fireEvent.click(getButton(/^Weekly product sync/, dialog))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Link to event' })).toBeNull())
-  const linked = await within(await header()).findByRole('button', { name: 'Event: Weekly product sync' })
+  const linked = await findButton('Event: Weekly product sync', await header())
   expect((await client.getTranscript(WEEKLY_SYNC_ID)).event?.uid).toBe('Weekly product sync')
   // The title of the recording stays its own.
   expect((await client.listTranscripts()).find(t => t.id === WEEKLY_SYNC_ID)?.title).toBe('Weekly product sync')
@@ -55,11 +56,11 @@ test('Link to event lists the day of the recording and links the event picked', 
 
 test('another day through the arrows', async () => {
   setup()
-  fireEvent.click(within(await header()).getByRole('button', { name: 'Link to event' }))
+  fireEvent.click(getButton('Link to event', await header()))
   const dialog = await picker()
-  await within(dialog).findByRole('button', { name: /^Design review/ })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Next day' }))
-  await within(dialog).findByRole('button', { name: /^Planning/ })
+  await findButton(/^Design review/, dialog)
+  fireEvent.click(getButton('Next day', dialog))
+  await findButton(/^Planning/, dialog)
   expect(within(dialog).queryByRole('button', { name: /^Design review/ })).toBeNull()
 })
 
@@ -67,24 +68,24 @@ test('Change event replaces the event, Unlink removes it', async () => {
   const client = createFixtureClient({ calendars: CALENDARS, calendarEvents: [SYNC, REVIEW, NEXT_DAY] })
   await client.linkEvent(WEEKLY_SYNC_ID, { calendar_id: 'work', uid: SYNC.uid, start: SYNC.start })
   setup(client)
-  fireEvent.click(await within(await header()).findByRole('button', { name: 'Event: Weekly product sync' }))
+  fireEvent.click(await findButton('Event: Weekly product sync', await header()))
   fireEvent.click(within(await screen.findByRole('dialog', { name: 'Weekly product sync' })).getByRole('button', { name: 'Change event' }))
   const dialog = await screen.findByRole('dialog', { name: 'Change event' })
-  fireEvent.click(await within(dialog).findByRole('button', { name: /^Design review/ }))
-  const changed = await within(await header()).findByRole('button', { name: 'Event: Design review' })
+  fireEvent.click(await findButton(/^Design review/, dialog))
+  const changed = await findButton('Event: Design review', await header())
   expect((await client.getTranscript(WEEKLY_SYNC_ID)).event?.uid).toBe('Design review')
 
   fireEvent.click(changed)
   fireEvent.click(within(await screen.findByRole('dialog', { name: 'Design review' })).getByRole('button', { name: 'Unlink' }))
-  await within(await header()).findByRole('button', { name: 'Link to event' })
+  await findButton('Link to event', await header())
   expect((await client.getTranscript(WEEKLY_SYNC_ID)).event).toBeNull()
 })
 
 test('an event that left the cache meanwhile: why, and the list as it is now', async () => {
   const client = setup()
-  fireEvent.click(within(await header()).getByRole('button', { name: 'Link to event' }))
+  fireEvent.click(getButton('Link to event', await header()))
   const dialog = await picker()
-  const review = await within(dialog).findByRole('button', { name: /^Design review/ })
+  const review = await findButton(/^Design review/, dialog)
   client.setCalendarEvents([SYNC, NEXT_DAY])
   fireEvent.click(review)
   expect((await within(dialog).findByRole('alert')).textContent).toBe('The event is not in the calendars any more')
@@ -93,7 +94,7 @@ test('an event that left the cache meanwhile: why, and the list as it is now', a
 
 test('without calendars, Link to event leads to Settings', async () => {
   setup(createFixtureClient())
-  fireEvent.click(within(await header()).getByRole('button', { name: 'Link to event' }))
+  fireEvent.click(getButton('Link to event', await header()))
   const dialog = await picker()
   expect(within(dialog).getByText('No calendars')).toBeTruthy()
 })

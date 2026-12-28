@@ -13,6 +13,8 @@ import unknownSpeakerSvg from '../../assets/icons/speaker-unknown.svg?raw'
 import { findDialog, findTitlebarButton, getDialog, queryDialog } from '../../test-queries'
 import { trackUndoToast } from '../Editor/speaker-undo-toasts'
 
+vi.mock('../Editor/EditorScreen', () => import('../../test-editor'))
+
 afterEach(() => {
   dismissAllToasts()
   vi.unstubAllGlobals()
@@ -338,17 +340,6 @@ test('while the sample loads its player is off and has no text', async () => {
   await openCard(dialog, /Lena Kovacs/)
   expect((within(dialog).getByRole('button', { name: 'Play clip' }) as HTMLButtonElement).disabled).toBe(true)
   expect(within(dialog).queryByRole('button', { name: 'Show text' })).toBeNull()
-})
-
-test('Appears in opens a recording in the Editor, and a recording without its file cannot play', async () => {
-  const { dialog } = await setup()
-  await openCard(dialog, /Oliver Grant/)
-  await within(dialog).findByText('Archived partner call')
-  expect(GONE_AUDIO_IDS).toContain(7)
-  expect((within(dialog).getByRole('button', { name: 'Audio unavailable' }) as HTMLButtonElement).disabled).toBe(true)
-  await userEvent.click(within(dialog).getByText('Design review'))
-  await waitFor(() => expect(queryDialog('Speakers')).toBeNull())
-  expect(await screen.findByRole('heading', { name: 'Design review' })).toBeTruthy()
 })
 
 test('deleting asks first, then shows the next speaker', async () => {

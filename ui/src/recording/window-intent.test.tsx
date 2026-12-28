@@ -10,6 +10,7 @@ import { dismissAllToasts } from '../components/Toast/toast-store'
 import { OverlayProvider } from '../OverlayProvider'
 import type { WindowIntent } from '../platform/electron-api'
 import { createMockElectronAPI } from '../platform/electron-api-mock'
+import { getButton } from '../test-queries'
 
 // A click on a notification of the main process opens the window with a dialog: New
 // recording when a call seems to have started, Stop recording when it seems to have ended.
@@ -148,7 +149,7 @@ test('a failed transcription shows its job with the error', async () => {
   const { tell } = await setupWithQueue(null, [failedJob('j1')])
   tell({ open: 'job', jobId: 'j1' })
   await waitFor(async () => expect((await title()).textContent).toBe('Call j1'))
-  expect(screen.getByRole('button', { name: 'Show log' })).toBeTruthy()
+  expect(getButton('Show log')).toBeTruthy()
 })
 
 // Its job is under its header there: the same screen as a recording with any job.

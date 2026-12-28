@@ -8,7 +8,7 @@ import { createFixtureClient } from './api/fixtures/fixture-client'
 import { createMockElectronAPI } from './platform/electron-api-mock'
 import { App } from './App'
 import { OverlayProvider } from './OverlayProvider'
-import { toasts } from './test-queries'
+import { findButton, getButton, toasts } from './test-queries'
 
 // The toasts, and the rows open, found inside their own part of the app: a role
 // query over the whole app costs a quarter of a second in jsdom, too much to poll
@@ -33,7 +33,7 @@ test('a finished job is a toast whose Open opens the recording; the list shows t
   await screen.findByRole('region', { name: 'This week' })
   act(() => { client.playEvents({ ...EVENT_SCRIPTS.transcribing, steps: EVENT_SCRIPTS.transcribing.steps.map(s => ({ ...s, afterMs: 10 })) }) })
   const queue = await screen.findByRole('region', { name: 'This week' })
-  expect(await within(queue).findByRole('button', { name: /Planning call$/ })).toBeTruthy()
+  expect(await findButton(/Planning call$/, queue)).toBeTruthy()
   const open = await toasts().findByRole('button', { name: 'Open' })
   expect(screen.getAllByText('"Planning call" is ready').length).toBeGreaterThan(0)
   await waitFor(() => expect(within(screen.getByLabelText('Recordings')).queryByRole('button', { name: /^Transcribing Planning call/ })).toBeNull())
@@ -57,51 +57,42 @@ test('the toast of a finished job goes once its recording is no longer in the li
   await waitFor(() => expect(toasts().queryByRole('button', { name: 'Open' })).toBeNull())
 })
 
-test('a failed job is an error toast; one on a missing alignment model opens its dialog instead', async () => {
+// A failed job in the queue, picked in the list: it is in the centre.
+async function pickFailedJob() {
   const client = createFixtureClient()
   render(<ApiProvider client={client}><OverlayProvider><App /></OverlayProvider></ApiProvider>)
-  await screen.findByRole('region', { name: 'This week' })
-  act(() => {
-    client.playEvents({ steps: [{ afterMs: 0, event: { type: 'job_failed', job_id: 'x', title: 'Old call', error: 'Failed to load audio', error_code: null, error_language: null } }] })
-  })
-  expect((await screen.findAllByText('Transcription failed: "Old call"')).length).toBeGreaterThan(0)
-  act(() => { client.playEvents({ ...EVENT_SCRIPTS.failed, steps: EVENT_SCRIPTS.failed.steps.map(s => ({ ...s, afterMs: 0 })) }) })
-  await screen.findByRole('dialog')
-  expect(screen.queryByText('Transcription failed: "Planning call"')).toBeNull()
-})
-
-test('a job picked in the list takes the centre; a recording picked in the list brings it back', async () => {
-  const client = createFixtureClient()
-  render(<ApiProvider client={client}><OverlayProvider><App /></OverlayProvider></ApiProvider>)
-  await screen.findByRole('region', { name: 'This week' })
+  const queue = await screen.findByRole('region', { name: 'This week' })
   act(() => {
     client.playEvents({ steps: [{ afterMs: 0, event: queueSnapshot({
       jobs: [{ ...QUEUE_JOB, id: 'f', title: 'Old call', status: 'failed', error: 'Failed to load audio: invalid data\n  more of the log' }],
     }) }] })
   })
-  const queue = await screen.findByRole('region', { name: 'This week' })
-  await userEvent.click(await within(queue).findByRole('button', { name: /Old call$/ }))
   const centre = screen.getByRole('main', { name: 'Transcript' })
-  await within(centre).findByRole('heading', { name: 'Old call' })
+  const headings = () => [...centre.querySelectorAll('h1, h2, h3')].map(heading => heading.textContent)
+  await userEvent.click(await findButton(/Old call$/, queue))
+  await waitFor(() => expect(headings()).toContain('Old call'))
+  return { client, queue, centre, headings }
+}
+
+test('a job picked in the list takes the centre; a recording picked in the list brings it back', async () => {
+  const { queue, centre, headings } = await pickFailedJob()
   expect(within(centre).getByText('Transcription failed')).toBeTruthy()
   expect(within(centre).queryByText(/more of the log/)).toBeNull()
-  await userEvent.click(within(centre).getByRole('button', { name: 'Show log' }))
+  await userEvent.click(getButton('Show log', centre))
   expect(await within(centre).findByText(/more of the log/)).toBeTruthy()
   expect(currentRows()).toHaveLength(1)
 
-  // Retried, it waits: the centre follows it.
-  await userEvent.click(within(centre).getByRole('button', { name: 'Retry' }))
-  await within(centre).findByText('Waiting in the queue')
-
   // The first recording of the week, below the job.
-  await userEvent.click(within(screen.getByRole('region', { name: 'This week' })).getAllByRole('button').find(button => button.hasAttribute('aria-pressed') && !button.closest('li')?.querySelector('[data-row-actions]'))!)
-  await waitFor(() => expect(within(centre).queryByRole('heading', { name: 'Old call' })).toBeNull())
+  await userEvent.click([...queue.querySelectorAll('button')].find(button => button.hasAttribute('aria-pressed') && !button.closest('li')?.querySelector('[data-row-actions]'))!)
+  await waitFor(() => expect(headings()).not.toContain('Old call'))
+})
 
-  // Deleted while picked, the job leaves the centre too.
-  await userEvent.click(await within(queue).findByRole('button', { name: /Old call$/ }))
-  await within(centre).findByRole('heading', { name: 'Old call' })
+test('the centre follows the picked job: retried, it waits; deleted, it leaves', async () => {
+  const { client, centre, headings } = await pickFailedJob()
+  await userEvent.click(getButton('Retry', centre))
+  await within(centre).findByText('Waiting in the queue')
   act(() => { client.playEvents({ steps: [{ afterMs: 0, event: queueSnapshot() }] }) })
-  await waitFor(() => expect(within(centre).queryByRole('heading', { name: 'Old call' })).toBeNull())
+  await waitFor(() => expect(headings()).not.toContain('Old call'))
 })
 
 // Every call the screens make of the API, counted: none may reach the backend before

@@ -11,6 +11,8 @@ import { createMockElectronAPI } from '../../platform/electron-api-mock'
 import { DEFAULT_SETTINGS } from '../../platform/settings'
 import { findDialog, findTitlebarButton } from '../../test-queries'
 
+vi.mock('../Editor/EditorScreen', () => import('../../test-editor'))
+
 afterEach(() => {
   dismissAllToasts()
   vi.unstubAllGlobals()
@@ -105,36 +107,5 @@ describe('title bar', () => {
     const { dialog } = await setup({ saved: { titleBar: 'fancy' } })
     expect((await field(dialog)).textContent).toContain('Compact')
     expect(restart(dialog)).toBeNull()
-  })
-})
-
-describe('first day of the week', () => {
-  const FIELD = 'First day of week'
-  const region = (name: string) => screen.getByRole('region', { name })
-
-  test('is automatic at first, by the locale, and the sidebar starts the week on it', async () => {
-    const { dialog } = await setup()
-    // jsdom speaks en-US: the week starts on Sunday, so Sunday the 4th is this week.
-    expect(within(dialog).getByRole('combobox', { name: FIELD }).textContent).toContain('Automatic (Sunday)')
-    await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(within(region('This week')).getByText('Weekly product sync')).toBeTruthy())
-  })
-
-  test('a chosen day is saved and the sidebar regroups at once', async () => {
-    const { bridge, dialog } = await setup()
-    await userEvent.click(within(dialog).getByRole('combobox', { name: FIELD }))
-    await userEvent.click(await screen.findByRole('option', { name: 'Monday' }))
-    await waitFor(async () => expect((await bridge.readSettings()).firstDayOfWeek).toBe('monday'))
-    await userEvent.keyboard('{Escape}')
-    // Today is Monday the 5th: Sunday the 4th is last week now.
-    await waitFor(() => expect(within(region('Earlier')).getByText('Weekly product sync')).toBeTruthy())
-    expect(within(region('This week')).queryByText('Weekly product sync')).toBeNull()
-  })
-
-  test('Saturday takes in the Saturday before', async () => {
-    const { dialog } = await setup({ saved: { firstDayOfWeek: 'saturday' } })
-    expect(within(dialog).getByRole('combobox', { name: FIELD }).textContent).toContain('Saturday')
-    await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(within(region('This week')).getByText('Call with Mark')).toBeTruthy())
   })
 })

@@ -10,6 +10,8 @@ import { OverlayProvider } from '../../OverlayProvider'
 import { createMockElectronAPI } from '../../platform/electron-api-mock'
 import { findDialog, findTitlebarButton } from '../../test-queries'
 
+vi.mock('../Editor/EditorScreen', () => import('../../test-editor'))
+
 // A speaker's card open while an agent changes the speaker.
 
 afterEach(() => {

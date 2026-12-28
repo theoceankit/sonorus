@@ -64,6 +64,7 @@ const setup = (
   highlight: KeyStore<string | null> = createKeyStore<string | null>(null),
 ) => {
   const client = createFixtureClient(options)
+  if (options.board === 'longRecording') startOfLongRecording(client)
   const { playback, change } = fakePlayback()
   const onShowAllSpeakers = vi.fn()
   render(
@@ -72,6 +73,19 @@ const setup = (
     </ApiProvider>,
   )
   return { client, playback, change, onShowAllSpeakers, highlight }
+}
+
+// The long recording cut to its first paragraphs, every speaker among them: what a
+// change renders does not depend on how many paragraphs it leaves alone, and rendering
+// all three hours takes most of a second here, several times that on CI.
+const LONG_START = longSegments().slice(0, 200)
+function startOfLongRecording(client: ReturnType<typeof createFixtureClient>) {
+  const getTranscript = client.getTranscript.bind(client)
+  client.getTranscript = async id => {
+    const transcript = await getTranscript(id)
+    return id === 1000 ? { ...transcript, segments: LONG_START } : transcript
+  }
+  return client
 }
 
 const text = (value: string) => screen.findByText(value)
@@ -221,7 +235,7 @@ describe('a long recording', () => {
     const onCommit = vi.fn()
     const { change } = setup(longOptions, LONG_ID, panel => <Profiler id="panel" onRender={onCommit}>{panel}</Profiler>)
     await screen.findByRole('heading', { name: 'Long recording, 3 hours' })
-    const [first, second] = longSegments()
+    const [first, second] = LONG_START
 
     act(() => change({ currentTime: first.start + 0.1 }))
     await waitFor(() => expect(playingSentence()).toBeTruthy())
@@ -307,7 +321,7 @@ describe('highlighting a speaker', () => {
     const onCommit = vi.fn()
     const { highlight } = setup({ board: 'longRecording' }, 1000, panel => <Profiler id="panel" onRender={onCommit}>{panel}</Profiler>)
     await screen.findByRole('heading', { name: 'Long recording, 3 hours' })
-    const ids = [...new Set(longSegments().map(effectiveSpeaker))]
+    const ids = [...new Set(LONG_START.map(effectiveSpeaker))]
     onCommit.mockClear()
     sentenceRenders.count = 0
     for (const id of ids) act(() => highlight.set(id))
@@ -864,7 +878,7 @@ describe('scrolling', () => {
 })
 
 test('opening another recording starts clean', async () => {
-  const client = createFixtureClient({ board: 'longRecording' })
+  const client = startOfLongRecording(createFixtureClient({ board: 'longRecording' }))
   const { playback } = fakePlayback()
   function Switch() {
     const [id, setId] = useState(WEEKLY_SYNC_ID)

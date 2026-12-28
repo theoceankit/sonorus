@@ -9,6 +9,13 @@ import { createRequire } from 'node:module'
 // screen test there. Here the keys of `:where(X)` are taken from X. A key only
 // lets the matcher skip what could not match anyway, so the cascade is the
 // same; test-css-prefilter.test.ts checks both.
+//
+// The rules that are left are matched one by one, some 15 000 matches for a
+// screen test, and two kinds of them take most of that time:
+// - a rule of ::before or ::after. jsdom has no styles of pseudo-elements and
+//   drops such a rule whatever the match says, so it is not matched at all;
+// - `:where(X)`, which the fast matcher of jsdom does not take. It is matched as
+//   X, which it does take, and keeps its own specificity, zero.
 
 export interface SelectorSubject {
   attr: string | null
@@ -17,7 +24,15 @@ export interface SelectorSubject {
   tag: string | null
 }
 
+interface CheckResult {
+  ast: object | null
+  error?: Error | null
+  match: boolean
+  pseudoElement: string | null
+}
+
 interface DOMSelector {
+  check(selector: string, node: Element, options?: object): CheckResult
   extractSubjects(selector: string, caseSensitive?: boolean): readonly SelectorSubject[]
 }
 
@@ -85,7 +100,35 @@ export function splitSelectorList(text: string): string[] {
   return parts
 }
 
+const BOX_PSEUDO_ELEMENT = /::(?:before|after)$/
+
+// What decides a selector without the slow matcher: 'never' for the rules of
+// pseudo-elements, the X of each `:where(X)` of a list, or null to leave it alone.
+export function matchedAs(selector: string): 'never' | string | null {
+  const selectors = splitSelectorList(selector)
+  if (selectors.every(part => BOX_PSEUDO_ELEMENT.test(part))) return 'never'
+  const inner = selectors.map(part => part.endsWith(')') ? whereOnly(part) : null)
+  return inner.every(part => part !== null) ? inner.join(', ') : null
+}
+
+const shortcuts = new Map<string, 'never' | string | null>()
+const asts = new Map<string, object | null>()
+
 if (!prototype[PATCHED]) {
+  const check = prototype.check
+  prototype.check = function (selector, node, options) {
+    let short = shortcuts.get(selector)
+    if (short === undefined) shortcuts.set(selector, short = matchedAs(selector))
+    if (short === null) return check.call(this, selector, node, options)
+    if (short === 'never') return { ast: null, error: null, match: false, pseudoElement: selector.slice(selector.lastIndexOf('::')) }
+    const result = check.call(this, short, node, options)
+    // The specificity is read from the ast of a match: it has to be that of :where().
+    // It does not depend on the element, so one match of the whole selector gives it for all.
+    if (!result.match) return result
+    let ast = asts.get(selector)
+    if (ast === undefined) asts.set(selector, ast = check.call(this, selector, node, options).ast)
+    return { ...result, ast }
+  }
   const extract = prototype.extractSubjects
   prototype.extractSubjects = function (selector, caseSensitive) {
     const subjects = extract.call(this, selector, caseSensitive)
