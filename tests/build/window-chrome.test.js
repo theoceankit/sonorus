@@ -8,7 +8,7 @@ const fs     = require('fs')
 const path   = require('path')
 
 const ROOT = path.resolve(__dirname, '..', '..')
-const { windowChrome, themeSource, THEMES } = require(path.join(ROOT, 'electron', 'window-chrome.js'))
+const { windowChrome, themeSource, titleBarOf, THEMES } = require(path.join(ROOT, 'electron', 'window-chrome.js'))
 
 const tokens = fs.readFileSync(path.join(ROOT, 'ui', 'src', 'styles', 'tokens.css'), 'utf8')
 const token = name => tokens.match(new RegExp(`${name}:\\s*([^;]+);`))[1]
@@ -25,6 +25,18 @@ test('the window hides the frame and keeps the system window buttons', () => {
   const chrome = windowChrome()
   assert.equal(chrome.titleBarStyle, 'hidden')
   assert.ok(chrome.titleBarOverlay)
+})
+
+test('the system title bar: the frame stays, and only the background is the app\'s', () => {
+  assert.deepEqual(windowChrome(false, 'system'), { backgroundColor: windowChrome(false).backgroundColor })
+  assert.deepEqual(windowChrome(true, 'system'), { backgroundColor: windowChrome(true).backgroundColor })
+})
+
+test('the title bar is Compact unless System was saved, and always on macOS', () => {
+  assert.equal(titleBarOf('system', 'linux'), 'system')
+  assert.equal(titleBarOf('system', 'win32'), 'system')
+  assert.equal(titleBarOf('system', 'darwin'), 'compact')
+  for (const saved of ['compact', undefined, null, 'System', 1]) assert.equal(titleBarOf(saved, 'linux'), 'compact')
 })
 
 for (const theme of ['light', 'dark']) {
@@ -57,7 +69,7 @@ test('main.js applies the chrome after its own settings and keeps the window siz
   const main = fs.readFileSync(path.join(ROOT, 'electron', 'main.js'), 'utf8')
   assert.match(main, /minWidth:\s+900/)
   assert.match(main, /minHeight:\s+600/)
-  assert.match(main, /backgroundColor: '#FFFFFF',[\s\S]*\.\.\.windowChrome\(nativeTheme\.shouldUseDarkColors\)[\s\S]*webPreferences/)
+  assert.match(main, /backgroundColor: '#FFFFFF',[\s\S]*\.\.\.windowChrome\(nativeTheme\.shouldUseDarkColors, activeTitleBar\(\)\)[\s\S]*webPreferences/)
 })
 
 // A modal's scrim cannot reach the strip of the window buttons: the system draws it
@@ -241,10 +253,10 @@ test('main.js follows the saved theme and the system', () => {
   assert.match(preload, /setTheme:\s*\(source\) => ipcRenderer\.invoke\('set-theme', source\)/)
 })
 
-test('main.js dims the strip of the window buttons except on macOS', () => {
+test('main.js dims the strip of the window buttons where there is one', () => {
   const main = fs.readFileSync(path.join(ROOT, 'electron', 'main.js'), 'utf8')
   assert.match(main, /\bipc\.on\('window-dimmed', \(_e, dimmed, startedAt\) =>/)
-  assert.match(main, /if \(process\.platform !== 'darwin'\) \{\s*titleBarDimmer = overlayDimmer/)
+  assert.match(main, /if \(process\.platform !== 'darwin' && activeTitleBar\(\) === 'compact'\) \{\s*titleBarDimmer = overlayDimmer/)
   const preload = fs.readFileSync(path.join(ROOT, 'electron', 'preload.js'), 'utf8')
   assert.match(preload, /setWindowDimmed:\s*\(dimmed, startedAt\) => ipcRenderer\.send\('window-dimmed', dimmed, startedAt\)/)
 })

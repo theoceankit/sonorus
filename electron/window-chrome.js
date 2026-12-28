@@ -1,6 +1,7 @@
 // The UI draws its own title bar: no system frame, the system's window buttons
 // over the page. Where they stand differs between systems and desktops, so the
-// page asks for it through env(titlebar-area-*).
+// page asks for it through env(titlebar-area-*). With Title bar set to System the
+// window keeps the system's frame above the page, and there is no strip to colour.
 //
 // The strip and the window behind the page take the title bar's colours of the
 // theme the window is in (nativeTheme.shouldUseDarkColors). Values of tokens.css,
@@ -12,14 +13,18 @@ const THEMES = {
 }
 const TITLEBAR_HEIGHT = 40
 
-function windowChrome(dark = false) {
+function windowChrome(dark = false, titleBar = 'compact') {
   const { bgSunken, textPrimary } = dark ? THEMES.dark : THEMES.light
+  if (titleBar === 'system') return { backgroundColor: bgSunken }
   return {
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: bgSunken, symbolColor: textPrimary, height: TITLEBAR_HEIGHT },
     backgroundColor: bgSunken,
   }
 }
+
+// Whose title bar the window has, by what settings.json holds. macOS has no such setting.
+const titleBarOf = (saved, platform) => (saved === 'system' && platform !== 'darwin' ? 'system' : 'compact')
 
 // What settings.json may hold as the theme; anything else follows the system.
 const THEME_SOURCES = ['system', 'light', 'dark']
@@ -133,4 +138,4 @@ function overlayDimmer(apply, { now = () => Date.now(), setTimer = setTimeout, c
   return { set, setTheme, stop }
 }
 
-module.exports = { windowChrome, themeSource, dimmedOverlay, cubicBezier, overlayDimmer, DIM, THEME_FADE, THEMES }
+module.exports = { windowChrome, themeSource, titleBarOf, dimmedOverlay, cubicBezier, overlayDimmer, DIM, THEME_FADE, THEMES }

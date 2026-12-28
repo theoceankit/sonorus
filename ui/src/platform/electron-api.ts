@@ -42,6 +42,8 @@ export type ElectronSettings = {
   recentTranscriptIds: number[]
   // 'system' follows the OS.
   theme: ThemeSource
+  // The title bar the window opens with at the next start; there is no choice on macOS.
+  titleBar: TitleBar
   // Closing the window keeps the app running in the tray (electron/tray.js).
   closeToTray: boolean
   // Every notification of the main process, the tray notice included.
@@ -89,6 +91,12 @@ export type MicApp = { id: string; name: string }
 
 export type ThemeSource = 'system' | 'light' | 'dark'
 
+// Compact: the app's own, with the window buttons in it. System: the system's, above the app's.
+export type TitleBar = 'compact' | 'system'
+
+// What came of a restart asked for: refused while a recording runs, or the user said no.
+export type RelaunchOutcome = 'restarting' | 'recording' | 'cancelled'
+
 // Where a capture permission is given: the microphone, or system audio (macOS).
 export type PrivacySettingsKind = 'microphone' | 'system-audio'
 
@@ -110,6 +118,11 @@ export type ElectronAPI = {
   getAppVersion: () => Promise<string>
   // Whether the system shows a tray to keep the app in when its window closes.
   getTrayAvailable: () => Promise<boolean>
+  // The title bar this window has, until the app restarts; null where there is no choice (macOS).
+  getTitleBar: () => Promise<TitleBar | null>
+  // Quits as from the tray, saving what waits, and starts the app again; asks first
+  // while a transcription runs.
+  relaunchApp: () => Promise<RelaunchOutcome>
   openFiles: () => Promise<string[]>
   getFilePath: (file: File) => string
   readSettings: () => Promise<ElectronSettings>

@@ -36,6 +36,8 @@ A backend started by hand for `npm run dev:ui` also needs `SONORUS_DEV_UI_ORIGIN
 
 Without a backend of your own, `VITE_SONORUS_FIXTURES=1 npm run dev:ui` runs the screens on fixtures ([Data → Fixtures](data.md#fixtures)).
 
+Restart in Settings ([Overview](overview.md#tray-and-quitting)) does not bring the window back under `npm run dev:ui`: the script stops Vite as Electron ends. Check it with `npm start`.
+
 Check every affected row and state, not only the edited element: a layout fix that holds one row in place can move its neighbours instead.
 
 ## When to restart a dev server

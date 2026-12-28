@@ -23,6 +23,7 @@ export const DEFAULT_SETTINGS: ElectronSettings = {
   recordingSystemDevice: null,
   recentTranscriptIds: [],
   theme: 'system',
+  titleBar: 'compact',
   closeToTray: true,
   notifications: true,
   notifyTranscriptions: true,
