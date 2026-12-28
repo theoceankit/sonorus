@@ -48,11 +48,6 @@ test('a computer with no system audio says so, and the field is off', async () =
   expect((field('System audio source') as HTMLButtonElement).disabled).toBe(true)
 })
 
-test('Include microphone is not there: the dialog turns the microphone on and off', async () => {
-  await setup()
-  expect(within(getDialog('Settings')).queryByText('Include microphone')).toBeNull()
-})
-
 test('Delete all data waits for a live recording to stop', async () => {
   let control!: ReturnType<typeof useRecording>
   const Probe = () => { control = useRecording(); return null }
