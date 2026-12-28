@@ -66,16 +66,17 @@ def format_recordings(rows: list[dict], *, total: int, offset: int, filtered: bo
 
 def format_speakers(rows: list[dict], unnamed: int) -> str:
     """rows: named speakers by name, each name, handle, recordings,
-    duration_sec (talk time) and last_seen; unnamed: voices without a name."""
+    duration_sec (talk time), last_seen and photo (whether there is one); unnamed: voices without a name."""
     if rows:
         lines = [f"{_plural(len(rows), 'speaker')} with a name:"]
         for row in rows:
             who = f"- {row['name']}" + (f" @{row['handle']}" if row["handle"] else "")
             if row["recordings"]:
-                lines.append(f"{who}: {_plural(row['recordings'], 'recording')}, {clock(row['duration_sec'])} talk time, "
-                             f"last {_day(row['last_seen'])}")
+                about = (f"{_plural(row['recordings'], 'recording')}, {clock(row['duration_sec'])} talk time, "
+                         f"last {_day(row['last_seen'])}")
             else:
-                lines.append(f"{who}: no recordings yet")
+                about = "no recordings yet"
+            lines.append(f"{who}: {about}" + (", has photo" if row.get("photo") else ""))
     else:
         lines = ["No speaker has a name yet. Name speakers in Sonorus to find recordings by them."]
     if unnamed == 1:

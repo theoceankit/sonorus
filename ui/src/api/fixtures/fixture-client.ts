@@ -71,6 +71,8 @@ export type FixtureClient = ApiClient & {
   // note_changed unless unheard, as while the socket is down. Returns the new version,
   // null for a deleted note.
   writeNoteElsewhere(transcriptId: number, content: NoteDocument | null, options?: { writer?: NoteWriter; unheard?: boolean }): number | null
+  // Changes a speaker as another would (an agent through MCP), with its speaker_changed.
+  changeSpeakerElsewhere(speakerId: string, change: Partial<Speaker>): void
   // The calendars as Electron or a background refresh leave them, with calendars_changed.
   setCalendars(calendars: Calendar[]): void
   // The cached events as a refresh leaves them, with calendars_changed.
@@ -232,6 +234,7 @@ export function createFixtureClient({
   }
   const appListeners = new Set<(event: AppEvent) => void>()
   const tellApp = (event: AppEvent) => appListeners.forEach(listener => listener(structuredClone(event)))
+  const speakerChanged = (id: string) => tellApp({ type: 'speaker_changed', speaker_id: id })
   // As PUT and DELETE of the backend: expected undefined is not checked, null is no note.
   const writeNote = (id: number, content: NoteDocument | null, expected: number | null | undefined, writer: NoteWriter, heard = true) => {
     transcript(id)
@@ -1113,10 +1116,16 @@ export function createFixtureClient({
       return answer(() => {
         const found = speaker(id)
         if (!found.name) throw new ApiError(400, 'Give the speaker a name first.', 'photo_needs_name')
-        return Object.assign(found, { photo: `${crypto.randomUUID().replaceAll('-', '')}.jpg`, photo_url: url })
+        Object.assign(found, { photo: `${crypto.randomUUID().replaceAll('-', '')}.jpg`, photo_url: url })
+        speakerChanged(id)
+        return found
       })
     },
-    removeSpeakerPhoto: id => answer(() => Object.assign(speaker(id), { photo: null, photo_url: null })),
+    removeSpeakerPhoto: id => answer(() => {
+      const found = Object.assign(speaker(id), { photo: null, photo_url: null })
+      speakerChanged(id)
+      return found
+    }),
     getRecordingAudioUrl: id => {
       if (!hasAudio(id) || !data.transcripts.some(t => t.id === id)) return null
       if (!audioUrls.has(id)) audioUrls.set(id, createTestAudioUrl(recordingSegments(id)))
@@ -1385,6 +1394,10 @@ export function createFixtureClient({
     writeNoteElsewhere: (id, content, { writer = AGENT_WRITER, unheard = false } = {}) => (
       writeNote(id, content, undefined, writer, !unheard)?.version ?? null
     ),
+    changeSpeakerElsewhere: (id, change) => {
+      Object.assign(speaker(id), change)
+      speakerChanged(id)
+    },
     setConnected: connected => {
       connectionListeners.forEach(listener => listener(connected))
       if (connected) tellApp({ type: 'connected' })

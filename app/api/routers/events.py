@@ -1,5 +1,5 @@
 """WS /ws/events: what changed in the app's data, whoever changed it, for the UI
-to follow (app/services/app_events.py). Today: note_changed."""
+to follow (app/services/app_events.py)."""
 import asyncio
 
 from fastapi import APIRouter, WebSocket

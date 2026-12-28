@@ -1081,6 +1081,26 @@ const refreshedOnReturn = ({ queryKey: [kind], state }: Query) => (
   kind !== queryKeys.connected[0] && !(kind === queryKeys.notes[0] && state.data !== undefined)
 )
 
+// Keeps the cache up with what others change (WS /ws/events) while the calling component
+// is mounted: the app's root calls it once. The window's own changes come back here too.
+export function useAppEventsSync() {
+  const api = useApi()
+  const queries = useQueryClient()
+  useEffect(() => {
+    let heard = false
+    return api.subscribeAppEvents(event => {
+      // Back after a break: what changed meanwhile was not heard. The first time
+      // everything has just been read.
+      const back = event.type === 'connected' && heard
+      if (event.type === 'connected') heard = true
+      if (!back && event.type !== 'speaker_changed') return
+      // Candidates, under the transcripts, name speakers too.
+      void refreshTranscriptsAndSpeakers(queries)
+      void queries.invalidateQueries({ queryKey: ['search'] })
+    })
+  }, [api, queries])
+}
+
 // Keeps the cache up with WS /ws/queue while the calling component is mounted:
 // the app's root calls it once. onEvent is for what a screen shows itself, such
 // as the toast of a failed job.

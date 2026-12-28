@@ -339,12 +339,15 @@ What changed in the app's data, whoever changed it, for the UI to follow ([AppEv
 { "type": "note_changed", "transcript_id": null, "job_id": "…", "version": 19, "writer": { "kind": "editor", "name": null } }   // a job's note
 { "type": "text_fragments", "owner": { "job_id": "…" }, "at": 3, "reset": false,
   "fragments": [ { "start": 81.2, "end": 109.6, "text": "…" } ] }   // Whisper's text as it comes
+{ "type": "speaker_changed", "speaker_id": "…" }
 { "type": "heartbeat" }   // every 10 s while nothing changes — ignore
 ```
 
 `text_fragments` carries the running job's text before alignment and speakers, a chunk of up to 30 s at a time, without the chunks the no-speech check drops: the fragments from index `at` of its text. With `reset` they are its whole text (on connect), or an empty list when the job ends, paused or not. A fragment at an index the window already has came with the whole text: skip it. No snapshot follows a text event.
 
 `note_changed` comes after every write and delete of a note, through any route, the writer's own included: a writer knows its own by the version it got back. `job_id` is the job the note was written to ([`GET /queue/jobs/{id}/note`](#get-queuejobsidnote)), `null` for one never written to a job; `transcript_id` is `null` while the job has no transcript. When the transcript is saved, or a recording without audio is kept, the note is announced with both and the version it had. Mentions rewritten after a speaker is merged or deleted change no version and send nothing. Closing the socket changes nothing.
+
+`speaker_changed` comes after a speaker's photo is set or removed, through these routes or by an agent.
 
 `calendars_changed` comes after every change of a calendar or of its events ([Calendars](#calendars)), the background refreshes of Electron included.
 

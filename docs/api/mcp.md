@@ -4,13 +4,13 @@ sidebar_position: 2
 
 # MCP server
 
-The backend serves an [MCP](https://modelcontextprotocol.io) endpoint for agents on the same computer, such as Claude Code: they read the user's recordings through it and write their notes. It is off until the user turns it on in Settings → Integrations ([Settings](../ui/electron/settings.md#integrations)).
+The backend serves an [MCP](https://modelcontextprotocol.io) endpoint for agents on the same computer, such as Claude Code: they read the user's recordings through it, write their notes and change speakers. It is off until the user turns it on in Settings → Integrations ([Settings](../ui/electron/settings.md#integrations)).
 
 | | |
 |---|---|
 | Address | `http://127.0.0.1:8000/mcp` |
 | Transport | Streamable HTTP, without sessions (`stateless_http`), answers as JSON (`json_response`): no SSE stream, no state between requests |
-| Code | `app/mcp/endpoint.py` (the endpoint, no MCP imports), `app/mcp/server.py` (the server), `app/mcp/tools.py` (what every tool shares: times, the limit, refusals), `app/mcp/read_tools.py` and `read_format.py` (recordings, speakers, transcripts, search), `app/mcp/note_tools.py` and `note_changes.py` (the note), mounted in `app/api/main.py` |
+| Code | `app/mcp/endpoint.py` (the endpoint, no MCP imports), `app/mcp/server.py` (the server), `app/mcp/tools.py` (what every tool shares: times, the limit, refusals), `app/mcp/read_tools.py` and `read_format.py` (recordings, speakers, transcripts, search), `app/mcp/note_tools.py` and `note_changes.py` (the note), `app/mcp/speaker_tools.py` (changes of a speaker), mounted in `app/api/main.py` |
 | Library | The official Python SDK, `mcp` (`MCPServer`) |
 
 The endpoint runs inside the backend, so it answers while Sonorus runs, also with its window closed to the tray, and not when Sonorus is quit. There is no process of its own.
@@ -72,6 +72,8 @@ Tools take and give recordings by `recording_id` (the transcript id), times in a
 | `append_note` | Adds Markdown at the end of the note, or makes it the note when there is none. |
 | `replace_note` | Replaces the whole note with Markdown, given the `version` `get_note` read (`0`: no note). |
 | `edit_note` | Replaces one place in the note: `old_text`, found exactly once in the Markdown `get_note` gives, becomes `new_text`. |
+| `set_speaker_photo` | Makes an image on this computer, given by `path`, the photo of a speaker; one already there only with `replace`. |
+| `remove_speaker_photo` | Removes the photo of a speaker. |
 
 A recording is given by `recording_id`, a speaker by `@handle` (with or without `@`, in any case); speaker ids never reach the agent. A time in a recording is taken as `mm:ss`, `h:mm:ss` or seconds (`parse_clock()`). No answer is longer than 24,000 characters (`MAX_CHARS`): Claude Code warns of a tool answer from 10,000 tokens and cuts it at 25,000, and a Russian transcript runs about 2.46 characters a token there (an English one 2.94), so the longest answer stays under the warning in both. The tools keep within it themselves; `fit()` cuts what is left at a line, saying how many lines it left out.
 
@@ -81,7 +83,7 @@ A refusal is one line, what happened and what to do, as an error result of the t
 
 `list_recordings` reads `list_all()` and `recording_speakers()` of [TranscriptStorageService](../services/TranscriptStorageService.md): the speakers of a recording are its effective speakers in the order they first speak, unassigned segments and recordings without speakers left out. Those with a name are written by handle; the others, voices with no name and labels of diarization that memory did not match, are counted as unknown speakers. A recording matches `speaker` when that speaker speaks in it, and the dates by the day of the recording's date (`created_at` of `list_all()`: when a live recording started, otherwise when its transcript was saved), which is local time. The handle and the dates are checked as [search](../services/SearchService.md) checks them, with the same messages, except an unknown handle, which points to `list_speakers`. With no match: `No recordings match: widen the dates or leave out the speaker.` A page that is not all of them says which ones it shows, `340 recordings, newest first; 51–100 shown:`, and ends with the `offset` of the next.
 
-`list_speakers` lists the speakers of `GET /speakers` that have a name, with the recordings they speak in, their talk time and the day they last spoke (`speaker_stats()`). One with no recordings yet says so. A speaker without a name has no handle and a label of its own in each recording, so they are only counted, in a closing line.
+`list_speakers` lists the speakers of `GET /speakers` that have a name, with the recordings they speak in, their talk time and the day they last spoke (`speaker_stats()`). One with no recordings yet says so, and one with a photo ends with `has photo`. A speaker without a name has no handle and a label of its own in each recording, so they are only counted, in a closing line.
 
 ### The transcript
 
@@ -144,6 +146,14 @@ A write never refuses Markdown: what the note does not have is made simpler, an 
 Each write reads the note, changes it and stores it with the version it read (`save_note`/`delete_note` with `expected`), as `writer` `{kind: "mcp", name}`, `name` being the client's own (`clientInfo`), when the request carries it. The backend announces it (`note_changed`) and an open editor merges it with what the user is typing ([Notes](../ui/electron/notes.md#changes-from-elsewhere)). A note saved by someone else between the read and the write is read again, up to 3 times (`ATTEMPTS`), then: `The note of recording 7 keeps changing while it is written: try again in a moment.` `replace_note` is not tried again: the version is the agent's.
 
 A write answers one line with the version it made: `Appended to the note of recording 7 (version 13).`, `Replaced …`, `Edited …`. A note that would read back the same is not written: `The note of recording 7 is unchanged (version 12).` A note left empty is deleted, as the editor does: `The note of recording 7 is now empty and was removed.`
+
+### Speakers
+
+These tools change what the user changes in the Speakers window, through the same service (`SpeakerChanges`, `app/services/speaker_changes.py`), which announces it (`speaker_changed`, [AppEvents](../services/AppEvents.md)), so an open window shows it at once. A speaker without a name has no handle and cannot be changed. An unknown handle: `No speaker has the handle @ivan: use the handle of a named speaker (list_speakers).`
+
+`set_speaker_photo` takes the absolute `path` of a file on this computer; there is no upload and no URL. `read_photo_file()` (`app/services/photo_file.py`) reads only a regular file of up to 20 MB, and refuses a network path of Windows (`\\server\…`) without looking it up, as that would be a network request. `square_photo()` opens it with Pillow as JPEG, PNG or WebP and nothing else, of up to 50 megapixels, checked before the picture is unpacked. It turns the picture as its EXIF says, cuts the square in its middle and stores it as a 256 px JPEG, what the UI makes of a picture the user picks. What is see-through becomes white; of the metadata only the colour profile is kept, so no place or camera. A refusal says what is wrong and nothing of what the file holds.
+
+A photo already there stays unless `replace` is true: `Anna Petrova @anna already has a photo: call set_speaker_photo with replace=true to replace it.` The replaced file is deleted. The answers: `Set the photo of Anna Petrova @anna.`, `Replaced …`, `Removed …`, and `… has no photo: nothing was removed.`
 
 ## Network
 

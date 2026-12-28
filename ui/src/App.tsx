@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useBackendConnected, useQueueEventsSync } from './api/queries'
+import { useAppEventsSync, useBackendConnected, useQueueEventsSync } from './api/queries'
 import type { QueueUpdate } from './api/types'
 import { toast } from './components/Toast/toast-store'
 import { EditorScreen, type RecordingRequest } from './screens/Editor/EditorScreen'
@@ -42,6 +42,7 @@ function Screens() {
     if (event.type === 'job_done') setJobDone({ jobId: event.job_id, transcriptId: event.transcript_id })
   }, [alignmentEvent, showToast])
   useQueueEventsSync(onQueueEvent)
+  useAppEventsSync()
   useBackendLostToast()
   useDefaultModelSync()
   useBeforeCloseBridge()

@@ -2763,6 +2763,26 @@
         "title": "SpeakerCandidate",
         "type": "object"
       },
+      "SpeakerChangedEvent": {
+        "description": "WS /ws/events: who a speaker is changed (their photo), by the user or an\nagent: the UI reads the speakers, and what names them, again.",
+        "properties": {
+          "speaker_id": {
+            "title": "Speaker Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "speaker_changed",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "speaker_id"
+        ],
+        "title": "SpeakerChangedEvent",
+        "type": "object"
+      },
       "SpeakerCreateRequest": {
         "description": "A speaker made by name, before any recording has them. handle: one set by\nhand (a leading @ and the case do not matter); left out or \"\", the one made\nfrom the name. color_index: the palette colour, else the least used one.",
         "properties": {

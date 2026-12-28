@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 
 from app.services.commit_service import CommitService
+from app.services.speaker_changes import SpeakerChanges
 from app.services.speaker_memory_service import (
     EmailNeedsName, EmailTaken, HandleNeedsName, HandleTaken, InvalidEmail, InvalidHandle, PhotoNeedsName,
     SpeakerMemoryService, PALETTE_SIZE,
@@ -293,7 +294,7 @@ async def set_speaker_photo(
         if len(data) > MAX_PHOTO_BYTES:
             raise HTTPException(status_code=413, detail="The photo is larger than 2 MB")
     try:
-        memory.set_photo(speaker_id, bytes(data), mime)
+        SpeakerChanges(memory, storage).set_photo(speaker_id, bytes(data), mime)
     except PhotoNeedsName:
         raise Refusal("photo_needs_name", "Give the speaker a name first.")
     except ValueError as e:
@@ -311,7 +312,7 @@ def remove_speaker_photo(
 ):
     stats = storage.speaker_stats()
     _require_speaker(speaker_id, memory, stats)
-    memory.remove_photo(speaker_id)
+    SpeakerChanges(memory, storage).remove_photo(speaker_id)
     return _speaker_response(speaker_id, memory, stats)
 
 

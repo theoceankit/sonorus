@@ -435,6 +435,13 @@ class RecordingEventRequest(BaseModel):
     start: str
 
 
+class SpeakerChangedEvent(BaseModel):
+    """WS /ws/events: who a speaker is changed (their photo), by the user or an
+    agent: the UI reads the speakers, and what names them, again."""
+    type: Literal["speaker_changed"]
+    speaker_id: str
+
+
 class CalendarsChangedEvent(BaseModel):
     """WS /ws/events: a calendar was added, renamed, refreshed, failed to
     refresh or removed: the UI reads GET /calendars again."""

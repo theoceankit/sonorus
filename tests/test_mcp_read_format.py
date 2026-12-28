@@ -116,13 +116,13 @@ def test_speakers_are_listed_by_handle_with_their_recordings_and_talk_time():
     rows = [
         {"name": "Anna Petrova", "handle": "anna", "recordings": 14, "duration_sec": 11560.4, "last_seen": "2026-11-20T10:00:00"},
         {"name": "Ivan", "handle": "ivan", "recordings": 1, "duration_sec": 75, "last_seen": "2026-11-02T09:00:00"},
-        {"name": "Nobody yet", "handle": "nobody", "recordings": 0, "duration_sec": 0, "last_seen": ""},
+        {"name": "Nobody yet", "handle": "nobody", "recordings": 0, "duration_sec": 0, "last_seen": "", "photo": True},
     ]
     assert format_speakers(rows, unnamed=12) == (
         "3 speakers with a name:\n"
         "- Anna Petrova @anna: 14 recordings, 3:12:40 talk time, last 2026-11-20\n"
         "- Ivan @ivan: 1 recording, 01:15 talk time, last 2026-11-02\n"
-        "- Nobody yet @nobody: no recordings yet\n"
+        "- Nobody yet @nobody: no recordings yet, has photo\n"
         "12 voices without a name are not listed: they have a label of their own in each recording "
         "(Unknown speaker N), and recordings cannot be filtered by them."
     )
