@@ -855,7 +855,12 @@ export function useUpdateSpeaker() {
   const queries = useQueryClient()
   return useMutation({
     mutationFn: ({ speakerId, update }: { speakerId: string; update: SpeakerUpdate }) => api.updateSpeaker(speakerId, update),
-    onSuccess: () => refreshTranscriptsAndSpeakers(queries),
+    // The answer shows at once: the refresh below may give way to one of
+    // useAppEventsSync(), and the card drops its edits when this is done.
+    onSuccess: saved => {
+      queries.setQueryData<Speaker[]>(queryKeys.speakers, speakers => speakers?.map(speaker => (speaker.id === saved.id ? saved : speaker)))
+      return refreshTranscriptsAndSpeakers(queries)
+    },
   })
 }
 

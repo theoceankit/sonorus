@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
-  categoryCounts, deleteBlockReason, deleteSpeakerPrompt, draftChanges, mergeSpeakerPrompt, draftDirty, duplicateNameIds, filterSpeakers, formatLastSeen,
-  speakerAfter, speakerDisplayName, speakerDraft, speakerUsage,
+  categoryCounts, deleteBlockReason, deleteSpeakerPrompt, draftChanges, mergeSpeakerPrompt, draftDirty, draftName, duplicateNameIds, filterSpeakers, formatLastSeen,
+  speakerAfter, speakerDisplayName, speakerDraft, speakerUsage, withEmail, withoutEmail,
 } from './speakers'
 import { emailProblem, normalizeEmail } from './emails'
 
@@ -143,12 +143,12 @@ describe('speaker drafts', () => {
 
   test('a fresh draft is the speaker as saved, with nothing to save', () => {
     const draft = speakerDraft(lena)
-    expect(draft).toEqual({ id: 'lena', name: 'Lena Kovacs', handle: null, emails: null, email: '' })
+    expect(draft).toEqual({ id: 'lena', name: null, handle: null, added: [], removed: [], email: '' })
     expect(draftChanges(draft, lena)).toBeNull()
   })
 
   test('a speaker without a name starts with an empty one', () => {
-    expect(speakerDraft({ id: 'x', name: null, handle: null, handle_manual: false, emails: [] }).name).toBe('')
+    expect(draftName(speakerDraft({ id: 'x' }), { name: null })).toBe('')
   })
 
   test('the changes are what differs, the name trimmed', () => {
@@ -189,16 +189,43 @@ describe('speaker drafts', () => {
   })
 
   test('the emails go whole, with one typed and not added yet', () => {
-    expect(draftChanges({ ...speakerDraft(lena), emails: ['lena@example.com', 'l@k.io'] }, lena)).toEqual({ emails: ['lena@example.com', 'l@k.io'] })
+    expect(draftChanges(withEmail(speakerDraft(lena), 'l@k.io'), lena)).toEqual({ emails: ['l@k.io', 'lena@example.com'] })
     expect(draftChanges({ ...speakerDraft(lena), email: ' L@K.io ' }, lena)).toEqual({ emails: ['l@k.io', 'lena@example.com'] })
-    expect(draftChanges({ ...speakerDraft(lena), emails: [] }, lena)).toEqual({ emails: [] })
+    expect(draftChanges(withoutEmail(speakerDraft(lena), 'lena@example.com'), lena)).toEqual({ emails: [] })
     expect(draftDirty({ ...speakerDraft(lena), email: 'l' }, lena)).toBe(true)
   })
 
   test('the same emails as saved, in another order or case, are nothing to save', () => {
-    const draft = { ...speakerDraft(lena), emails: [], email: 'LENA@example.com' }
+    const draft = { ...withoutEmail(speakerDraft(lena), 'lena@example.com'), email: 'LENA@example.com' }
     expect(draftChanges(draft, lena)).toBeNull()
     expect(draftDirty(draft, lena)).toBe(false)
+  })
+})
+
+// An agent may change the speaker while the card is open: saved is then not what it was
+// when the draft was made.
+describe('a draft of a speaker who changed meanwhile', () => {
+  const lena = { id: 'lena', name: 'Lena Kovacs', handle: 'lena.kovacs', handle_manual: false, emails: ['lena@example.com'] }
+  const changed = { ...lena, name: 'Elena Kovacs', handle: 'elena.kovacs', emails: ['agent@example.com', 'lena@example.com'] }
+
+  test('what was not edited follows, with nothing to save', () => {
+    expect(draftDirty(speakerDraft(lena), changed)).toBe(false)
+  })
+
+  test('an edit of one field sends that field alone', () => {
+    expect(draftChanges({ ...speakerDraft(lena), handle: 'lk' }, changed)).toEqual({ handle: 'lk' })
+    expect(draftChanges({ ...speakerDraft(lena), name: 'Lena K' }, changed)).toEqual({ name: 'Lena K' })
+  })
+
+  test('emails added and removed are so in the list as it is now', () => {
+    expect(draftChanges(withEmail(speakerDraft(lena), 'l@k.io'), changed)).toEqual({ emails: ['agent@example.com', 'l@k.io', 'lena@example.com'] })
+    expect(draftChanges(withoutEmail(speakerDraft(lena), 'lena@example.com'), changed)).toEqual({ emails: ['agent@example.com'] })
+    expect(draftDirty(withEmail(speakerDraft(lena), 'agent@example.com'), changed)).toBe(false)
+  })
+
+  test('an email added and removed again is no edit', () => {
+    expect(draftDirty(withoutEmail(withEmail(speakerDraft(lena), 'l@k.io'), 'l@k.io'), lena)).toBe(false)
+    expect(draftDirty(withEmail(withoutEmail(speakerDraft(lena), 'lena@example.com'), 'lena@example.com'), lena)).toBe(false)
   })
 })
 

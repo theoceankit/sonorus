@@ -24,7 +24,7 @@ import { speakerColor, type SpeakerColor } from '../../styles/speaker-colors'
 import { hasSpeakerNamed } from '../Editor/new-speaker'
 import { EMAIL_RULE, emailProblem, normalizeEmail } from './emails'
 import { handleProblem, typedHandle } from './handles'
-import { formatLastSeen, speakerUsage, type SpeakerDraft } from './speakers'
+import { draftName, formatLastSeen, listedEmails, speakerUsage, withEmail, withoutEmail, type SpeakerDraft } from './speakers'
 import styles from './SpeakersDialog.module.css'
 
 const NAME_MAX_LENGTH = 128
@@ -72,7 +72,8 @@ function NameField({ speaker, others, draft, dirty, saving, saveError, onDraftCh
   }
 
   const saved = speaker.name ?? ''
-  const trimmed = draft.name.trim()
+  const typed = draftName(draft, speaker)
+  const trimmed = typed.trim()
   const repeated = trimmed && trimmed !== saved && hasSpeakerNamed(others, trimmed) ? `Another speaker is also named "${trimmed}".` : undefined
   const sameAlready = !repeated && speaker.name && hasSpeakerNamed(others, speaker.name) ? `Another speaker is also named "${speaker.name}".` : undefined
 
@@ -82,11 +83,11 @@ function NameField({ speaker, others, draft, dirty, saving, saveError, onDraftCh
       label="Name"
       placeholder="Add a name"
       maxLength={NAME_MAX_LENGTH}
-      value={draft.name}
+      value={typed}
       readOnly={saving}
       helper={repeated ?? sameAlready}
       error={saveError}
-      onChange={event => onDraftChange({ ...draft, name: event.target.value })}
+      onChange={event => onDraftChange({ ...draft, name: event.target.value === saved ? null : event.target.value })}
       onKeyDown={event => {
         if (event.key === 'Enter') {
           event.preventDefault()
@@ -103,7 +104,7 @@ type HandleFieldProps = Pick<SpeakerCardProps, 'speaker' | 'others' | 'draft' | 
 // handle it will bring, unless the handle was set by hand and stays. Emptied, the
 // field shows the handle made from the name, which Save brings back.
 function HandleField({ speaker, others, draft, saving, handleError, onDraftChange, onSave }: HandleFieldProps) {
-  const name = draft.name.trim()
+  const name = draftName(draft, speaker).trim()
   const named = Boolean(name || speaker.name)
   const renamed = name !== '' && name !== (speaker.name ?? '')
   const follows = !speaker.handle_manual && draft.handle === null && renamed
@@ -142,8 +143,8 @@ type EmailFieldProps = Pick<SpeakerCardProps, 'speaker' | 'others' | 'draft' | '
 // An address of another speaker is said at once, one that is not an address on Enter.
 function EmailField({ speaker, others, draft, saving, emailError, onDraftChange, onSave }: EmailFieldProps) {
   const [tried, setTried] = useState(false)
-  const named = Boolean(draft.name.trim() || speaker.name)
-  const emails = draft.emails ?? speaker.emails
+  const named = Boolean(draft.name?.trim() || speaker.name)
+  const emails = listedEmails(draft, speaker)
   const typed = normalizeEmail(draft.email)
   const problem = typed ? emailProblem(typed, others) : undefined
   const shown = problem && (tried || problem !== EMAIL_RULE) ? problem : undefined
@@ -168,7 +169,7 @@ function EmailField({ speaker, others, draft, saving, emailError, onDraftChange,
           if (!typed) return onSave()
           setTried(true)
           if (problem) return
-          onDraftChange({ ...draft, emails: emails.includes(typed) ? emails : [...emails, typed].sort(), email: '' })
+          onDraftChange({ ...withEmail(draft, typed), email: '' })
         }}
       />
       {emails.length > 0 && (
@@ -182,7 +183,7 @@ function EmailField({ speaker, others, draft, saving, emailError, onDraftChange,
                   size="xs"
                   label={`Remove ${email}`}
                   disabled={saving}
-                  onClick={() => onDraftChange({ ...draft, emails: emails.filter(other => other !== email) })}
+                  onClick={() => onDraftChange(withoutEmail(draft, email))}
                 />
               </Inline>
             </li>
