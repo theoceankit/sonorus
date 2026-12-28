@@ -9,7 +9,7 @@
     "dev:ui": "node scripts/dev-ui.js",
     "build:ui": "npm --prefix ui run build",
     "gen:api": ".venv/bin/python scripts/export_openapi.py && npm --prefix ui/tools/openapi-types run generate",
-    "test:e2e": "node --test --test-concurrency=1 \"tests/e2e/*.test.js\"",
+    "test:e2e": "node scripts/run-e2e.js",
     "bundle-backend": "node scripts/bundle-backend.js",
     "build:capture": "node scripts/build-capture-mac.js",
     "build:mac": "npm run build:capture && npm run build:ui && node scripts/bundle-backend.js && node scripts/collect-licenses.js && electron-builder --mac",

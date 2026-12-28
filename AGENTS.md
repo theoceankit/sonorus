@@ -67,6 +67,7 @@ node --test 'tests/build/*.test.js'             # lock files, installer size, no
 npm --prefix ui test                            # UI units (Vitest, Testing Library)
 npm --prefix ui run typecheck
 npm run test:e2e                                # built app end to end on seeded data (needs ui/dist, port 8000 free)
+                                                #   on Linux on a virtual display (needs mutter); SONORUS_E2E_WINDOW=1 shows the windows
 SONORUS_QUALITY=1 .venv/bin/python -m pytest tests/quality -v -s   # real models on AMI clips, opt-in
 ```
 
