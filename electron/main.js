@@ -19,7 +19,8 @@ const { createNotifier, notificationRefusal, rememberNotificationRefusal } = req
 const { createJobNotices, windowAway } = require('./job-notices')
 const { uiEntry } = require('./ui-entry')
 const { fromPage, guardIpc } = require('./ipc-sender')
-const { windowChrome, themeSource, overlayDimmer } = require('./window-chrome')
+const { confirmRelaunch, relaunchOptions } = require('./relaunch')
+const { windowChrome, themeSource, titleBarOf, overlayDimmer } = require('./window-chrome')
 const { configureLog, log, rotateLog } = require('./log')
 const { createCalendars, MAX_FEED_BYTES } = require('./calendars')
 const { createStartup } = require('./startup')
@@ -64,6 +65,12 @@ if (process.platform === 'darwin') {
 
 let mainWin = null
 let titleBarDimmer = null
+// The title bar of the window (electron/window-chrome.js), read with the first window and
+// kept until the app quits: an open window cannot change its frame, and one opened again
+// from the tray looks as before.
+const TITLE_BAR_CHOICE = process.platform !== 'darwin'
+let titleBar = null
+const activeTitleBar = () => (titleBar ??= titleBarOf(savedSettings().titleBar, process.platform))
 let tray = null
 let trayFile = null
 // Windows: the colour of the taskbar (electron/taskbar-theme.js), and the window that is
@@ -75,6 +82,8 @@ let hasTray = Promise.resolve(false)
 // Set once the app may quit: the question was asked, or there was nothing to ask.
 let quitConfirmed = false
 let quitAsked = false
+// Set once Restart in Settings is on its way: the app starts again as it ends.
+let relaunching = false
 // Set once the first window is made: before that, nothing opens one.
 let started = false
 // The backend's queue events, heard here for the notifications of a call.
@@ -146,7 +155,7 @@ function createWindow() {
     minHeight: 600,
     backgroundColor: '#FFFFFF',
     icon: path.join(__dirname, 'assets', 'icon.png'),
-    ...windowChrome(nativeTheme.shouldUseDarkColors),
+    ...windowChrome(nativeTheme.shouldUseDarkColors, activeTitleBar()),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -156,9 +165,9 @@ function createWindow() {
     },
   })
 
-  // macOS draws its own window buttons, with no strip to colour.
+  // macOS and the system's title bar draw their own window buttons, with no strip to colour.
   const win = mainWin
-  if (process.platform !== 'darwin') {
+  if (process.platform !== 'darwin' && activeTitleBar() === 'compact') {
     titleBarDimmer = overlayDimmer(overlay => { if (!win.isDestroyed()) win.setTitleBarOverlay(overlay) }, {
       dark: nativeTheme.shouldUseDarkColors,
     })
@@ -223,6 +232,7 @@ const DEFAULT_SETTINGS = {
   recordingSystemDevice: null,
   recentTranscriptIds: [],
   theme: 'system',
+  titleBar: 'compact',
   closeToTray: true,
   notifications: true,
   notifyTranscriptions: true,
@@ -303,6 +313,10 @@ ipc.handle('get-notification-refusal', () => notificationRefusal(getAppStatePath
 
 ipc.handle('get-platform', () => process.platform)
 ipc.handle('get-tray-available', () => hasTray)
+// The title bar the window has, which the saved one replaces after a restart; null where
+// there is no choice.
+ipc.handle('get-title-bar', () => (TITLE_BAR_CHOICE ? activeTitleBar() : null))
+ipc.handle('relaunch-app', () => requestRelaunch())
 ipc.handle('get-app-version', () => app.getVersion())
 
 ipc.handle('write-clipboard', async (_e, text) => { await clipboard.writeText(text) })
@@ -597,6 +611,22 @@ function quitNow() {
   app.quit()
 }
 
+// A question of the main process over the window, or alone without one → the button pressed.
+async function askInWindow(question) {
+  const options = {
+    type: 'question',
+    message: question.message,
+    detail: question.detail,
+    buttons: question.buttons,
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true,
+  }
+  const parent = mainWin && !mainWin.isDestroyed() ? mainWin : null
+  const { response } = parent ? await dialog.showMessageBox(parent, options) : await dialog.showMessageBox(options)
+  return response
+}
+
 // Every way to quit comes here: the tray menu, Cmd+Q, the close button without a tray
 // or with the setting off. A recording or a transcription is asked about first.
 async function requestQuit() {
@@ -606,25 +636,29 @@ async function requestQuit() {
     const go = await confirmQuit({
       queue: () => backendRequest('GET', '/queue'),
       stopRecording: () => backendRequest('POST', '/audio/recording/stop'),
-      ask: async question => {
-        const options = {
-          type: 'question',
-          message: question.message,
-          detail: question.detail,
-          buttons: question.buttons,
-          defaultId: 0,
-          cancelId: 1,
-          noLink: true,
-        }
-        const parent = mainWin && !mainWin.isDestroyed() ? mainWin : null
-        const { response } = parent ? await dialog.showMessageBox(parent, options) : await dialog.showMessageBox(options)
-        return response
-      },
+      ask: askInWindow,
       sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
     })
     if (!go) return
     await finishWindow(mainWin)
     quitNow()
+  } finally {
+    quitAsked = false
+  }
+}
+
+// Restart in Settings (electron/relaunch.js) → what came of it. The page saves what waits,
+// and the app ends as when it quits.
+async function requestRelaunch() {
+  if (quitConfirmed || quitAsked) return 'cancelled'
+  quitAsked = true
+  try {
+    const outcome = await confirmRelaunch({ queue: () => backendRequest('GET', '/queue'), ask: askInWindow })
+    if (outcome !== 'restarting') return outcome
+    await finishWindow(mainWin)
+    relaunching = true
+    quitNow()
+    return outcome
   } finally {
     quitAsked = false
   }
@@ -651,7 +685,11 @@ app.on('will-quit', event => {
   backendStopped = true
   stopBackend()
     .catch(err => log(`[backend] stop on quit failed: ${err.message}`))
-    .finally(() => setImmediate(() => app.quit()))
+    .finally(() => {
+      // Only now: the new app finds the port free.
+      if (relaunching) app.relaunch(relaunchOptions({ env: process.env, argv: process.argv }))
+      setImmediate(() => app.quit())
+    })
 })
 // Closing the window does not quit by itself: its close handler decides.
 app.on('window-all-closed', () => {})

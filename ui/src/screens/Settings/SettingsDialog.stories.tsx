@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { QUEUE_JOB, queueSnapshot } from '../../api/fixtures/data'
 import type { GpuStatus } from '../../api/types'
 import { Button } from '../../components/Button/Button'
+import { RecordingProvider } from '../../recording/RecordingProvider'
 import { SettingsDialog, type SettingsDialogProps } from './SettingsDialog'
 import { SettingsProvider, useSettingsDialog } from './SettingsProvider'
 import type { SettingsSection } from './sections'
@@ -168,5 +169,20 @@ export const DataLive: Story = {
 }
 
 export const Appearance: Story = { args: { section: 'appearance' }, decorators: [withSettings({ scale: 125 })] }
+
+// System was picked, and the window still has the title bar it opened with.
+export const AppearanceRestartNeeded: Story = { args: { section: 'appearance' }, decorators: [withSettings({ titleBar: 'system' })] }
+
+export const AppearanceRestartWhileRecording: Story = {
+  args: { section: 'appearance' },
+  decorators: [
+    Story => (
+      <RecordingProvider initial={{ phase: 'live', title: '7 Nov 18:30 Meeting', startedAt: Date.now() - 754_000, jobId: null, live: null }}>
+        <Story />
+      </RecordingProvider>
+    ),
+    withSettings({ titleBar: 'system' }),
+  ],
+}
 
 export const AppearanceWeekFromSaturday: Story = { args: { section: 'appearance' }, decorators: [withSettings({ firstDayOfWeek: 'saturday' })] }
