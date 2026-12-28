@@ -8,6 +8,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 
 from app.mcp.note_tools import register_note_tools
 from app.mcp.read_tools import register_read_tools
+from app.mcp.recording_tools import register_recording_tools
 from app.mcp.speaker_tools import register_speaker_tools
 from app.services.search_service import SearchService
 from app.services.speaker_memory_service import SpeakerMemoryService
@@ -37,6 +38,7 @@ def build_server(storage: Callable[[], TranscriptStorageService],
     search = search or (lambda: SearchService(storage(), memory()))
     register_read_tools(server, storage, memory, search)
     register_note_tools(server, storage, memory)
+    register_recording_tools(server, storage)
     register_speaker_tools(server, storage, memory, search)
     return server
 

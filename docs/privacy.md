@@ -93,10 +93,10 @@ own settings; Replace in Settings → Integrations makes a new one and disconnec
 
 An agent connected to it reads your recordings, transcripts and notes, and the names and email
 addresses of the speakers you named, and may send what it reads to its own provider, such as the
-company that runs its language model, under that provider's terms. It can also write the notes of
-your recordings and change the name, handle, email addresses and photo of a speaker; for a photo
-Sonorus reads the image file the agent names. It changes nothing else. Turn the server off to stop
-every agent from reading and writing.
+company that runs its language model, under that provider's terms. It can also write the notes and
+titles of your recordings and change the name, handle, email addresses and photo of a speaker; for a
+photo Sonorus reads the image file the agent names. It changes nothing else. Turn the server off to
+stop every agent from reading and writing.
 
 ## Electron app
 

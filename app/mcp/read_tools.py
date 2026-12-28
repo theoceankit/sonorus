@@ -36,7 +36,7 @@ def _answer(text: str, error: bool = False) -> CallToolResult:
     return CallToolResult(content=[TextContent(type="text", text=text)], is_error=error)
 
 
-def _not_found(recording_id: int) -> Refused:
+def recording_not_found(recording_id: int) -> Refused:
     return Refused(f"Recording {recording_id} not found: use list_recordings to see recording_ids.")
 
 
@@ -108,7 +108,7 @@ def speakers(storage, memory) -> str:
 def transcript(storage, memory, recording_id: int, start=None, end=None) -> str:
     meta = storage.recording_meta(recording_id)
     if meta is None:
-        raise _not_found(recording_id)
+        raise recording_not_found(recording_id)
     low = parse_clock(start) if start not in (None, "") else None
     high = parse_clock(end) if end not in (None, "") else None
     loaded = storage.load(recording_id, with_embeddings=False)
@@ -131,7 +131,7 @@ def found(storage, memory, search, query, speaker=None, date_from=None, date_to=
     except (SearchQueryError, SearchRefused) as refusal:
         raise Refused(str(refusal))
     except RecordingNotFound:
-        raise _not_found(recording_id)
+        raise recording_not_found(recording_id)
     labels = {}
     for recording in result["recordings"]:
         if any(hit["kind"] == "segment" and hit["speaker_id"] and not hit["speaker_name"] for hit in recording["hits"]):

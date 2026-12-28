@@ -93,7 +93,7 @@ The WebSocket is also how the app knows the backend is there. `useBackendConnect
 
 - While it is down, `App` shows a toast that stays. What is on the screen stays too, and an action fails with its own toast.
 - When it is back, every query but the notes already loaded is refreshed, as a job may have finished unheard. That also clears the error of a first load, with no click on Retry. A loaded note is not loaded again over it: the cache has what was typed while the backend was away, and the backend does not. The note saver reads it and merges instead, when `WS /ws/events` says connected again ([Notes](notes.md#changes-from-elsewhere)).
-- `useAppEventsSync()`, called once by `App`, follows `WS /ws/events`: after `speaker_changed` the speakers, the recordings (their candidates name speakers) and an open search are read again, and so they are when that socket is back after a break. The window's own changes come back the same way.
+- `useAppEventsSync()`, called once by `App`, follows `WS /ws/events`: after `speaker_changed` the speakers, the recordings (their candidates name speakers) and an open search are read again, and so they are after `transcript_renamed`, unless the list has that title already (the window's own rename), and when that socket is back after a break. The window's own changes of a speaker come back the same way.
 - A load of audio that failed is tried again from the same position (`Playback.reload()`). While the backend is down the player does not call the file missing.
 
 Reading a query, screens show an error only when there is no data: a refresh that fails leaves what was loaded.

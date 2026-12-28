@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.services.speaker_changes import NAME_MAX_LENGTH
+from app.services.transcript_storage_service import TITLE_MAX_LENGTH
 
 
 class ResponseModel(BaseModel):
@@ -194,7 +195,7 @@ class FolderCreateRequest(FolderRenameRequest):
 
 
 class TranscriptUpdateRequest(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=TITLE_MAX_LENGTH)
 
     @field_validator('title', mode='before')
     @classmethod
@@ -442,6 +443,13 @@ class SpeakerChangedEvent(BaseModel):
     photo), by the user or an agent: the UI reads the speakers, and what names them, again."""
     type: Literal["speaker_changed"]
     speaker_id: str
+
+
+class TranscriptRenamedEvent(BaseModel):
+    """WS /ws/events: a recording has a new title, given by the user or an agent."""
+    type: Literal["transcript_renamed"]
+    transcript_id: int
+    title: str
 
 
 class CalendarsChangedEvent(BaseModel):
@@ -713,7 +721,7 @@ class TranscribeAgainManyRequest(TranscribeAgainRequest):
 class JobUpdateRequest(BaseModel):
     """PATCH /queue/jobs/{id}: only the fields sent are changed; language
     null or "auto" = auto-detect."""
-    title: str | None = Field(default=None, min_length=1, max_length=200)
+    title: str | None = Field(default=None, min_length=1, max_length=TITLE_MAX_LENGTH)
     whisper_model: str | None = Field(default=None, min_length=1)
     language: str | None = None
     diarize: bool | None = None

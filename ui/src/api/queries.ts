@@ -1098,8 +1098,12 @@ export function useAppEventsSync() {
       // everything has just been read.
       const back = event.type === 'connected' && heard
       if (event.type === 'connected') heard = true
-      if (!back && event.type !== 'speaker_changed') return
-      // Candidates, under the transcripts, name speakers too.
+      if (!back && event.type !== 'speaker_changed' && event.type !== 'transcript_renamed') return
+      // The window's own rename, shown before the backend answered.
+      if (event.type === 'transcript_renamed'
+        && queries.getQueryData<TranscriptListItem[]>(queryKeys.transcripts)?.find(item => item.id === event.transcript_id)?.title === event.title) return
+      // Both, for either: a speaker's card lists recordings by title, and
+      // candidates, under the transcripts, name speakers.
       void refreshTranscriptsAndSpeakers(queries)
       void queries.invalidateQueries({ queryKey: ['search'] })
     })

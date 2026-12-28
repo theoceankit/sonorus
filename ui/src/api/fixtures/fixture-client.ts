@@ -73,6 +73,8 @@ export type FixtureClient = ApiClient & {
   writeNoteElsewhere(transcriptId: number, content: NoteDocument | null, options?: { writer?: NoteWriter; unheard?: boolean }): number | null
   // Changes a speaker as another would (an agent through MCP), with its speaker_changed.
   changeSpeakerElsewhere(speakerId: string, change: Partial<Speaker>): void
+  // Renames a recording as another would, with its transcript_renamed.
+  renameElsewhere(transcriptId: number, title: string): void
   // The calendars as Electron or a background refresh leave them, with calendars_changed.
   setCalendars(calendars: Calendar[]): void
   // The cached events as a refresh leaves them, with calendars_changed.
@@ -234,6 +236,12 @@ export function createFixtureClient({
   }
   const appListeners = new Set<(event: AppEvent) => void>()
   const tellApp = (event: AppEvent) => appListeners.forEach(listener => listener(structuredClone(event)))
+  const renameTranscript = (id: number, title: string) => {
+    transcript(id).title = title
+    const item = listItem(id)
+    if (item) item.title = title
+    tellApp({ type: 'transcript_renamed', transcript_id: id, title })
+  }
   const speakerChanged = (id: string) => tellApp({ type: 'speaker_changed', speaker_id: id })
   // As PUT and DELETE of the backend: expected undefined is not checked, null is no note.
   const writeNote = (id: number, content: NoteDocument | null, expected: number | null | undefined, writer: NoteWriter, heard = true) => {
@@ -861,11 +869,7 @@ export function createFixtureClient({
       return structuredClone(event)
     }),
     unlinkEvent: id => answer(() => { setEvent(id, null) }),
-    updateTranscriptTitle: (id, title) => answer(() => {
-      transcript(id).title = title
-      const item = listItem(id)
-      if (item) item.title = title
-    }),
+    updateTranscriptTitle: (id, title) => answer(() => renameTranscript(id, title)),
     markTranscriptOpened: id => answer(() => {
       transcript(id)
       const item = listItem(id)
@@ -1399,6 +1403,7 @@ export function createFixtureClient({
       Object.assign(speaker(id), change)
       speakerChanged(id)
     },
+    renameElsewhere: renameTranscript,
     setConnected: connected => {
       connectionListeners.forEach(listener => listener(connected))
       if (connected) tellApp({ type: 'connected' })

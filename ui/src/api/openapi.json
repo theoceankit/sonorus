@@ -3469,6 +3469,31 @@
         "title": "TranscriptListItem",
         "type": "object"
       },
+      "TranscriptRenamedEvent": {
+        "description": "WS /ws/events: a recording has a new title, given by the user or an agent.",
+        "properties": {
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "transcript_id": {
+            "title": "Transcript Id",
+            "type": "integer"
+          },
+          "type": {
+            "const": "transcript_renamed",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "transcript_id",
+          "title"
+        ],
+        "title": "TranscriptRenamedEvent",
+        "type": "object"
+      },
       "TranscriptResponse": {
         "properties": {
           "audio_path": {

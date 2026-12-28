@@ -830,6 +830,20 @@ def test_update_title_missing_id_returns_false(tmp_path):
     assert svc.update_title(999, "Ghost") is False
 
 
+def test_update_title_announces_a_title_that_changed(tmp_path):
+    from app.services.app_events import AppEvents
+    events, seen = AppEvents(), []
+    events.subscribe(seen.append)
+    svc = TranscriptStorageService(db_path=str(tmp_path / "events.db"), events=events)
+    db_id = svc.save(make_transcript(audio_path="files/a.wav"))
+
+    svc.update_title(db_id, "Weekly sync")
+    svc.update_title(db_id, "Weekly sync")
+    svc.update_title(999, "Ghost")
+
+    assert seen == [{"type": "transcript_renamed", "transcript_id": db_id, "title": "Weekly sync"}]
+
+
 # ---------------------------------------------------------------------------
 # audio_file(db_id)
 # ---------------------------------------------------------------------------

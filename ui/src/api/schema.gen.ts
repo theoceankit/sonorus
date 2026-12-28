@@ -3014,6 +3014,21 @@ export interface components {
             /** Title */
             title: string;
         };
+        /**
+         * TranscriptRenamedEvent
+         * @description WS /ws/events: a recording has a new title, given by the user or an agent.
+         */
+        TranscriptRenamedEvent: {
+            /** Title */
+            title: string;
+            /** Transcript Id */
+            transcript_id: number;
+            /**
+             * Type
+             * @constant
+             */
+            type: "transcript_renamed";
+        };
         /** TranscriptResponse */
         TranscriptResponse: {
             /** Audio Path */

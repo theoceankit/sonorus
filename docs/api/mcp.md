@@ -72,6 +72,7 @@ Tools take and give recordings by `recording_id` (the transcript id), times in a
 | `append_note` | Adds Markdown at the end of the note, or makes it the note when there is none. |
 | `replace_note` | Replaces the whole note with Markdown, given the `version` `get_note` read (`0`: no note). |
 | `edit_note` | Replaces one place in the note: `old_text`, found exactly once in the Markdown `get_note` gives, becomes `new_text`. |
+| `rename_recording` | Gives a recording another title. |
 | `edit_speaker` | Changes the `name`, the `handle` or the emails (`add_email`, `remove_email`) of a speaker. |
 | `set_speaker_photo` | Makes an image on this computer, given by `path`, the photo of a speaker; one already there only with `replace`. |
 | `remove_speaker_photo` | Removes the photo of a speaker. |
@@ -147,6 +148,10 @@ A write never refuses Markdown: what the note does not have is made simpler, an 
 Each write reads the note, changes it and stores it with the version it read (`save_note`/`delete_note` with `expected`), as `writer` `{kind: "mcp", name}`, `name` being the client's own (`clientInfo`), when the request carries it. The backend announces it (`note_changed`) and an open editor merges it with what the user is typing ([Notes](../ui/electron/notes.md#changes-from-elsewhere)). A note saved by someone else between the read and the write is read again, up to 3 times (`ATTEMPTS`), then: `The note of recording 7 keeps changing while it is written: try again in a moment.` `replace_note` is not tried again: the version is the agent's.
 
 A write answers one line with the version it made: `Appended to the note of recording 7 (version 13).`, `Replaced …`, `Edited …`. A note that would read back the same is not written: `The note of recording 7 is unchanged (version 12).` A note left empty is deleted, as the editor does: `The note of recording 7 is now empty and was removed.`
+
+### The title
+
+`rename_recording` takes a `recording_id` and a `title`, and writes it as the app does (`TranscriptStorageService.update_title()`), so search finds the recording by it and an open window shows it at once (`transcript_renamed`, [AppEvents](../services/AppEvents.md)). The title is one line: spaces around it go, line breaks become spaces. An empty one, or one longer than 200 characters, is refused and never cut. It replaces a title the user wrote too, as the app does not keep who wrote a title, so the answer has the old one: `Renamed recording 12 from "standup" to "Budget review".` The title it has already is not written again: `Recording 12 is already called "Budget review".` While the user edits the title in the window, what they typed stays and wins when saved.
 
 ### Speakers
 

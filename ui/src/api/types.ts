@@ -22,7 +22,7 @@ export type HighlightAdded = Schemas['HighlightAdded']
 // WS /ws/events.
 export type NoteChangedEvent = Schemas['NoteChangedEvent']
 export type CalendarsChangedEvent = Schemas['CalendarsChangedEvent']
-export type AppEvent = Schemas['EventsConnectedEvent'] | NoteChangedEvent | Schemas['SpeakerChangedEvent'] | CalendarsChangedEvent
+export type AppEvent = Schemas['EventsConnectedEvent'] | NoteChangedEvent | Schemas['SpeakerChangedEvent'] | Schemas['TranscriptRenamedEvent'] | CalendarsChangedEvent
 // A calendar the user added; its address stays in Electron. name '' until the feed
 // gives one or the user names it.
 export type Calendar = Schemas['CalendarResponse']

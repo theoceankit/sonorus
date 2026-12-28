@@ -196,7 +196,7 @@ TranscriptStorageService().set_segments_speaker(42, [(12.4, 17.8), (17.8, 20.1)]
 
 ### `update_title(db_id, title) → bool`
 
-Sets `transcriptions.title` and indexes it for search. Returns `False` if no transcript has that id. Feeds `PATCH /transcripts/{id}`.
+Sets `transcriptions.title` and indexes it for search, then publishes `transcript_renamed` if the title changed ([AppEvents](AppEvents.md)). Returns `False` if no transcript has that id. Feeds `PATCH /transcripts/{id}` and the MCP tool `rename_recording`. Its callers check the title: trimmed, 1 to `TITLE_MAX_LENGTH` (200) characters.
 
 ---
 

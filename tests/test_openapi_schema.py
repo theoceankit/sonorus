@@ -31,7 +31,7 @@ def test_the_schema_describes_the_queue_events():
 
 def test_the_schema_describes_the_app_events():
     schemas = build_schema()["components"]["schemas"]
-    for name in ("NoteChangedEvent", "SpeakerChangedEvent", "EventsConnectedEvent"):
+    for name in ("NoteChangedEvent", "SpeakerChangedEvent", "TranscriptRenamedEvent", "EventsConnectedEvent"):
         assert "type" in schemas[name]["required"], name
     assert "version" in schemas["NoteChangedEvent"]["required"]
 

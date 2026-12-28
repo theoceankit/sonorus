@@ -35,3 +35,21 @@ test('what names a speaker is read again with them', async () => {
   act(() => client.changeSpeakerElsewhere(SOMEONE, { name: 'Renamed' }))
   await waitFor(() => expect(list).toHaveBeenCalledWith(WEEKLY_SYNC_ID))
 })
+
+test('a recording an agent renamed has its new title', async () => {
+  const { client, result } = renderSynced()
+  const title = () => result.current.transcripts?.find(({ id }) => id === WEEKLY_SYNC_ID)?.title
+  await waitFor(() => expect(title()).toBeDefined())
+  act(() => client.renameElsewhere(WEEKLY_SYNC_ID, 'Renamed by an agent'))
+  await waitFor(() => expect(title()).toBe('Renamed by an agent'))
+})
+
+test('a title the window already shows asks for nothing', async () => {
+  const { client, result } = renderSynced()
+  const listed = () => result.current.transcripts?.find(({ id }) => id === WEEKLY_SYNC_ID)
+  await waitFor(() => expect(listed()).toBeDefined())
+  const list = vi.spyOn(client, 'listTranscripts')
+  act(() => client.renameElsewhere(WEEKLY_SYNC_ID, listed()!.title))
+  await new Promise(resolve => setTimeout(resolve, 20))
+  expect(list).not.toHaveBeenCalled()
+})
