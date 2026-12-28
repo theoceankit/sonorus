@@ -131,7 +131,8 @@ test('The MCP server answers with its key only', async t => {
 
   await settings.getByRole('button', { name: 'Replace' }).click()
   await page.getByRole('alertdialog', { name: 'Replace the key?' }).getByRole('button', { name: 'Replace' }).click()
-  await page.getByText('Key replaced').waitFor()
+  // Under Settings the toasts are hidden from role queries, and their text shows twice for a second.
+  await page.getByText('Key replaced').first().waitFor()
   assert.equal(await status({ Authorization: `Bearer ${key}` }), 401)
   assert.notEqual(await status({ Authorization: `Bearer ${(await mcp()).key}` }), 401)
 })

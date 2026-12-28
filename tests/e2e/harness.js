@@ -203,6 +203,23 @@ async function assertEventually(check, what, timeoutMs = 5000) {
   throw new Error(`${what} within ${timeoutMs / 1000} s`)
 }
 
+// Waits until nothing in the window moves. Before a drag: a row that has just changed
+// places slides there from its old one, and Playwright, which takes a row for stable
+// after two frames in one place, can press it before it sets off. The browser looks for
+// what is dragged only once the mouse moves, and by then another row is there.
+async function settled(page) {
+  await page.evaluate(async () => {
+    for (;;) {
+      // A change just made starts its animations in the next frame.
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const moving = document.getAnimations().filter(animation =>
+        animation.playState === 'running' && animation.effect?.getTiming().iterations !== Infinity)
+      if (moving.length === 0) return
+      await Promise.allSettled(moving.map(animation => animation.finished))
+    }
+  })
+}
+
 async function api(method, route, body) {
   const res = await fetch(`${BACKEND}${route}`, {
     method,
@@ -213,4 +230,4 @@ async function api(method, route, body) {
   return res.status === 204 ? null : res.json()
 }
 
-module.exports = { ROOT, startApp, stubOpenFiles, savedSettings, assertEventually, api }
+module.exports = { ROOT, startApp, stubOpenFiles, savedSettings, assertEventually, settled, api }

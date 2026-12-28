@@ -70,5 +70,6 @@ test('a highlight with a comment across two turns survives a restart', async t =
   await card.getByText('Who tests on Windows?').waitFor()
   await card.getByRole('button', { name: 'Remove highlight' }).click()
   await assertEventually(async () => await marks.count() === 0, 'Remove highlight takes it away')
-  assert.deepEqual(await highlightsOf(), [])
+  // The mark goes before the backend has the change.
+  await assertEventually(async () => (await highlightsOf()).length === 0, 'the backend has no highlight')
 })

@@ -5,10 +5,11 @@
 // recordings.
 //
 // Moves show before the backend has them: what follows them is awaited, never read at once.
+// A row moved slides to its place: the next drag waits until it is there.
 
 const test   = require('node:test')
 const assert = require('node:assert')
-const { startApp, assertEventually, api } = require('./harness')
+const { startApp, assertEventually, settled, api } = require('./harness')
 
 test('recordings go into folders and out, change places there, stay after a restart, and outlive their folder', async t => {
   const app = await startApp({ seed: 'long' })
@@ -36,13 +37,14 @@ test('recordings go into folders and out, change places there, stay after a rest
   const dialog = page.getByRole('dialog', { name: 'New folder' })
   await dialog.getByRole('textbox', { name: 'Name' }).fill('Acme')
   await dialog.getByRole('button', { name: 'Create and move' }).click()
-  await page.getByText('Moved "Weekly sync" to "Acme".').waitFor()
+  await page.getByRole('region', { name: /Notifications/ }).getByText('Moved "Weekly sync" to "Acme".').waitFor()
   await keeps({ Acme: ['Weekly sync'] }, 'a new folder with the recording')
   // Unfolded, so the recording is still in sight.
   await section().getByRole('button', { name: /Weekly sync / }).waitFor()
 
   // Dragged onto the folder, which stays folded.
   await folder('Acme').click()
+  await settled(page)
   await row('Design review').dragTo(folder('Acme'))
   await keeps({ Acme: ['Design review', 'Weekly sync'] }, 'the dragged recording in the folder')
   assert.strictEqual(await folder('Acme').getAttribute('aria-expanded'), 'false')
@@ -55,16 +57,19 @@ test('recordings go into folders and out, change places there, stay after a rest
   // By the lower edge of a row it goes after it, by the upper one before it.
   const inFolder = async () => (await section().getByRole('list', { name: 'Acme' }).getByRole('button').allTextContents()).map(text => /Weekly sync|Design review/.exec(text)[0])
   const [first, second] = await inFolder()
+  await settled(page)
   await row(first).dragTo(row(second), { targetPosition: { x: 80, y: (await row(second).boundingBox()).height - 3 } })
   await assertEventually(async () => (await inFolder()).join() === [second, first].join(), 'the order given with the mouse')
   await assertEventually(async () => (await api('GET', '/transcripts')).find(item => item.title === second).folder_position === 0, 'the order kept')
 
   // Dragged onto the list by date it leaves the folder, and goes back in the same way.
   const byDate = title => sidebar().getByRole('region', { name: /This week|Earlier/ }).getByRole('button', { name: new RegExp(`${title} `) })
+  await settled(page)
   await row('Design review').dragTo(sidebar().getByRole('region', { name: 'This week' }), { targetPosition: { x: 60, y: 8 } })
   await keeps({ Acme: ['Weekly sync'] }, 'dragged out of the folder')
   await byDate('Design review').waitFor()
   // Dropped by the upper edge of the one there, it stands over it.
+  await settled(page)
   await row('Design review').dragTo(row('Weekly sync'), { targetPosition: { x: 80, y: 3 } })
   await keeps({ Acme: ['Design review', 'Weekly sync'] }, 'back in the folder')
   await assertEventually(async () => (await inFolder()).join() === 'Design review,Weekly sync', 'at the place it was dropped')
