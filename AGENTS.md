@@ -61,7 +61,7 @@ There is no linter, formatter or type checker. Match the style of the surroundin
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest tests/ -v            # Python; HF Hub network is stubbed in tests/conftest.py
+.venv/bin/python -m pytest tests/ -v            # Python, one process per core; -n 0 for one process, e.g. for a single file
 node --test 'tests/electron/*.test.js'          # Electron main process (node:test)
 node --test 'tests/build/*.test.js'             # lock files, installer size, no first-run setup, UI packaging
 npm --prefix ui test                            # UI units (Vitest, Testing Library)
@@ -75,7 +75,10 @@ SONORUS_QUALITY=1 .venv/bin/python -m pytest tests/quality -v -s   # real models
   Worker functions for spawned child processes therefore live in `tests/download_workers.py` and
   `tests/pipeline_workers.py`, which import no app code. Reproduce CI in a venv with just
   `requirements-test.txt` (`docs/testing/overview.md` → CI environment).
-- Every test gets a paused transcription queue on a temporary database; no test may touch real data.
+- Python tests run in parallel and in no fixed order (`pytest.ini`): a test may not depend on another one having
+  run, nor share a file or a port with one (`docs/testing/overview.md` → Python tests in parallel).
+- HF Hub network is stubbed in `tests/conftest.py`. Every test gets a paused transcription queue on a temporary
+  database; no test may touch real data.
 - Quality tests: `docs/testing/quality.md`.
 
 ## Verifying UI changes

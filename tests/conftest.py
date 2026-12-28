@@ -6,6 +6,8 @@ the stub is skipped and the real package is used instead.
 import os
 import sys
 
+import pytest
+
 # No test watches the real sound server for apps holding a microphone.
 os.environ["SONORUS_MIC_WATCH"] = "0"
 
@@ -46,6 +48,18 @@ _model_service.RUN_DOWNLOADS_IN_SUBPROCESS = False
 import app.services.pipeline_process as _pipeline_process  # noqa: E402
 _pipeline_process.RUN_PIPELINE_IN_SUBPROCESS = False
 
+
+
+# pytest.ini runs the tests in as many processes as the machine has cores. The
+# quality tests load real models and the speed tests measure time: with their
+# switch on, everything runs in this process.
+@pytest.hookimpl(optionalhook=True)  # A run without the plugin (-p no:xdist) has no such hook.
+def pytest_xdist_auto_num_workers(config):
+    if os.environ.get("SONORUS_QUALITY") == "1" or os.environ.get("SONORUS_PERF") == "1":
+        return 0
+    return None
+
+
 # No test may touch the network. Several API tests start a download without
 # patching it; the download runs in a background thread that outlives the
 # test (and any per-test patch), so the stubs are installed for the whole
@@ -65,11 +79,29 @@ _hf.list_repo_files = lambda *_args, **_kwargs: [
 ]
 
 
+import threading  # noqa: E402
+
+
+def _once(make):
+    """make() at the first call, its result after that, from any thread: the
+    dependencies of a request run in a thread pool."""
+    lock = threading.Lock()
+    made = []
+
+    def get():
+        with lock:
+            if not made:
+                made.append(make())
+            return made[0]
+
+    return get
+
+
 # The real transcription queue lives in DB_PATH (the project root when no
 # SONORUS_DATA_DIR is set). Every test gets a paused queue on its own
 # database instead; tests that need a running one override it themselves.
-import pytest  # noqa: E402
-
+# It is made when a test first asks for it: most tests never do, and a database
+# for each of them was a good part of the time of the whole run.
 
 @pytest.fixture(autouse=True)
 def _isolated_transcription_queue(tmp_path_factory):
@@ -81,12 +113,15 @@ def _isolated_transcription_queue(tmp_path_factory):
     def never_runs(job, on_progress, cancel_event):
         raise AssertionError("the default test queue never runs jobs")
 
-    # Not in tmp_path: some tests count what is in there.
-    root = tmp_path_factory.mktemp("queue")
-    queue = TranscriptionQueue(JobStore(db_path=str(root / "jobs.db")), never_runs,
-                               recordings_dir=root / "recordings")
-    queue.pause()  # an empty queue would otherwise come up running (auto mode)
-    app.dependency_overrides[get_transcription_queue] = lambda: queue
+    def make():
+        # Not in tmp_path: some tests count what is in there.
+        root = tmp_path_factory.mktemp("queue")
+        queue = TranscriptionQueue(JobStore(db_path=str(root / "jobs.db")), never_runs,
+                                   recordings_dir=root / "recordings")
+        queue.pause()  # an empty queue would otherwise come up running (auto mode)
+        return queue
+
+    app.dependency_overrides[get_transcription_queue] = _once(make)
     yield
     app.dependency_overrides.pop(get_transcription_queue, None)
 
@@ -122,15 +157,15 @@ def _isolated_export_temp_dir(tmp_path_factory, monkeypatch):
 
 
 # The backend's own settings (app_settings) live in DB_PATH too: every test gets
-# them on a database of its own.
+# them on a database of its own, made as the queue is.
 @pytest.fixture(autouse=True)
 def _isolated_app_settings(tmp_path_factory):
     from app.api.dependencies import get_app_settings
     from app.api.main import app
     from app.services.app_settings import AppSettings
 
-    settings = AppSettings(str(tmp_path_factory.mktemp("settings") / "settings.db"))
-    app.dependency_overrides[get_app_settings] = lambda: settings
+    app.dependency_overrides[get_app_settings] = _once(
+        lambda: AppSettings(str(tmp_path_factory.mktemp("settings") / "settings.db")))
     yield
     app.dependency_overrides.pop(get_app_settings, None)
 

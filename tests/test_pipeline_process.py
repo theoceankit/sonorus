@@ -319,5 +319,6 @@ def _alive_or_zombie_gone(pid: int) -> bool:
     try:
         with open(f"/proc/{pid}/stat") as f:
             return f.read().split()[2] != "Z"
-    except FileNotFoundError:
+    # Gone before the open, or between the open and the read.
+    except (FileNotFoundError, ProcessLookupError):
         return False
