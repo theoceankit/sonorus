@@ -6,8 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+# Two jobs side by side: each installs only what it needs, and the slower one, not their
+# sum, is what a push waits for.
 jobs:
-  test:
+  python:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,8 +29,14 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements-test.txt
 
+      # In parallel: pytest.ini.
       - name: Run tests
         run: python -m pytest tests/ -v
+
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
@@ -55,5 +63,6 @@ jobs:
       - name: Run Electron tests
         run: node --test 'tests/electron/*.test.js'
 
+      # After the build: some of them check ui/dist and are skipped without it.
       - name: Run build tests
         run: node --test 'tests/build/*.test.js'
