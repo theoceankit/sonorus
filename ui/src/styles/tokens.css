@@ -385,6 +385,9 @@
 
   --color-scrim: var(--black-a40);
 
+  /* Behind the words a search finds in a text in place, as in Settings. */
+  --color-search-match: var(--iris-a24);
+
   --color-selection: var(--iris-a20);
 
   --color-shadow-medium: var(--black-a14);
@@ -495,6 +498,8 @@
   --color-live: var(--red-500);
 
   --color-scrim: var(--black-a60);
+
+  --color-search-match: var(--iris-dark-a34);
 
   --color-selection: var(--iris-dark-a34);
 

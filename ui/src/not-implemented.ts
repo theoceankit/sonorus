@@ -15,7 +15,6 @@ export const NOT_IMPLEMENTED = [
   'choose-speaker.recently-added',
   'settings.app-language',
   'settings.call-start-prompts',
-  'settings.search',
   'speakers.recently-added',
 ] as const satisfies readonly string[]
 
