@@ -4,6 +4,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.services.speaker_changes import NAME_MAX_LENGTH
+
 
 class ResponseModel(BaseModel):
     """A field with a default is still always in the response, so the schema
@@ -224,7 +226,7 @@ class SpeakerUpdateRequest(BaseModel):
     """At least one of name / color_index / handle / emails. handle: one set by
     hand (a leading @ and the case do not matter), or "" for the one made from
     the name. emails: every address the speaker has, replacing the list."""
-    name: str | None = Field(default=None, min_length=1, max_length=128)
+    name: str | None = Field(default=None, min_length=1, max_length=NAME_MAX_LENGTH)
     color_index: int | None = None
     handle: str | None = Field(default=None, max_length=64)
     emails: list[str] | None = Field(default=None, max_length=50)
@@ -239,7 +241,7 @@ class SpeakerCreateRequest(BaseModel):
     """A speaker made by name, before any recording has them. handle: one set by
     hand (a leading @ and the case do not matter); left out or "", the one made
     from the name. color_index: the palette colour, else the least used one."""
-    name: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=NAME_MAX_LENGTH)
     handle: str | None = Field(default=None, max_length=64)
     color_index: int | None = None
 
@@ -751,7 +753,7 @@ class SpeakerAssignmentRequest(BaseModel):
     the one made from the name (both only with speaker_name). speaker_email: an
     address the speaker gets too, such as an invitee's of the recording's event."""
     speaker_id: str | None = None
-    speaker_name: str | None = Field(default=None, min_length=1, max_length=128)
+    speaker_name: str | None = Field(default=None, min_length=1, max_length=NAME_MAX_LENGTH)
     color_index: int | None = None
     speaker_handle: str | None = Field(default=None, max_length=64)
     speaker_email: str | None = Field(default=None, max_length=320)

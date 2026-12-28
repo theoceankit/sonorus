@@ -1,5 +1,5 @@
-"""The MCP tools that change a speaker: set_speaker_photo and
-remove_speaker_photo. Called by the SDK's client against a temporary database,
+"""The MCP tools that change a speaker: set_speaker_photo, remove_speaker_photo
+and edit_speaker. Called by the SDK's client against a temporary database,
 as in test_mcp_note_tools.py."""
 import io
 
@@ -66,8 +66,8 @@ async def _with_client(use):
             return await use(client)
 
 
-async def _call(name, **arguments):
-    result = await _with_client(lambda client: client.call_tool(name, arguments))
+async def _call(tool, /, **arguments):
+    result = await _with_client(lambda client: client.call_tool(tool, arguments))
     return result.content[0].text, bool(result.is_error)
 
 
@@ -148,3 +148,96 @@ async def test_list_speakers_says_who_has_a_photo(services, anna, picture):
     await _call("set_speaker_photo", speaker="@anna", path=picture)
     text, _ = await _call("list_speakers")
     assert "- Anna Petrova @anna: no recordings yet, has photo\n- Ivan @ivan: no recordings yet" in text
+
+
+# ── edit_speaker ──────────────────────────────────────────────────────────────
+
+@pytest.mark.anyio
+async def test_only_the_speaker_is_required_to_edit_one(services):
+    listed = await _with_client(lambda client: client.list_tools())
+    tool = next(tool for tool in listed.tools if tool.name == "edit_speaker")
+    assert tool.input_schema["required"] == ["speaker"]
+    assert set(tool.input_schema["properties"]) == {"speaker", "name", "handle", "add_email", "remove_email"}
+
+
+@pytest.mark.anyio
+async def test_a_new_name_brings_the_handle_made_from_it(services, seen):
+    _, memory = services
+    anna = memory.create_named_speaker("Anna")
+    old = memory.get_handle(anna)
+    text, refused = await _call("edit_speaker", speaker=f"@{old}", name="  Olga\nKern ")
+    assert not refused
+    assert memory.get_name(anna) == "Olga Kern"
+    assert memory.get_handle(anna) != old
+    assert text == f"Anna @{old} is now Olga Kern @{memory.get_handle(anna)}, no emails."
+    assert seen == [{"type": "speaker_changed", "speaker_id": anna}]
+    assert anna not in text
+
+
+@pytest.mark.anyio
+async def test_a_handle_set_by_hand_stays_and_can_be_given_back(services, anna):
+    _, memory = services  # @anna was set by hand
+    text, _ = await _call("edit_speaker", speaker="@anna", name="Olga Kern")
+    assert text == "Anna Petrova @anna is now Olga Kern @anna, no emails."
+    text, _ = await _call("edit_speaker", speaker="@anna", handle="@OK")
+    assert text == "Olga Kern @anna is now Olga Kern @ok, no emails."
+    await _call("edit_speaker", speaker="@ok", handle="")
+    assert not memory.is_handle_manual(anna)
+    assert memory.get_handle(anna) == memory.suggest_handle("Olga Kern", exclude_id=anna)
+
+
+@pytest.mark.anyio
+async def test_one_email_is_added_or_removed_and_the_others_stay(services, anna):
+    _, memory = services
+    memory.set_emails(anna, ["a@x.io", "b@x.io"])
+    text, _ = await _call("edit_speaker", speaker="@anna", add_email=" C@x.io ")
+    assert text == "Anna Petrova @anna is now Anna Petrova @anna, emails: a@x.io, b@x.io, c@x.io."
+    await _call("edit_speaker", speaker="@anna", remove_email="A@x.io")
+    assert memory.get_emails(anna) == ["b@x.io", "c@x.io"]
+    await _call("edit_speaker", speaker="@anna", add_email="d@x.io", remove_email="b@x.io")
+    assert memory.get_emails(anna) == ["c@x.io", "d@x.io"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("arguments, line", [
+    ({}, "Nothing to change: give name, handle, add_email or remove_email."),
+    ({"name": "  "}, "The name is empty: give the name to show."),
+    ({"name": "x" * 129}, "The name is longer than 128 characters: give a shorter one."),
+    ({"handle": "ivan"}, "@ivan is taken by Ivan Petrov: choose another handle."),
+    ({"handle": "анна"}, "@анна is not a valid handle: use lowercase Latin letters, digits, dots, hyphens and underscores, "
+                         "up to 32, starting with a letter or a digit."),
+    ({"add_email": "ivan@x.io"}, "ivan@x.io is used by Ivan Petrov @ivan: an email belongs to one speaker."),
+    ({"add_email": "nobody"}, "'nobody' is not an email address: give one such as name@example.com."),
+    ({"remove_email": "ivan@x.io"}, "Anna Petrova @anna has no email ivan@x.io: list_speakers shows the emails."),
+])
+async def test_a_refused_edit_says_why_and_changes_nothing(services, anna, seen, arguments, line):
+    _, memory = services
+    ivan = memory.create_named_speaker("Ivan Petrov", handle="ivan")
+    memory.set_emails(ivan, ["ivan@x.io"])
+    # A good change in the same call goes with the refused one.
+    also = {} if not arguments or "name" in arguments else {"name": "Olga"}
+    assert await _call("edit_speaker", speaker="@anna", **arguments, **also) == (line, True)
+    assert (memory.get_name(anna), memory.get_handle(anna), memory.get_emails(anna)) == ("Anna Petrova", "anna", [])
+    assert memory.get_emails(ivan) == ["ivan@x.io"]
+    assert seen == []
+
+
+@pytest.mark.anyio
+async def test_a_name_someone_has_is_given_and_said(services, anna):
+    services[1].create_named_speaker("Ivan Petrov", handle="ivan")
+    text, refused = await _call("edit_speaker", speaker="@anna", name="ivan petrov")
+    assert not refused
+    assert text.endswith("\nAnother speaker has this name too: @ivan.")
+
+
+@pytest.mark.anyio
+async def test_edit_of_an_unknown_handle_is_refused(services):
+    text, refused = await _call("edit_speaker", speaker="@ivan", name="Ivan")
+    assert refused and text.startswith("No speaker has the handle @ivan: ")
+
+
+@pytest.mark.anyio
+async def test_list_speakers_shows_emails(services, anna):
+    services[1].set_emails(anna, ["b@x.io", "a@x.io"])
+    text, _ = await _call("list_speakers")
+    assert "- Anna Petrova @anna: no recordings yet, emails: a@x.io, b@x.io\n" in text + "\n"

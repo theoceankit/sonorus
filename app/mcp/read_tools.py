@@ -90,6 +90,7 @@ def recordings(storage, memory, search, speaker=None, date_from=None, date_to=No
 
 def speakers(storage, memory) -> str:
     stats = storage.speaker_stats()
+    emails = memory.emails_by_speaker()
     rows, unnamed = [], 0
     for spk_id in memory.speaker_ids() | set(stats):
         name = memory.get_name(spk_id)
@@ -99,7 +100,7 @@ def speakers(storage, memory) -> str:
         stat = stats.get(spk_id, {})
         rows.append({"name": name, "handle": memory.get_handle(spk_id), "recordings": stat.get("transcripts", 0),
                      "duration_sec": stat.get("duration_sec", 0.0), "last_seen": stat.get("last_seen", ""),
-                     "photo": bool(memory.get_photo(spk_id))})
+                     "photo": bool(memory.get_photo(spk_id)), "emails": emails.get(spk_id, [])})
     rows.sort(key=lambda row: (row["name"].strip().casefold(), row["handle"] or ""))
     return format_speakers(rows, unnamed)
 
@@ -157,8 +158,9 @@ def register_read_tools(server: MCPServer, storage: Callable[[], TranscriptStora
     @server.tool()
     def list_speakers() -> CallToolResult:
         """List the speakers with a name, by name: @handle, in how many recordings they speak, their talk time,
-        the date they last spoke and whether they have a photo. Use the @handle to filter list_recordings and search. Speakers without a
-        name are only counted: in a transcript each has a label of its own recording (Unknown speaker N)."""
+        the date they last spoke, whether they have a photo, and their emails. Use the @handle to filter
+        list_recordings and search. Speakers without a name are only counted: in a transcript each has a
+        label of its own recording (Unknown speaker N)."""
         return answer(lambda: speakers(storage(), memory()))
 
     @server.tool()

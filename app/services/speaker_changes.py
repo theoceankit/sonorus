@@ -9,6 +9,9 @@ from app.services.commit_service import CommitService
 from app.services.speaker_memory_service import HandleNeedsName, SpeakerMemoryService
 from app.services.transcript_storage_service import TranscriptStorageService
 
+# Characters of a name.
+NAME_MAX_LENGTH = 128
+
 
 class SpeakerChanges:
     def __init__(self, memory: SpeakerMemoryService, storage: TranscriptStorageService):

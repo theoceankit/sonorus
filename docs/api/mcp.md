@@ -72,6 +72,7 @@ Tools take and give recordings by `recording_id` (the transcript id), times in a
 | `append_note` | Adds Markdown at the end of the note, or makes it the note when there is none. |
 | `replace_note` | Replaces the whole note with Markdown, given the `version` `get_note` read (`0`: no note). |
 | `edit_note` | Replaces one place in the note: `old_text`, found exactly once in the Markdown `get_note` gives, becomes `new_text`. |
+| `edit_speaker` | Changes the `name`, the `handle` or the emails (`add_email`, `remove_email`) of a speaker. |
 | `set_speaker_photo` | Makes an image on this computer, given by `path`, the photo of a speaker; one already there only with `replace`. |
 | `remove_speaker_photo` | Removes the photo of a speaker. |
 
@@ -83,7 +84,7 @@ A refusal is one line, what happened and what to do, as an error result of the t
 
 `list_recordings` reads `list_all()` and `recording_speakers()` of [TranscriptStorageService](../services/TranscriptStorageService.md): the speakers of a recording are its effective speakers in the order they first speak, unassigned segments and recordings without speakers left out. Those with a name are written by handle; the others, voices with no name and labels of diarization that memory did not match, are counted as unknown speakers. A recording matches `speaker` when that speaker speaks in it, and the dates by the day of the recording's date (`created_at` of `list_all()`: when a live recording started, otherwise when its transcript was saved), which is local time. The handle and the dates are checked as [search](../services/SearchService.md) checks them, with the same messages, except an unknown handle, which points to `list_speakers`. With no match: `No recordings match: widen the dates or leave out the speaker.` A page that is not all of them says which ones it shows, `340 recordings, newest first; 51–100 shown:`, and ends with the `offset` of the next.
 
-`list_speakers` lists the speakers of `GET /speakers` that have a name, with the recordings they speak in, their talk time and the day they last spoke (`speaker_stats()`). One with no recordings yet says so, and one with a photo ends with `has photo`. A speaker without a name has no handle and a label of its own in each recording, so they are only counted, in a closing line.
+`list_speakers` lists the speakers of `GET /speakers` that have a name, with the recordings they speak in, their talk time and the day they last spoke (`speaker_stats()`). One with no recordings yet says so, then come `has photo` for one with a photo and their emails: `…, has photo, emails: anna@example.com`. A speaker without a name has no handle and a label of its own in each recording, so they are only counted, in a closing line.
 
 ### The transcript
 
@@ -150,6 +151,14 @@ A write answers one line with the version it made: `Appended to the note of reco
 ### Speakers
 
 These tools change what the user changes in the Speakers window, through the same service (`SpeakerChanges`, `app/services/speaker_changes.py`), which announces it (`speaker_changed`, [AppEvents](../services/AppEvents.md)), so an open window shows it at once. A speaker without a name has no handle and cannot be changed. An unknown handle: `No speaker has the handle @ivan: use the handle of a named speaker (list_speakers).`
+
+`edit_speaker` takes any of `name`, `handle`, `add_email` and `remove_email`, and does all of a call or, when any of it is refused, nothing (`SpeakerChanges.update()`, which `PATCH /speakers/{id}` uses too). A name is one line of up to 128 characters. It brings the handle made from it, unless the handle was set by hand; an empty `handle` goes back to the one made from the name. Emails go one at a time and the others stay. The answer says what the speaker is called from then on, as the old handle no longer finds them:
+
+```
+Anna Petrova @anna is now Anna Kern @anna.kern, emails: anna@example.com.
+```
+
+A name another speaker has is allowed, as in the app, and a second line says so: `Another speaker has this name too: @anna.k.` Refused, each with what to do: nothing to change, an empty or longer name, a handle that is not one or is taken, an address that is not one, is another speaker's, or, to remove, is not this speaker's.
 
 `set_speaker_photo` takes the absolute `path` of a file on this computer; there is no upload and no URL. `read_photo_file()` (`app/services/photo_file.py`) reads only a regular file of up to 20 MB, and refuses a network path of Windows (`\\server\…`) without looking it up, as that would be a network request. `square_photo()` opens it with Pillow as JPEG, PNG or WebP and nothing else, of up to 50 megapixels, checked before the picture is unpacked. It turns the picture as its EXIF says, cuts the square in its middle and stores it as a 256 px JPEG, what the UI makes of a picture the user picks. What is see-through becomes white; of the metadata only the colour profile is kept, so no place or camera. A refusal says what is wrong and nothing of what the file holds.
 
