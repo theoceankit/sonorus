@@ -7,7 +7,7 @@
 
 const test   = require('node:test')
 const assert = require('node:assert')
-const { startApp, assertEventually, api } = require('./harness')
+const { startApp, assertEventually, settled, api } = require('./harness')
 
 test('pinned recordings keep their order, set by dragging and by Alt with the arrows, after a restart', async t => {
   const app = await startApp({ seed: 'long' })
@@ -43,6 +43,7 @@ test('pinned recordings keep their order, set by dragging and by Alt with the ar
 
   // Dragged onto the upper half of the top row: it goes first.
   const top = row(pinned(), 'Long meeting')
+  await settled(page)
   const box = await top.boundingBox()
   await row(pinned(), 'Design review').dragTo(top, { targetPosition: { x: box.width / 2, y: 2 } })
   await shows(['Design review', 'Long meeting', 'Weekly sync'], 'the dragged row on top')
