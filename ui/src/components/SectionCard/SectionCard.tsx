@@ -23,8 +23,8 @@ export function SectionCard({ title, description, action, footer, undivided, chi
       {(title || action) && (
         <header className={styles.header}>
           <div className={styles.heading}>
-            {title && <h3 id={titleId} className={styles.title}>{title}</h3>}
-            {description && <p className={styles.description}>{description}</p>}
+            {title && <h3 id={titleId} className={styles.title} data-search-text>{title}</h3>}
+            {description && <p className={styles.description} data-search-text>{description}</p>}
           </div>
           {action}
         </header>

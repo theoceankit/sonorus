@@ -64,7 +64,7 @@ export function ModelRow({
       <span className={styles.icon}><Icon name={icon} /></span>
       <div className={styles.info}>
         <div className={styles.nameRow}>
-          <span className={styles.name}>{name}</span>
+          <span className={styles.name} data-search-text>{name}</span>
         </div>
         <div className={styles.meta}>
           {meta.filter(Boolean).map(item => <span key={item}>{item}</span>)}

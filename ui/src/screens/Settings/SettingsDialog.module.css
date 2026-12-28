@@ -58,6 +58,24 @@
   outline: none;
 }
 
+.panel[hidden] {
+  display: none;
+}
+
+/* The matches of the search, set in settings-search.ts. In the primary colour, as the
+   secondary one of the hints is too faint on the mark. */
+.panel::highlight(settings-search) {
+  color: var(--color-text-primary);
+  background-color: var(--color-search-match);
+}
+
+.nothing {
+  margin: 0;
+  padding: var(--space-2) var(--space-2) 0;
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+}
+
 .heading {
   margin: 0;
   color: var(--color-text-primary);

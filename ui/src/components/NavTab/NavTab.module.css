@@ -20,6 +20,11 @@
   font: var(--font-body-strong);
 }
 
+/* Nothing found in its section: quieter than the rest, the selected one too. */
+.navTab[data-dimmed] {
+  color: var(--color-text-disabled);
+}
+
 /* Rows sit next to each other, so the ring stays inside the row. */
 .navTab:focus-visible {
   outline: var(--border-width-strong) solid var(--color-focus);
@@ -36,4 +41,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.matches {
+  flex: none;
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+  font-variant-numeric: tabular-nums;
 }

@@ -24,3 +24,11 @@ export const Focus: Story = { parameters: { pseudo: { focusVisible: true } } }
 export const Disabled: Story = { args: { disabled: true } }
 
 export const LongLabel: Story = { args: { children: 'A section with a much longer name' } }
+
+export const Matches: Story = { args: { matches: 12 } }
+
+export const SelectedWithMatches: Story = { args: { value: 'general', icon: 'settings', children: 'General', matches: 3 } }
+
+export const NoMatches: Story = { args: { matches: 0 } }
+
+export const SelectedWithoutMatches: Story = { args: { value: 'general', icon: 'settings', children: 'General', matches: 0 } }

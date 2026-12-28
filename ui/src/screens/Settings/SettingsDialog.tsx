@@ -3,7 +3,6 @@ import { Modal } from '../../components/Modal/Modal'
 import { ModalHeader } from '../../components/ModalHeader/ModalHeader'
 import { NavTab } from '../../components/NavTab/NavTab'
 import { SearchField } from '../../components/SearchField/SearchField'
-import { markNotImplemented } from '../../not-implemented'
 import { ScrollBar } from '../../components/ScrollBar/ScrollBar'
 import { Stack } from '../../components/Stack/Stack'
 import { TabPanel, Tabs } from '../../components/Tabs/Tabs'
@@ -17,6 +16,7 @@ import { IntegrationsSection } from './IntegrationsSection'
 import { ModelsSection } from './ModelsSection'
 import { NotificationsSection } from './NotificationsSection'
 import { useGpu } from '../../settings/gpu'
+import { useSettingsSearch } from './settings-search'
 import { formatAppVersion, SECTIONS, type SettingsSection } from './sections'
 import styles from './SettingsDialog.module.css'
 
@@ -27,6 +27,8 @@ export interface SettingsDialogProps {
   onClose: () => void
   // Drawn in place, for a board of states.
   preview?: boolean
+  // Already typed in the search, for a story.
+  initialQuery?: string
 }
 
 const PANELS: Record<SettingsSection, ComponentType> = {
@@ -66,13 +68,24 @@ function useAppVersion() {
 }
 
 // Settings apply as they change: there is nothing to save, and the window only closes.
-export function SettingsDialog({ open, section, onSectionChange, onClose, preview }: SettingsDialogProps) {
+export function SettingsDialog({ open, section, onSectionChange, onClose, preview, initialQuery = '' }: SettingsDialogProps) {
   const version = useAppVersion()
   const gpuHidden = useGpuHidden()
   const [area, setArea] = useState<HTMLElement | null>(null)
   const sections = SECTIONS.filter(entry => entry.id !== 'gpu' || !gpuHidden)
   const current = sections.find(entry => entry.id === section) ?? sections[0]
-  const Panel = PANELS[current.id]
+  const [query, setQuery] = useState(initialQuery)
+  // Closing forgets the search.
+  if (!open && query) setQuery('')
+  const [content, setContent] = useState<HTMLElement | null>(null)
+  const search = useSettingsSearch(content, query, current.id)
+  const { counts } = search
+  const openFirstMatch = () => {
+    const first = sections.find(entry => counts?.get(entry.id))
+    if (!first) return
+    search.revealIn(first.id)
+    onSectionChange(first.id)
+  }
   return (
     // Opened from anywhere, also from another window, which then stays under it.
     <Modal size="large" scrim="auto" open={open} preview={preview} onOpenChange={next => { if (!next) onClose() }}>
@@ -84,13 +97,23 @@ export function SettingsDialog({ open, section, onSectionChange, onClose, previe
         onValueChange={value => onSectionChange(value as SettingsSection)}
         className={styles.columns}
         header={(
-          // For finding a setting by name later on; not there yet.
-          <div {...markNotImplemented('settings.search')}>
-            <SearchField aria-label="Search settings" placeholder="Search settings" value="" onValueChange={() => {}} readOnly />
+          <div>
+            <SearchField
+              aria-label="Search settings"
+              placeholder="Search settings"
+              value={query}
+              onValueChange={setQuery}
+              onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) openFirstMatch() }}
+            />
+            {search.active && (
+              <div role="status">
+                {counts && [...counts.values()].every(count => count === 0) && <p className={styles.nothing}>No settings found</p>}
+              </div>
+            )}
           </div>
         )}
         // Opening starts on the section, not on its first control.
-        tabs={sections.map(entry => <NavTab key={entry.id} value={entry.id} icon={entry.icon} {...(entry.id === current.id ? { 'data-modal-start': true } : {})}>{entry.label}</NavTab>)}
+        tabs={sections.map(entry => <NavTab key={entry.id} value={entry.id} icon={entry.icon} matches={counts?.get(entry.id)} {...(entry.id === current.id ? { 'data-modal-start': true } : {})}>{entry.label}</NavTab>)}
         footer={(
           <Stack gap={1}>
             <span className={styles.version}>{version}</span>
@@ -102,11 +125,28 @@ export function SettingsDialog({ open, section, onSectionChange, onClose, previe
           </Stack>
         )}
       >
-        <div className={styles.content}>
-          <TabPanel key={current.id} value={current.id} ref={setArea} className={styles.panel} data-modal-body>
-            <h2 className={styles.heading}>{current.label}</h2>
-            <Panel />
-          </TabPanel>
+        <div ref={setContent} className={styles.content}>
+          {/* While searching every section is on the page, the closed ones hidden: what is
+              counted is the text they really show, and no list of texts can fall behind it. */}
+          {sections.filter(entry => search.active || entry.id === current.id).map(entry => {
+            const Panel = PANELS[entry.id]
+            const shown = entry.id === current.id
+            return (
+              <TabPanel
+                key={entry.id}
+                value={entry.id}
+                ref={shown ? setArea : undefined}
+                forceMount
+                hidden={!shown}
+                className={styles.panel}
+                data-section={entry.id}
+                data-modal-body={shown || undefined}
+              >
+                <h2 className={styles.heading} data-search-text>{entry.label}</h2>
+                <Panel />
+              </TabPanel>
+            )
+          })}
           <ScrollBar area={area} />
         </div>
       </Tabs>

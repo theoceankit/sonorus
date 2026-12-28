@@ -186,3 +186,10 @@ export const AppearanceRestartWhileRecording: Story = {
 }
 
 export const AppearanceWeekFromSaturday: Story = { args: { section: 'appearance' }, decorators: [withSettings({ firstDayOfWeek: 'saturday' })] }
+
+// Every section is searched: the matches are marked in the open one and counted at each.
+export const Search: Story = { args: { initialQuery: 'transcript' } }
+
+export const SearchInAnotherSection: Story = { args: { initialQuery: 'czech' } }
+
+export const SearchFindsNothing: Story = { args: { initialQuery: 'qwerty' } }

@@ -62,4 +62,4 @@ The place found is marked for `--duration-located` (1.2 s) with a ring and a tin
 
 ## What is not found
 
-The index holds saved transcripts: a recording in progress and a job of the queue are not found until their transcript is saved. Settings are not searched, and the open recording has no find of its own.
+The index holds saved transcripts: a recording in progress and a job of the queue are not found until their transcript is saved. Settings are not searched here: their window has [a search of its own](settings.md#search). And the open recording has no find of its own.

@@ -27,8 +27,8 @@ export function FieldRow({ label, hint, children, stacked, note, className, ...p
       {...props}
     >
       <div className={styles.text}>
-        <span id={labelId} className={styles.label}>{label}</span>
-        {hint && <span id={hintId} className={styles.hint}>{hint}</span>}
+        <span id={labelId} className={styles.label} data-search-text>{label}</span>
+        {hint && <span id={hintId} className={styles.hint} data-search-text>{hint}</span>}
       </div>
       <div className={styles.control}>{children}</div>
       {note && <div className={styles.note}>{note}</div>}
