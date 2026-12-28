@@ -134,6 +134,14 @@ test('CI runs the type check and the unit tests of the UI', () => {
   assert.match(workflow, /npm --prefix ui test/)
 })
 
+test('CI builds the UI before the build tests in one job: without ui/dist they skip what they check', () => {
+  const workflow = read('.github', 'workflows', 'tests.yml')
+  const job = workflow.split(/^  (?=[a-z]+:$)/m).find(text => text.includes("tests/build/*.test.js"))
+  const build = job.indexOf('npm --prefix ui run build')
+  assert.notEqual(build, -1)
+  assert.ok(build < job.indexOf("tests/build/*.test.js"))
+})
+
 test('the type generator stays a tool of its own and CI checks its output', () => {
   const ui = JSON.parse(read('ui', 'package.json'))
   const tool = JSON.parse(read('ui', 'tools', 'openapi-types', 'package.json'))
