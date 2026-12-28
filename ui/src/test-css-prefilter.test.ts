@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { prototype, splitSelectorList } from './test-css-prefilter'
+import { matchedAs, prototype, splitSelectorList } from './test-css-prefilter'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -64,4 +64,36 @@ test('only a selector that is one :where() of one selector and plain pseudos get
   expect(keys(':where(.probeG)')).toEqual([{ attr: null, className: null, id: null, tag: null }])
   expect(keys(':where(.probeI)')).toEqual([{ attr: null, className: null, id: null, tag: null }])
   expect(keys(':where(.probeK')).toEqual([{ attr: null, className: null, id: null, tag: null }])
+})
+
+test('a rule of ::before or ::after is not matched; :where(X) is matched as X', () => {
+  expect(matchedAs(':where(.a:not(:disabled)):hover::before')).toBe('never')
+  expect(matchedAs('.a::before, .b > .c::after')).toBe('never')
+  expect(matchedAs(":where(.a:disabled), :where(.a[aria-disabled='true'])")).toBe(".a:disabled, .a[aria-disabled='true']")
+  // Left to jsdom: what is not one of these all through.
+  for (const selector of ['.a', '.a, .b::before', '.a::selection', ':where(.a):hover', ':where(.a) .b', ':where(.a), .b', ':where(.a) :where(.b)']) {
+    expect(matchedAs(selector)).toBeNull()
+  }
+})
+
+test('the shortcuts change no style', () => {
+  addStyle(`
+    .probeM { color: rgb(1, 2, 3) }
+    .probeM::before, .probeM::after { color: rgb(9, 9, 9); display: none }
+    :where(.probeN:disabled), :where(.probeN[aria-disabled='true']) { visibility: hidden; color: rgb(7, 7, 7) }
+    .probeO { color: rgb(4, 5, 6) }
+  `)
+  expect(getComputedStyle(element('probeM')).color).toBe('rgb(1, 2, 3)')
+  expect(getComputedStyle(element('probeM')).display).toBe('block')
+  const enabled = element('probeN', 'button') as HTMLButtonElement
+  const disabled = element('probeN probeO', 'button') as HTMLButtonElement
+  disabled.disabled = true
+  const marked = element('probeN')
+  marked.setAttribute('aria-disabled', 'true')
+  expect(getComputedStyle(enabled).visibility).toBe('visible')
+  expect(getComputedStyle(marked).visibility).toBe('hidden')
+  expect(getComputedStyle(marked).color).toBe('rgb(7, 7, 7)')
+  // Zero specificity: a class before or after it wins.
+  expect(getComputedStyle(disabled).visibility).toBe('hidden')
+  expect(getComputedStyle(disabled).color).toBe('rgb(4, 5, 6)')
 })

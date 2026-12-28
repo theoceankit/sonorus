@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { dismissAllToasts } from '../../components/Toast/toast-store'
-import { findDialog } from '../../test-queries'
+import { findDialog, getButton } from '../../test-queries'
 import {
   chooseFiles, drag, field, importButton, importDialog, jobs, listed, openRecording, option, recordDialog, recordDialogUnder, setup,
 } from './new-transcription.test-utils'
@@ -32,7 +32,7 @@ describe('Import files in New recording', () => {
     const client = await setup({}, { ...SETTINGS, chosen: ['/in/a.mp3', '/in/b.mp3'] })
     await openRecording()
     await pickInRecording()
-    await userEvent.click(screen.getByRole('button', { name: 'Import files' }))
+    await userEvent.click(getButton('Import files'))
     const dialog = await screen.findByRole('dialog', { name: 'Import files' })
     await waitFor(() => expect(recordDialog()).toBeNull())
     expect(dialog.contains(document.activeElement)).toBe(true)
@@ -52,7 +52,7 @@ describe('Import files in New recording', () => {
     await setup({}, SETTINGS)
     await openRecording()
     await pickInRecording()
-    await userEvent.click(screen.getByRole('button', { name: 'Import files' }))
+    await userEvent.click(getButton('Import files'))
     await screen.findByRole('dialog', { name: 'Import files' })
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(importDialog()).toBeNull())

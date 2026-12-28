@@ -10,6 +10,8 @@ import { OverlayProvider } from '../../OverlayProvider'
 import { createMockElectronAPI } from '../../platform/electron-api-mock'
 import { findDialog, findTitlebarButton, getDialog } from '../../test-queries'
 
+vi.mock('../Editor/EditorScreen', () => import('../../test-editor'))
+
 afterEach(() => {
   dismissAllToasts()
   vi.unstubAllGlobals()

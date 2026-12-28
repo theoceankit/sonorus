@@ -19,6 +19,9 @@ import { announceMentionChange } from '../../api/note-mentions'
 import unknownSpeakerSvg from '../../assets/icons/speaker-unknown.svg?raw'
 import { EditorScreen } from './EditorScreen'
 import * as stories from './EditorScreen.notes.stories'
+import { findButton, getButton, getTab } from '../../test-queries'
+// The Editor loads it with the first note shown: here with the file, not in the time of the first test.
+import '../../components/NotesPanel/NotesPanel'
 
 afterEach(() => {
   dismissAllToasts()
@@ -78,11 +81,11 @@ async function open(id = WEEKLY_SYNC_ID, options: FixtureOptions = {}, { width =
 
 const pathsOf = (svg: Element | null) => [...(svg?.querySelectorAll('path') ?? [])].map(path => path.getAttribute('d'))
 
-const center = () => screen.getByRole('main', { name: 'Transcript' })
-const inspector = () => screen.getByRole('region', { name: 'Inspector' })
-const tab = (name: string) => within(inspector()).getByRole('tab', { name })
+const center = () => screen.getByLabelText('Transcript', { selector: 'main' })
+const inspector = () => screen.getByLabelText('Inspector', { selector: 'section' })
+const tab = (name: string) => getTab(inspector(), name)
 const editorIn = async (root: HTMLElement) => {
-  const box = await within(root).findByRole('textbox', { name: 'Notes' })
+  const box = await within(root).findByLabelText('Notes', { selector: '[role="textbox"]' })
   return (box as HTMLElement & { editor: Editor }).editor
 }
 const openNotes = async () => {
@@ -105,14 +108,14 @@ describe('the Notes tab', () => {
     await open(DESIGN_REVIEW_ID)
     const editor = await openNotes()
     expect(editor.isEmpty).toBe(true)
-    expect(within(inspector()).getByRole('button', { name: 'Copy notes' }).hasAttribute('disabled')).toBe(true)
+    expect(getButton('Copy notes', inspector()).hasAttribute('disabled')).toBe(true)
   })
 
   test('another recording opens on Speakers', async () => {
     await open()
     await openNotes()
     await userEvent.click(within(screen.getByLabelText('Recordings')).getByText('Design review').closest('button')!)
-    await waitFor(() => expect(within(center()).getByRole('heading', { level: 1 }).textContent).toBe('Design review'))
+    await waitFor(() => expect(center().querySelector('h1')?.textContent).toBe('Design review'))
     expect(tab('Speakers').getAttribute('aria-selected')).toBe('true')
   })
 
@@ -122,11 +125,11 @@ describe('the Notes tab', () => {
     const real = client.getNote.bind(client)
     vi.spyOn(client, 'getNote').mockImplementation(id => (fail ? Promise.reject(new ApiError(500, 'Server error 500')) : real(id)))
     await userEvent.click(within(screen.getByLabelText('Recordings')).getByText('Design review').closest('button')!)
-    await waitFor(() => expect(within(center()).getByRole('heading', { level: 1 }).textContent).toBe('Design review'))
+    await waitFor(() => expect(center().querySelector('h1')?.textContent).toBe('Design review'))
     await userEvent.click(tab('Notes'))
     expect(await within(inspector()).findByText('Could not load the notes')).toBeTruthy()
     fail = false
-    await userEvent.click(within(inspector()).getByRole('button', { name: 'Retry' }))
+    await userEvent.click(getButton('Retry', inspector()))
     expect(await within(inspector()).findByRole('textbox', { name: 'Notes' })).toBeTruthy()
   })
 })
@@ -154,7 +157,7 @@ describe('saving', () => {
     await userEvent.click(within(screen.getByLabelText('Recordings')).getByText('Weekly product sync').closest('button')!)
     await waitFor(async () => expect((await client.getNote(DESIGN_REVIEW_ID)).content).toEqual(text('Before leaving')))
     await userEvent.click(within(screen.getByLabelText('Recordings')).getByText('Design review').closest('button')!)
-    await waitFor(() => expect(within(center()).getByRole('heading', { level: 1 }).textContent).toBe('Design review'))
+    await waitFor(() => expect(center().querySelector('h1')?.textContent).toBe('Design review'))
     expect((await openNotes()).getText()).toBe('Before leaving')
   })
 
@@ -196,7 +199,7 @@ describe('the note in the centre, the transcript in the right panel', () => {
   const SWAP = 'Swap transcript and notes'
   const swap = async () => {
     await openNotes()
-    await userEvent.click(within(inspector()).getByRole('button', { name: SWAP }))
+    await userEvent.click(getButton(SWAP, inspector()))
     return editorIn(center())
   }
   // The header of the transcript, not a heading of the note in its place.
@@ -210,7 +213,7 @@ describe('the note in the centre, the transcript in the right panel', () => {
     await open(DESIGN_REVIEW_ID)
     const editor = await openNotes()
     act(() => { editor.commands.insertContent('Not saved yet') })
-    await userEvent.click(within(inspector()).getByRole('button', { name: SWAP }))
+    await userEvent.click(getButton(SWAP, inspector()))
     const inCentre = await editorIn(center())
     expect(inCentre.getText()).toBe('Not saved yet')
     expect(within(center()).queryByRole('heading', { level: 1, name: 'Design review' })).toBeNull()
@@ -284,7 +287,7 @@ describe('the note in the centre, the transcript in the right panel', () => {
     await transcriptInCentre('Weekly product sync')
     expect(tab('Notes').getAttribute('aria-selected')).toBe('true')
     await waitFor(async () => expect((await electron.readSettings()).notesInCentre).toBe(false))
-    await userEvent.click(within(inspector()).getByRole('button', { name: SWAP }))
+    await userEvent.click(getButton(SWAP, inspector()))
     await editorIn(center())
     ;(document.activeElement as HTMLElement | null)?.blur()
     await userEvent.keyboard('{Escape}')
@@ -296,9 +299,9 @@ describe('the note in the centre, the transcript in the right panel', () => {
   test('the button over the transcript in its tab and the one over the note swap them back', async () => {
     await open()
     await swap()
-    await userEvent.click(within(inspector()).getByRole('button', { name: SWAP }))
+    await userEvent.click(getButton(SWAP, inspector()))
     await transcriptInCentre('Weekly product sync')
-    await userEvent.click(within(inspector()).getByRole('button', { name: SWAP }))
+    await userEvent.click(getButton(SWAP, inspector()))
     await userEvent.click(await within(center()).findByRole('button', { name: SWAP }))
     await transcriptInCentre('Weekly product sync')
     expect(tab('Notes').getAttribute('aria-selected')).toBe('true')
@@ -307,8 +310,8 @@ describe('the note in the centre, the transcript in the right panel', () => {
   test('a swap shows the right panel if it was closed', async () => {
     await open()
     await openNotes()
-    const button = within(inspector()).getByRole('button', { name: SWAP })
-    await userEvent.click(within(inspector()).getByRole('button', { name: 'Close inspector' }))
+    const button = getButton(SWAP, inspector())
+    await userEvent.click(getButton('Close inspector', inspector()))
     const panel = document.querySelector('section[aria-label="Inspector"]')!
     expect(panel.hasAttribute('inert')).toBe(true)
     fireEvent.click(button)
@@ -320,6 +323,8 @@ describe('the note in the centre, the transcript in the right panel', () => {
   test('Quote in the transcript of the right panel goes into the note in the centre', async () => {
     await open()
     const editor = await swap()
+    // The note takes focus as it comes to the centre, and the selection with it.
+    await waitFor(() => expect(editor.isFocused).toBe(true))
     const paragraph = await within(inspector()).findByText(GOOD)
     const range = document.createRange()
     range.setStart(paragraph.firstChild!, 0)
@@ -351,7 +356,7 @@ describe('links and copying', () => {
   test('Copy notes puts the note on the clipboard as Markdown and says so, as Copy transcript', async () => {
     const { electron } = await open()
     await openNotes()
-    await userEvent.click(within(inspector()).getByRole('button', { name: 'Copy notes' }))
+    await userEvent.click(getButton('Copy notes', inspector()))
     await waitFor(() => expect(electron.clipboard()).toMatch(/^# Weekly product sync\n\nFriday's release went out \*\*without crashes\*\*\./))
     expect(electron.clipboard()).toContain('- [x] Draft the release notes\n- [ ] Ask support about the import errors')
     expect(electron.clipboard()).toContain('Questions: [support](mailto:support@example.com)')
@@ -362,7 +367,7 @@ describe('links and copying', () => {
     const { electron } = await open()
     electron.writeClipboard = vi.fn(async () => { throw new Error('denied') })
     await openNotes()
-    await userEvent.click(within(inspector()).getByRole('button', { name: 'Copy notes' }))
+    await userEvent.click(getButton('Copy notes', inspector()))
     expect(await screen.findByText('Copy failed')).toBeTruthy()
     expect(screen.queryByText('Copied')).toBeNull()
   })
@@ -371,7 +376,7 @@ describe('links and copying', () => {
 describe('deleting a recording with a note', () => {
   test('the dialog says the notes go too, and they do', async () => {
     const { client } = await open()
-    await userEvent.click((await screen.findAllByRole('button', { name: 'More' }))[0])
+    await userEvent.click((await screen.findAllByLabelText('More', { selector: 'button' }))[0])
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete recording' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText(/The transcript, its notes and its recording/)).toBeTruthy()
@@ -382,7 +387,7 @@ describe('deleting a recording with a note', () => {
 
   test('without a note the dialog does not mention notes', async () => {
     await open(DESIGN_REVIEW_ID)
-    await userEvent.click((await screen.findAllByRole('button', { name: 'More' }))[0])
+    await userEvent.click((await screen.findAllByLabelText('More', { selector: 'button' }))[0])
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete recording' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).queryByText(/notes/)).toBeNull()
@@ -390,7 +395,7 @@ describe('deleting a recording with a note', () => {
 })
 
 describe('the player time', () => {
-  const timeButton = () => within(inspector()).getByRole('button', { name: 'Insert player time' })
+  const timeButton = () => getButton('Insert player time', inspector())
   const timecodes = (editor: Editor) => {
     const found: number[] = []
     editor.state.doc.descendants(node => { if (node.type.name === 'timecode') found.push(node.attrs.seconds) })
@@ -406,7 +411,7 @@ describe('the player time', () => {
     set({ currentTime: 800.2 })
     await userEvent.click(timeButton())
     expect(timecodes(editor)).toEqual([800])
-    expect(within(inspector()).getByRole('button', { name: 'Go to 13:20' })).toBeTruthy()
+    expect(getButton('Go to 13:20', inspector())).toBeTruthy()
   })
 
   test('goes where the cursor was in the note, or to the end when it never was there', async () => {
@@ -449,7 +454,7 @@ describe('the player time', () => {
     await open(DESIGN_REVIEW_ID, {}, { playback })
     const editor = await openNotes()
     await userEvent.click(timeButton())
-    await userEvent.click(within(inspector()).getByRole('button', { name: 'Go to 01:15' }))
+    await userEvent.click(getButton('Go to 01:15', inspector()))
     // A click on the chip in a browser selects it as a whole (ProseMirror's mousedown).
     let chip = 0
     editor.state.doc.descendants((node, pos) => { if (node.type.name === 'timecode') chip = pos })
@@ -464,7 +469,7 @@ describe('the player time', () => {
     await open(DESIGN_REVIEW_ID, {}, { playback })
     await openNotes()
     await userEvent.click(timeButton())
-    await userEvent.click(within(inspector()).getByRole('button', { name: 'Go to 01:15' }))
+    await userEvent.click(getButton('Go to 01:15', inspector()))
     expect(playback.seek).toHaveBeenCalledExactlyOnceWith(75)
   })
 })
@@ -714,7 +719,7 @@ describe('a note changed elsewhere', () => {
     await openNotes()
     act(() => { client.writeNoteElsewhere(DESIGN_REVIEW_ID, doc('Written while away')) })
     await userEvent.click(within(screen.getByLabelText('Recordings')).getByText('Design review').closest('button')!)
-    await waitFor(() => expect(within(center()).getByRole('heading', { level: 1 }).textContent).toBe('Design review'))
+    await waitFor(() => expect(center().querySelector('h1')?.textContent).toBe('Design review'))
     expect(paragraphs(await openNotes())).toBe('Written while away')
   })
 
@@ -726,7 +731,7 @@ describe('a note changed elsewhere', () => {
     await waitFor(async () => expect((await client.getNote(DESIGN_REVIEW_ID)).content).toEqual(doc('Mine')))
     act(() => { client.writeNoteElsewhere(DESIGN_REVIEW_ID, doc('Mine', 'By the agent')) })
     await userEvent.click(within(screen.getByLabelText('Recordings')).getByText('Design review').closest('button')!)
-    await waitFor(() => expect(within(center()).getByRole('heading', { level: 1 }).textContent).toBe('Design review'))
+    await waitFor(() => expect(center().querySelector('h1')?.textContent).toBe('Design review'))
     await waitFor(async () => expect(paragraphs(await openNotes())).toBe('Mine|By the agent'))
   })
 
@@ -760,8 +765,7 @@ describe('the note of a new file in the queue', () => {
     }
     const tree = (jobDone: Done) => <ApiProvider client={client}><OverlayProvider><Synced jobDone={jobDone} /></OverlayProvider></ApiProvider>
     const view = render(tree(null))
-    const queue = await screen.findByRole('region', { name: 'This week' })
-    await userEvent.click(within(queue).getByRole('button', { name: /Queued call$/ }))
+    await userEvent.click(await findButton(/Queued call$/))
     await waitFor(() => expect(within(center()).getByText('Queued call')).toBeTruthy())
     return { client, rerender: (jobDone: Done) => view.rerender(tree(jobDone)) }
   }
@@ -770,10 +774,12 @@ describe('the note of a new file in the queue', () => {
     const { client } = await start()
     await waitFor(() => expect(tab('Notes').getAttribute('aria-selected')).toBe('true'))
     const editor = await editorIn(inspector())
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     act(() => { editor.commands.insertContent('Agenda') })
-    await waitFor(async () => expect((await client.getJobNote('q')).content).toEqual(text('Agenda')), { timeout: 3000 })
+    await act(() => vi.advanceTimersByTimeAsync(1100))
+    await waitFor(async () => expect((await client.getJobNote('q')).content).toEqual(text('Agenda')))
     await waitFor(async () => expect((await client.getQueue()).jobs[0].has_note).toBe(true))
-    expect(within(inspector()).getByRole('button', { name: 'Insert player time' }).hasAttribute('disabled')).toBe(true)
+    expect(getButton('Insert player time', inspector()).hasAttribute('disabled')).toBe(true)
     await userEvent.click(tab('Speakers'))
     expect(within(inspector()).getByText('Speakers will be here once the recording is transcribed')).toBeTruthy()
   })
@@ -782,14 +788,14 @@ describe('the note of a new file in the queue', () => {
     await start()
     const editor = await editorIn(inspector())
     act(() => { editor.commands.insertContent('Not saved yet') })
-    await userEvent.click(within(inspector()).getByRole('button', { name: SWAP }))
+    await userEvent.click(getButton(SWAP, inspector()))
     const inCentre = await editorIn(center())
     expect(inCentre.getText()).toBe('Not saved yet')
     expect(within(center()).getByText('Queued call')).toBeTruthy()
     expect(tab('Transcript').getAttribute('aria-selected')).toBe('true')
     // The job without its header: the title is over the note.
     expect(within(inspector()).queryByRole('heading', { level: 1 })).toBeNull()
-    await userEvent.click(within(inspector()).getByRole('button', { name: SWAP }))
+    await userEvent.click(getButton(SWAP, inspector()))
     expect((await editorIn(inspector())).getText()).toBe('Not saved yet')
     expect(within(center()).getByRole('heading', { level: 1, name: 'Queued call' })).toBeTruthy()
   })
@@ -797,15 +803,19 @@ describe('the note of a new file in the queue', () => {
   test('once the job is done, its recording opens with the note, and what was typed since is saved to it', async () => {
     const { client, rerender } = await start()
     const editor = await editorIn(inspector())
+    // The note is saved a second after the typing: the clock is moved instead of waiting.
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     act(() => { editor.commands.insertContent('Agenda') })
-    await waitFor(async () => expect((await client.getJobNote('q')).version).not.toBeNull(), { timeout: 3000 })
+    await act(() => vi.advanceTimersByTimeAsync(1100))
+    await waitFor(async () => expect((await client.getJobNote('q')).version).not.toBeNull())
     act(() => { editor.commands.insertContent(' and more') })
     client.playEvents({ steps: [{ afterMs: 0, event: { type: 'job_done', job_id: 'q', title: 'Queued call', transcript_id: DESIGN_REVIEW_ID } }] })
     await waitFor(async () => expect((await client.getNote(DESIGN_REVIEW_ID)).content).toEqual(text('Agenda')))
     rerender({ jobId: 'q', transcriptId: DESIGN_REVIEW_ID })
-    await waitFor(() => expect(within(center()).getByRole('heading', { level: 1, name: 'Design review' })).toBeTruthy())
+    await waitFor(() => expect(center().querySelector('h1')?.textContent).toBe('Design review'))
     expect(tab('Notes').getAttribute('aria-selected')).toBe('true')
     expect((await editorIn(inspector())).getText()).toBe('Agenda and more')
-    await waitFor(async () => expect((await client.getNote(DESIGN_REVIEW_ID)).content).toEqual(text('Agenda and more')), { timeout: 3000 })
+    await act(() => vi.advanceTimersByTimeAsync(1100))
+    await waitFor(async () => expect((await client.getNote(DESIGN_REVIEW_ID)).content).toEqual(text('Agenda and more')))
   })
 })

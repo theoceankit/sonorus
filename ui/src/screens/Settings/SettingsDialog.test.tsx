@@ -11,6 +11,8 @@ import { createMockElectronAPI } from '../../platform/electron-api-mock'
 import { DEFAULT_SETTINGS } from '../../platform/settings'
 import { findDialog, findTitlebarButton, queryDialog } from '../../test-queries'
 
+vi.mock('../Editor/EditorScreen', () => import('../../test-editor'))
+
 afterEach(() => {
   dismissAllToasts()
   vi.unstubAllGlobals()

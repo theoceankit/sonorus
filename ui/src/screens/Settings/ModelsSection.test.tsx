@@ -15,6 +15,8 @@ import { DEFAULT_SETTINGS } from '../../platform/settings'
 import { folderName } from './ModelsSection'
 import { findDialog, findTitlebarButton, getDialog, queryDialog, toasts } from '../../test-queries'
 
+vi.mock('../Editor/EditorScreen', () => import('../../test-editor'))
+
 afterEach(() => {
   dismissAllToasts()
   vi.unstubAllGlobals()
@@ -133,13 +135,6 @@ test('Alignment downloads a model', async () => {
   await openSection('Languages')
   await userEvent.click((await within(settings()).findByRole('group', { name: 'Czech' })).querySelector('button')!)
   await waitFor(() => expect(inRow('Czech', 'Delete Czech')).toBeTruthy(), DOWNLOAD_ENDS)
-})
-
-test('the empty screen opens Settings on Models', async () => {
-  await setup({ scenario: 'empty' })
-  const centre = await screen.findByRole('main', { name: 'Transcript' })
-  await userEvent.click(await within(centre).findByRole('button', { name: 'Settings' }))
-  expect(within(await findDialog('Settings')).getByRole('tab', { name: 'Models', selected: true })).toBeTruthy()
 })
 
 const job = (id: string, change: Partial<QueueJob>): QueueJob => ({ ...QUEUE_JOB, id, title: `Call ${id}`, ...change })

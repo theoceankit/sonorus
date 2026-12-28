@@ -14,8 +14,11 @@ import { createMockElectronAPI } from '../../platform/electron-api-mock'
 import { OverlayProvider } from '../../OverlayProvider'
 import { RecordingProvider, useRecording } from '../../recording/RecordingProvider'
 import { resetMemorySettings, settingsStore } from '../../platform/settings'
+import type { Playback } from '../../media/playback'
 import { EditorScreen } from './EditorScreen'
-import { getTitlebarButton } from '../../test-queries'
+import { findButton, getButton, getTab, getTitlebarButton, paste } from '../../test-queries'
+// The Editor loads it with the first note shown: here with the file, not in the time of a test.
+import '../../components/NotesPanel/NotesPanel'
 
 afterEach(() => {
   dismissAllToasts()
@@ -134,7 +137,7 @@ describe('speakers across the panels', () => {
     await userEvent.click(await inspector.findByRole('button', { name: /Mark Ellis.*\d+%/ }))
     await userEvent.click(inspector.getByRole('button', { name: 'Assign' }))
     await waitFor(() => expect(unknownInRow()).toBeNull())
-    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+    await userEvent.click(await findButton('Undo'))
     await waitFor(() => expect(unknownInRow()).toBeTruthy())
     expect(await inspector.findByText('1 of 1')).toBeTruthy()
   })
@@ -147,11 +150,11 @@ describe('speakers across the panels', () => {
       </ApiProvider>,
     )
     const transcript = within(await screen.findByRole('main', { name: 'Transcript' }))
-    await userEvent.click((await transcript.findAllByRole('button', { name: 'Mark Ellis' }))[0])
+    await userEvent.click((await transcript.findAllByText('Mark Ellis'))[0].closest('button')!)
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Change speaker' })).getByText('Show all speakers'))
     // Inside the dialog: a role query over the whole Editor costs a quarter of a second.
     const picker = within(await screen.findByRole('dialog'))
-    await userEvent.type(await picker.findByRole('searchbox'), 'Olivia Brown')
+    await paste(await picker.findByRole('searchbox'), 'Olivia Brown')
     await userEvent.click(await picker.findByRole('button', { name: /Olivia Brown/ }))
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Create and assign' }))
     expect(await screen.findByText('Assigned to Olivia Brown')).toBeTruthy()
@@ -171,8 +174,8 @@ describe('speakers across the panels', () => {
     await userEvent.click(await inspector.findByRole('button', { name: /Mark Ellis.*\d+%/ }))
     await userEvent.click(inspector.getByRole('button', { name: 'Assign' }))
     await waitFor(() => expect(unknownInRow()).toBeNull())
-    const undo = await screen.findByRole('button', { name: 'Undo' })
-    await userEvent.click(screen.getByRole('button', { name: /Call with Mark/ }))
+    const undo = await findButton('Undo')
+    await userEvent.click(getButton(/Call with Mark/))
     await userEvent.click(undo)
     await waitFor(() => expect(unknownInRow()).toBeTruthy())
   })
@@ -180,7 +183,7 @@ describe('speakers across the panels', () => {
 
 test('a click selects a recording', async () => {
   setup()
-  const row = await screen.findByRole('button', { name: /Call with Mark/ })
+  const row = await findButton(/Call with Mark/)
   await userEvent.click(row)
   expect(row.getAttribute('aria-current')).toBe('true')
 })
@@ -201,7 +204,7 @@ test('Retry asks again after an error', async () => {
     .mockRejectedValueOnce(new Error('down'))
     .mockResolvedValue([])
   setup({}, { overrides: { listTranscripts } })
-  await userEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+  await userEvent.click(await findButton('Retry'))
   expect(await screen.findByText('No recordings yet')).toBeTruthy()
   expect(listTranscripts).toHaveBeenCalledTimes(2)
 })
@@ -218,10 +221,10 @@ test('a wide window shows both side panels', async () => {
 test('a narrow window hides the inspector, its button opens it instead of the sidebar', async () => {
   atWidth(900)
   setup()
-  await userEvent.click(await screen.findByRole('button', { name: 'Show inspector' }))
+  await userEvent.click(await findButton('Show inspector'))
   expect(shown('Inspector')).toBe(true)
   expect(sidebarShown()).toBe(false)
-  await userEvent.click(screen.getByRole('button', { name: 'Toggle sidebar' }))
+  await userEvent.click(getButton('Toggle sidebar'))
   expect(sidebarShown()).toBe(true)
   expect(shown('Inspector')).toBe(false)
 })
@@ -240,13 +243,13 @@ describe('focus on the inspector buttons', () => {
     setup()
     fromKeyboard()
     await screen.findByRole('region', { name: 'This week' })
-    screen.getByRole('button', { name: 'Close inspector' }).focus()
+    getButton('Close inspector').focus()
     await userEvent.keyboard('{Enter}')
     expect(shown('Inspector')).toBe(false)
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Show inspector' }))
+    expect(document.activeElement).toBe(getButton('Show inspector'))
     await userEvent.keyboard('{Enter}')
     expect(shown('Inspector')).toBe(true)
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close inspector' }))
+    expect(document.activeElement).toBe(getButton('Close inspector'))
   })
 
   test('it waits for the opening panel, which takes no focus on the first frame of its move', async () => {
@@ -254,7 +257,7 @@ describe('focus on the inspector buttons', () => {
     setup()
     fromKeyboard()
     await screen.findByRole('region', { name: 'This week' })
-    screen.getByRole('button', { name: 'Close inspector' }).focus()
+    getButton('Close inspector').focus()
     await userEvent.keyboard('{Enter}')
     // As visibility: hidden does, the first try on Close inspector is refused.
     const focus = HTMLElement.prototype.focus
@@ -265,16 +268,16 @@ describe('focus on the inspector buttons', () => {
     })
     await userEvent.keyboard('{Enter}')
     expect(refused).toBe(true)
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close inspector' })))
+    await waitFor(() => expect(document.activeElement).toBe(getButton('Close inspector')))
   })
 
   test('a click leaves focus alone', async () => {
     atWidth(1200)
     setup()
     await screen.findByRole('region', { name: 'This week' })
-    await userEvent.click(screen.getByRole('button', { name: 'Close inspector' }))
+    await userEvent.click(getButton('Close inspector'))
     expect(shown('Inspector')).toBe(false)
-    expect(document.activeElement).not.toBe(screen.getByRole('button', { name: 'Show inspector' }))
+    expect(document.activeElement).not.toBe(getButton('Show inspector'))
   })
 })
 
@@ -291,7 +294,7 @@ test('resizing the window changes what fits', async () => {
 test('Toggle sidebar closes and opens the sidebar', async () => {
   atWidth(1200)
   setup()
-  const toggle = screen.getByRole('button', { name: 'Toggle sidebar' })
+  const toggle = getButton('Toggle sidebar')
   await userEvent.click(toggle)
   expect(sidebarShown()).toBe(false)
   await userEvent.click(toggle)
@@ -300,13 +303,13 @@ test('Toggle sidebar closes and opens the sidebar', async () => {
 
 test('the panels show what they are given', () => {
   setup({ transcript: 'T', inspector: 'I', player: 'P' })
-  expect(screen.getByRole('main', { name: 'Transcript' }).textContent).toBe('T')
+  expect(screen.getByLabelText('Transcript', { selector: 'main' }).textContent).toBe('T')
   expect(screen.getByRole('region', { name: 'Player' }).textContent).toBe('P')
 })
 
 describe('deleting the open recording', () => {
   const askToDelete = async () => {
-    await userEvent.click((await screen.findAllByRole('button', { name: 'More' }))[0])
+    await userEvent.click((await screen.findAllByLabelText('More', { selector: 'button' }))[0])
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete recording' }))
     return screen.findByRole('alertdialog')
   }
@@ -315,7 +318,7 @@ describe('deleting the open recording', () => {
     setup({ initialSelectedId: WEEKLY_SYNC_ID }, options)
     await screen.findByRole('heading', { level: 1 })
   }
-  const panel = () => screen.getByRole('main', { name: 'Transcript' })
+  const panel = () => screen.getByLabelText('Transcript', { selector: 'main' })
 
   test('asks first, with the name of the recording', async () => {
     await open()
@@ -364,7 +367,7 @@ describe('the menu of a recording in the sidebar', () => {
     return screen.findByRole('menu')
   }
   const choose = async (name: RegExp, item: string) => userEvent.click(within(await menuOf(name)).getByRole('menuitem', { name: item }))
-  const panelTitle = () => within(screen.getByRole('main', { name: 'Transcript' })).getByRole('heading', { level: 1 }).textContent
+  const panelTitle = () => within(screen.getByLabelText('Transcript', { selector: 'main' })).getByRole('heading', { level: 1 }).textContent
   const open = async (options: FixtureOptions = {}) => {
     atWidth(1200)
     setup({ initialSelectedId: WEEKLY_SYNC_ID }, options)
@@ -406,7 +409,7 @@ describe('the menu of a recording in the sidebar', () => {
 
   test('Pin and Unpin in the header of the open recording', async () => {
     await open()
-    const header = () => screen.getByRole('main', { name: 'Transcript' })
+    const header = () => screen.getByLabelText('Transcript', { selector: 'main' })
     await userEvent.click(within(header()).getAllByRole('button', { name: 'Pin' })[0])
     await waitFor(() => expect(pinnedTitles()).toEqual([expect.stringMatching(/Weekly product sync/)]))
     const unpin = within(header()).getAllByRole('button', { name: 'Unpin' })[0]
@@ -547,13 +550,13 @@ describe('the open recording gone from the list', () => {
     const refresh = () => act(async () => { await queries!.invalidateQueries({ queryKey: ['transcripts'] }) })
     return { client, queries: () => queries!, refresh }
   }
-  const panel = () => screen.getByRole('main', { name: 'Transcript' })
+  const panel = () => screen.getByLabelText('Transcript', { selector: 'main' })
   const player = () => screen.getByRole('region', { name: 'Player' })
 
   test('after Delete all data nothing of it is shown and its data leaves the cache', async () => {
     const { client, queries, refresh } = setupWithQueries(WEEKLY_SYNC_ID)
     await within(panel()).findByRole('heading', { level: 1 })
-    const speakersTab = () => within(screen.getByRole('region', { name: 'Inspector' })).getByRole('tabpanel')
+    const speakersTab = () => within(screen.getByLabelText('Inspector', { selector: 'section' })).getByRole('tabpanel')
     await waitFor(() => expect(speakersTab().textContent).not.toBe(''))
     await client.resetData()
     await refresh()
@@ -655,7 +658,7 @@ describe('moving the panels', () => {
     resize(1200)
     await waitFor(() => expect(shown('Inspector')).toBe(true))
     expect(moved).toEqual([])
-    await userEvent.click(screen.getByRole('button', { name: 'Toggle sidebar' }))
+    await userEvent.click(getButton('Toggle sidebar'))
     await waitFor(() => expect(moved).toEqual([true, false]))
     watch.disconnect()
   })
@@ -666,7 +669,7 @@ describe('moving the panels', () => {
     setup()
     await waitFor(() => expect(shown('Inspector')).toBe(true))
     panels().style.setProperty('--duration-move', '.25s')
-    await userEvent.click(screen.getByRole('button', { name: 'Toggle sidebar' }))
+    await userEvent.click(getButton('Toggle sidebar'))
     await act(() => new Promise(resolve => setTimeout(resolve, 100)))
     expect(panels().hasAttribute('data-moving')).toBe(true)
     await waitFor(() => expect(panels().hasAttribute('data-moving')).toBe(false))
@@ -676,7 +679,7 @@ describe('moving the panels', () => {
     atWidth(1200)
     setup()
     await waitFor(() => expect(shown('Inspector')).toBe(true))
-    await userEvent.click(screen.getByRole('button', { name: 'Toggle sidebar' }))
+    await userEvent.click(getButton('Toggle sidebar'))
     expect(panels().className).toContain('noSidebar')
     expect(screen.getByLabelText('Recordings').hasAttribute('inert')).toBe(true)
     expect(screen.queryByRole('complementary', { name: 'Recordings' })).toBeNull()
@@ -688,7 +691,7 @@ describe('moving the panels', () => {
     atWidth(1200)
     setup()
     await waitFor(() => expect(shown('Inspector')).toBe(true))
-    await userEvent.click(screen.getByRole('button', { name: 'Toggle sidebar' }))
+    await userEvent.click(getButton('Toggle sidebar'))
     expect(panels().hasAttribute('data-moving')).toBe(false)
     vi.unstubAllGlobals()
   })
@@ -696,7 +699,7 @@ describe('moving the panels', () => {
 
 
 describe('the recording open at startup', () => {
-  const heading = () => within(screen.getByRole('main', { name: 'Transcript' })).findByRole('heading', { level: 1 })
+  const heading = () => within(screen.getByLabelText('Transcript', { selector: 'main' })).findByRole('heading', { level: 1 })
   const withRecent = async (recentTranscriptIds: number[]) => {
     const bridge = createMockElectronAPI()
     await bridge.writeSettings({ ...await bridge.readSettings(), recentTranscriptIds })
@@ -734,12 +737,12 @@ describe('the recording open at startup', () => {
     await withRecent([WEEKLY_SYNC_ID])
     setup({}, { scenario: 'empty' })
     await screen.findByText('No recordings yet')
-    expect(within(screen.getByRole('main', { name: 'Transcript' })).queryByRole('heading', { level: 1 })).toBeNull()
+    expect(within(screen.getByLabelText('Transcript', { selector: 'main' })).queryByRole('heading', { level: 1 })).toBeNull()
   })
 })
 
 describe('closing the open recording with Escape', () => {
-  const panel = () => screen.getByRole('main', { name: 'Transcript' })
+  const panel = () => screen.getByLabelText('Transcript', { selector: 'main' })
   const title = () => within(panel()).queryByRole('heading', { level: 1 })?.textContent ?? null
   const emptyShown = () => within(panel()).queryByText(/To make a new transcription/) !== null
   const play = () => within(screen.getByRole('region', { name: 'Player' })).getByRole('button', { name: 'Play' })
@@ -758,7 +761,7 @@ describe('closing the open recording with Escape', () => {
     await waitFor(() => expect(emptyShown()).toBe(true))
     expect(title()).toBeNull()
     expect(sidebarRow(/Weekly product sync/).getAttribute('aria-current')).toBeNull()
-    expect(within(screen.getByRole('region', { name: 'Inspector' })).getByRole('tabpanel').textContent).toBe('')
+    expect(within(screen.getByLabelText('Inspector', { selector: 'section' })).getByRole('tabpanel').textContent).toBe('')
     expect(play().hasAttribute('disabled')).toBe(true)
   })
 
@@ -790,7 +793,7 @@ describe('closing the open recording with Escape', () => {
 
   test('an open menu takes the first Escape, and the next one closes', async () => {
     await open()
-    await userEvent.click((await screen.findAllByRole('button', { name: 'More' }))[0])
+    await userEvent.click((await screen.findAllByLabelText('More', { selector: 'button' }))[0])
     await screen.findByRole('menu')
     await escape()
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
@@ -801,7 +804,7 @@ describe('closing the open recording with Escape', () => {
 
   test('an open dialog takes Escape and the recording stays', async () => {
     await open()
-    await userEvent.click((await screen.findAllByRole('button', { name: 'More' }))[0])
+    await userEvent.click((await screen.findAllByLabelText('More', { selector: 'button' }))[0])
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete recording' }))
     await screen.findByRole('alertdialog')
     await escape()
@@ -892,7 +895,7 @@ describe('closing the open recording with Escape', () => {
 })
 
 describe('Back and Forward', () => {
-  const panel = () => screen.getByRole('main', { name: 'Transcript' })
+  const panel = () => screen.getByLabelText('Transcript', { selector: 'main' })
   // The recording open, by its current row in the sidebar: not every fixture has a transcript.
   // Polled by waitFor, so found by its attribute: a role query over the whole Editor costs
   // a quarter of a second in jsdom (development.md, Tests of a whole screen).
@@ -914,7 +917,7 @@ describe('Back and Forward', () => {
     await waitFor(() => expect(title()).toMatch(/Weekly product sync/))
   }
 
-  test('go through the recordings opened, and what was forward goes when another opens', async () => {
+  test('go through the recordings opened', async () => {
     await start()
     expect(off('Back')).toBe(true)
     expect(off('Forward')).toBe(true)
@@ -927,6 +930,15 @@ describe('Back and Forward', () => {
     await waitFor(() => expect(title()).toMatch(/Weekly product sync/))
     expect(off('Back')).toBe(true)
     await go('Forward')
+    await waitFor(() => expect(title()).toMatch(/Design review/))
+    expect(off('Forward')).toBe(false)
+  })
+
+  test('what was forward goes when another opens', async () => {
+    await start()
+    await opened(/Design review/)
+    await opened(/Call with Mark/)
+    await go('Back')
     await waitFor(() => expect(title()).toMatch(/Design review/))
     expect(off('Forward')).toBe(false)
     await opened(/Customer call, Acme/)
@@ -1005,7 +1017,7 @@ describe('Back and Forward', () => {
     setup({ initialSelectedId: WEEKLY_SYNC_ID }, { overrides: { updateTranscriptTitle } })
     await waitFor(() => expect(title()).toMatch(/Weekly product sync/))
     await opened(/Design review/)
-    await userEvent.click((await screen.findAllByRole('button', { name: 'More' }))[0])
+    await userEvent.click((await screen.findAllByLabelText('More', { selector: 'button' }))[0])
     await screen.findByRole('menu')
     await userEvent.keyboard('{Alt>}{ArrowLeft}{/Alt}')
     fireEvent.mouseUp(document.body, { button: 3 })
@@ -1043,7 +1055,7 @@ describe('Back and Forward', () => {
 })
 
 describe('a job of a new file picked in the queue', () => {
-  const title = () => within(screen.getByRole('main', { name: 'Transcript' })).queryByRole('heading', { level: 1 })?.textContent ?? null
+  const title = () => within(screen.getByLabelText('Transcript', { selector: 'main' })).queryByRole('heading', { level: 1 })?.textContent ?? null
   type Done = { jobId: string; transcriptId: number } | null
   async function start() {
     atWidth(1200)
@@ -1074,7 +1086,7 @@ describe('a job of a new file picked in the queue', () => {
 
   test('a job done after the user went elsewhere opens nothing', async () => {
     const { onFollow, rerender } = await start()
-    await userEvent.click(screen.getByRole('button', { name: /^Weekly product sync/ }))
+    await userEvent.click(getButton(/^Weekly product sync/))
     await waitFor(() => expect(title()).toBe('Weekly product sync'))
     await waitFor(() => expect(onFollow).toHaveBeenLastCalledWith(null))
     rerender({ jobId: 'q', transcriptId: DESIGN_REVIEW_ID })
@@ -1094,7 +1106,7 @@ describe('a recording with a job in the queue', () => {
     // Selected among jobs only: not now, with a recording open.
     expect(row.getAttribute('aria-pressed')).toBe('false')
     await userEvent.click(row)
-    const panel = screen.getByRole('main', { name: 'Transcript' })
+    const panel = screen.getByLabelText('Transcript', { selector: 'main' })
     expect(await within(panel).findByRole('heading', { level: 1, name: 'Design review' })).toBeTruthy()
     expect(within(panel).getByText(/^Waiting to be transcribed again/)).toBeTruthy()
     await waitFor(() => expect(row.getAttribute('aria-current')).toBe('true'))
@@ -1124,7 +1136,7 @@ describe('the page of a live recording', () => {
     )
     await screen.findByRole('heading', { level: 1, name: 'Weekly product sync' })
     act(() => control.start(REQUEST))
-    const panel = screen.getByRole('main', { name: 'Transcript' })
+    const panel = screen.getByLabelText('Transcript', { selector: 'main' })
     await within(panel).findByRole('heading', { level: 1, name: 'Standup' })
     const rerender = (jobDone: { jobId: string; transcriptId: number } | null) => view.rerender(
       <ApiProvider client={client}>
@@ -1153,15 +1165,15 @@ describe('the page of a live recording', () => {
     expect(row().getAttribute('aria-current')).toBeNull()
     await userEvent.click(row())
     await within(panel).findByRole('heading', { level: 1, name: 'Standup' })
-    await userEvent.click(screen.getByRole('button', { name: /^Weekly product sync/ }))
+    await userEvent.click(getButton(/^Weekly product sync/))
     await waitFor(() => expect(within(panel).queryByRole('heading', { level: 1, name: 'Standup' })).toBeNull())
-    await userEvent.click(screen.getByRole('button', { name: /^Recording \d+:\d\d$/ }))
+    await userEvent.click(getButton(/^Recording \d+:\d\d$/))
     await within(panel).findByRole('heading', { level: 1, name: 'Standup' })
   })
 
   test('Show recording in the menu of its row opens it again', async () => {
     const { panel } = await start()
-    await userEvent.click(screen.getByRole('button', { name: /^Weekly product sync/ }))
+    await userEvent.click(getButton(/^Weekly product sync/))
     await waitFor(() => expect(within(panel).queryByRole('heading', { level: 1, name: 'Standup' })).toBeNull())
     fireEvent.contextMenu(row())
     await userEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Show recording' }))
@@ -1172,7 +1184,7 @@ describe('the page of a live recording', () => {
   test('its note is written to its job, with the time since it started', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const { client } = await start()
-    const inspector = screen.getByRole('region', { name: 'Inspector' })
+    const inspector = screen.getByLabelText('Inspector', { selector: 'section' })
     await waitFor(() => expect(within(inspector).getByRole('tab', { name: 'Notes' }).getAttribute('aria-selected')).toBe('true'))
     const box = await within(inspector).findByRole('textbox', { name: 'Notes' })
     await act(async () => { await vi.advanceTimersByTimeAsync(65_000) })
@@ -1198,7 +1210,7 @@ describe('the page of a live recording', () => {
   test('a job done after the user went elsewhere opens nothing', async () => {
     const { panel, rerender } = await start()
     const jobId = control.jobId!
-    await userEvent.click(screen.getByRole('button', { name: /^Weekly product sync/ }))
+    await userEvent.click(getButton(/^Weekly product sync/))
     await within(panel).findByRole('heading', { level: 1, name: 'Weekly product sync' })
     act(() => control.stop())
     await waitFor(() => expect(control.phase).toBe('idle'))
@@ -1210,7 +1222,7 @@ describe('the page of a live recording', () => {
 
 describe('several recordings selected in the sidebar', () => {
   const ctrl = navigator.platform.match(/mac/i) ? 'Meta' : 'Control'
-  const panelTitle = () => within(screen.getByRole('main', { name: 'Transcript' })).queryByRole('heading', { level: 1 })?.textContent ?? null
+  const panelTitle = () => within(screen.getByLabelText('Transcript', { selector: 'main' })).queryByRole('heading', { level: 1 })?.textContent ?? null
   const pressed = () => within(screen.getByLabelText('Recordings')).queryAllByRole('button', { pressed: true }).map(row => row.querySelector('span:nth-child(2)')!.textContent)
   const open = async (options: FixtureOptions = {}) => {
     atWidth(1200)
@@ -1526,7 +1538,7 @@ describe('the queue in the title bar', () => {
     await setupQueue()
     await userEvent.click(getTitlebarButton('Toggle sidebar'))
     expect(sidebarShown()).toBe(false)
-    await userEvent.click(await screen.findByRole('button', { name: /^Show queue/ }))
+    await userEvent.click(await findButton(/^Show queue/))
     expect(sidebarShown()).toBe(true)
     await waitFor(() => expect(plate()).toBeNull())
   })
@@ -1534,11 +1546,11 @@ describe('the queue in the title bar', () => {
   test('its button pauses the queue, and then resumes it', async () => {
     await setupQueue()
     await userEvent.click(getTitlebarButton('Toggle sidebar'))
-    await userEvent.click(await screen.findByRole('button', { name: 'Pause queue' }))
-    const paused = await screen.findByRole('button', { name: /^Show queue: Transcription paused/ })
+    await userEvent.click(await findButton('Pause queue'))
+    const paused = await findButton(/^Show queue: Transcription paused/)
     expect(paused.textContent).toBe('Transcription paused2')
-    await userEvent.click(screen.getByRole('button', { name: 'Resume queue' }))
-    await screen.findByRole('button', { name: 'Pause queue' })
+    await userEvent.click(getButton('Resume queue'))
+    await findButton('Pause queue')
   })
 
   test('gives way to a recording, which holds the queue', async () => {
@@ -1556,7 +1568,7 @@ describe('the queue in the title bar', () => {
       return selector === ':focus-visible' || matches.call(this, selector)
     })
     await userEvent.click(getTitlebarButton('Toggle sidebar'))
-    ;(await screen.findByRole('button', { name: /^Show queue/ })).focus()
+    ;(await findButton(/^Show queue/)).focus()
     await userEvent.keyboard('{Enter}')
     expect(sidebarShown()).toBe(true)
     await waitFor(() => expect(document.activeElement).toBe(getTitlebarButton('Toggle sidebar')))
@@ -1572,8 +1584,8 @@ describe('jobs of the queue selected in the sidebar', () => {
   ]
   const list = () => screen.getByLabelText('Recordings')
   const pressed = () => within(list()).queryAllByRole('button', { pressed: true }).map(row => row.querySelector('span:nth-child(2)')!.textContent)
-  const jobRow = (title: string) => within(list()).getByRole('button', { name: new RegExp(`${title}$`) })
-  const panelTitle = () => within(screen.getByRole('main', { name: 'Transcript' })).queryByRole('heading', { level: 1 })?.textContent ?? null
+  const jobRow = (title: string) => getButton(new RegExp(`${title}$`), list())
+  const panelTitle = () => within(screen.getByLabelText('Transcript', { selector: 'main' })).queryByRole('heading', { level: 1 })?.textContent ?? null
 
   async function setupJobs() {
     atWidth(1200)
@@ -1641,7 +1653,7 @@ describe('jobs of the queue selected in the sidebar', () => {
 })
 
 describe('folded sections of the sidebar', () => {
-  const header = (title: string) => within(screen.getByLabelText('Recordings')).getByRole('button', { name: new RegExp(`^${title}`) })
+  const header = (title: string) => getButton(new RegExp(`^${title}`), screen.getByLabelText('Recordings'))
   const folded = (title: string) => header(title).getAttribute('aria-expanded') === 'false'
   const saved = () => settingsStore().current()?.collapsedSections
   const openTitle = () => screen.getByLabelText('Recordings').querySelector('button[aria-current="true"][aria-pressed]')?.textContent ?? null
@@ -1693,14 +1705,14 @@ describe('folded sections of the sidebar', () => {
     // The open recording's own section folds, and stays so; the recording stays open.
     await userEvent.click(header('Earlier'))
     expect(folded('Earlier')).toBe(true)
-    expect(within(screen.getByRole('main', { name: 'Transcript' })).queryByText(/To make a new transcription/)).toBeNull()
+    expect(within(screen.getByLabelText('Transcript', { selector: 'main' })).queryByText(/To make a new transcription/)).toBeNull()
   })
 })
 
 describe('folders', () => {
   const FOLDERS = [{ id: 1, name: 'Hiring', recordings: [2] }, { id: 2, name: 'Acme', recordings: [4] }]
   const sidebar = () => within(screen.getByLabelText('Recordings'))
-  const folderRow = (name: string) => sidebar().getByRole('button', { name: new RegExp(`^${name}( New)? ?\\d*$`) })
+  const folderRow = (name: string) => getButton(new RegExp(`^${name}( New)? ?\\d*$`), screen.getByLabelText('Recordings'))
   const unfolded = (name: string) => folderRow(name).getAttribute('aria-expanded') === 'true'
   const inside = (name: string) => within(sidebar().getByRole('list', { name })).queryAllByRole('button').map(row => row.textContent)
   const open = async (options: FixtureOptions = {}) => {
@@ -1723,7 +1735,7 @@ describe('folders', () => {
     const role = ['New folder', 'Remove from folder'].includes(item) ? 'menuitem' : 'menuitemradio'
     await userEvent.click(await screen.findByRole(role, { name: item }))
   }
-  const overTitle = (name: string) => within(screen.getByRole('main', { name: 'Transcript' })).getByRole('button', { name })
+  const overTitle = (name: string) => getButton(name, screen.getByLabelText('Transcript', { selector: 'main' }))
 
   test('stand by name with how many they hold; there is no such section without folders', async () => {
     await open()
@@ -1774,10 +1786,10 @@ describe('folders', () => {
     // Folded by the user after that, it stays folded.
     await userEvent.click(folderRow('Acme'))
     expect(unfolded('Acme')).toBe(false)
-    await userEvent.click(screen.getByRole('button', { name: /^This week/ }))
+    await userEvent.click(getButton(/^This week/))
     await userEvent.click(overTitle('Folder: Acme'))
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Remove from folder' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: /^This week/ }).getAttribute('aria-expanded')).toBe('true'))
+    await waitFor(() => expect(getButton(/^This week/).getAttribute('aria-expanded')).toBe('true'))
   })
 
   test('Alt and an arrow move a recording in its folder; a refused order goes back and says so', async () => {
@@ -1846,7 +1858,8 @@ describe('folders', () => {
   test('a new folder unfolds with a recording that is not open too', async () => {
     await open()
     await moveTo(sidebarRow(/Customer call/), 'New folder')
-    await userEvent.type(within(await screen.findByRole('dialog', { name: 'New folder' })).getByRole('textbox'), 'Board{Enter}')
+    await paste(within(await screen.findByRole('dialog', { name: 'New folder' })).getByRole('textbox'), 'Board')
+    await userEvent.keyboard('{Enter}')
     await waitFor(() => expect(unfolded('Board')).toBe(true))
     expect(inside('Board')).toHaveLength(1)
   })
@@ -1857,7 +1870,8 @@ describe('folders', () => {
       await fromMenu(folderRow(from), 'Rename')
       const field = await sidebar().findByRole('textbox', { name: 'Folder name' })
       await userEvent.clear(field)
-      await userEvent.type(field, `${to}{Enter}`)
+      await paste(field, to)
+      await userEvent.keyboard('{Enter}')
     }
     await rename('Acme', 'hiring')
     expect(await screen.findByText('There is already a folder named "hiring".')).toBeTruthy()
@@ -1967,5 +1981,104 @@ describe('the width of the side panels', () => {
     await userEvent.click(getTitlebarButton('Toggle sidebar'))
     expect(screen.queryByRole('separator', { name: 'Resize sidebar' })).toBeNull()
     expect(screen.getByRole('separator', { name: 'Resize inspector' })).toBeTruthy()
+  })
+})
+
+describe('opening a hit of the search', () => {
+  function readyPlayback() {
+    const state = { currentTime: 0, duration: 53, paused: true, rate: 1, volume: 1, status: 'ready' as const }
+    const playback: Playback = {
+      getState: () => state,
+      subscribe: () => () => {},
+      load: () => {},
+      reload: () => {},
+      toggle: vi.fn(),
+      seek: vi.fn(),
+      setRate: () => {},
+      setVolume: () => {},
+    }
+    return playback
+  }
+
+  const center = () => screen.getByLabelText('Transcript', { selector: 'main' })
+  const inspector = () => screen.getByLabelText('Inspector', { selector: 'section' })
+  const heading = () => center().querySelector('h1')?.textContent
+  const titlebarField = () => screen.getAllByLabelText('Search transcripts', { selector: 'input' })[0] as HTMLInputElement
+
+  async function openDesignReview({ notesInCentre = false } = {}) {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 1200)
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+    window.electronAPI = createMockElectronAPI()
+    const playback = readyPlayback()
+    render(
+      <ApiProvider client={createFixtureClient()}>
+        <OverlayProvider><EditorScreen initialSelectedId={DESIGN_REVIEW_ID} playback={playback} initialNotes={{ inCentre: notesInCentre }} /></OverlayProvider>
+      </ApiProvider>,
+    )
+    if (notesInCentre) await within(center()).findByLabelText('Notes', { selector: '[role="textbox"]' })
+    else await waitFor(() => expect(heading()).toBe('Design review'))
+    return playback
+  }
+
+  // Searches for "redesign": said by Lena in the weekly sync, at 0:29, and in its note.
+  async function searchRedesign() {
+    await userEvent.click(titlebarField())
+    const field = await screen.findByLabelText('Search transcripts', { selector: '[role="combobox"]' })
+    // At once: every key would search and render the whole Editor again.
+    await waitFor(() => expect(document.activeElement).toBe(field))
+    await userEvent.paste('redesign')
+    return screen.findByLabelText('Weekly product sync', { selector: '[role="group"]' })
+  }
+
+  test('a segment: its recording opens, its paragraph is marked and in focus, the player is at its start and not playing', async () => {
+    const playback = await openDesignReview()
+    const weekly = await searchRedesign()
+    await userEvent.click(within(weekly).getAllByRole('option').find(option => option.textContent?.includes('Lena Kovacs'))!)
+    await waitFor(() => expect(heading()).toBe('Weekly product sync'))
+    const paragraph = await waitFor(() => {
+      const found = center().querySelector<HTMLElement>('[data-segment-start="29"]')
+      expect(found?.hasAttribute('data-located')).toBe(true)
+      return found!
+    })
+    expect(document.activeElement).toBe(paragraph)
+    expect(playback.seek).toHaveBeenCalledWith(29)
+    expect(playback.toggle).not.toHaveBeenCalled()
+  })
+
+  test('Back goes to the recording before, and the query stays in the field', async () => {
+    await openDesignReview()
+    const weekly = await searchRedesign()
+    await userEvent.click(within(weekly).getAllByRole('option')[0])
+    await waitFor(() => expect(heading()).toBe('Weekly product sync'))
+    await userEvent.click(screen.getByLabelText('Back', { selector: 'button' }))
+    await waitFor(() => expect(heading()).toBe('Design review'))
+    expect(titlebarField().value).toBe('redesign')
+  })
+
+  test('a block of the note: the Notes tab opens on it, marked', async () => {
+    await openDesignReview()
+    const weekly = await searchRedesign()
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
+    await userEvent.click(within(weekly).getAllByRole('option').find(option => option.textContent?.includes('Note'))!)
+    await waitFor(() => expect(getTab(inspector(), 'Notes').getAttribute('aria-selected')).toBe('true'))
+    await waitFor(() => expect(inspector().querySelector('[data-located-mark]')).not.toBeNull())
+    expect(scrolled.mock.contexts.some(element => (element as Element).textContent === 'Ship the import fix before the redesign')).toBe(true)
+  })
+
+  test('with the note in the centre, a segment shows in the Transcript tab', async () => {
+    await openDesignReview({ notesInCentre: true })
+    const weekly = await searchRedesign()
+    await userEvent.click(within(weekly).getAllByRole('option').find(option => option.textContent?.includes('Lena Kovacs'))!)
+    await waitFor(() => expect(getTab(inspector(), 'Transcript').getAttribute('aria-selected')).toBe('true'))
+    await waitFor(() => expect(inspector().querySelector('[data-segment-start="29"]')?.hasAttribute('data-located')).toBe(true))
+  })
+
+  test('with the note in the centre, a block of the note shows there, and the right panel stays on its tab', async () => {
+    await openDesignReview({ notesInCentre: true })
+    await userEvent.click(getTab(inspector(), 'Speakers'))
+    const weekly = await searchRedesign()
+    await userEvent.click(within(weekly).getAllByRole('option').find(option => option.textContent?.includes('Note'))!)
+    await waitFor(() => expect(center().querySelector('[data-located-mark]')).not.toBeNull())
+    expect(getTab(inspector(), 'Speakers').getAttribute('aria-selected')).toBe('true')
   })
 })
