@@ -1,6 +1,7 @@
 // Ctrl/⌘+click on a link in a note opens it outside the app, web and mail only.
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('fs')
 const path = require('path')
 
 const ROOT = path.resolve(__dirname, '..', '..')
@@ -32,5 +33,10 @@ test('Third-party components opens the documentation page of the bundled parts',
   const system = opener()
   await openThirdPartyComponents(system)
   assert.deepEqual(system.opened, [THIRD_PARTY_COMPONENTS_URL])
-  assert.match(THIRD_PARTY_COMPONENTS_URL, /^https:\/\/.*third-party-components/)
+  // On the documentation site: where website/ publishes docs/third-party-components.md.
+  const config = fs.readFileSync(path.join(ROOT, 'website', 'docusaurus.config.js'), 'utf8')
+  const [, site] = config.match(/^\s*url: '([^']+)'/m)
+  const [, base] = config.match(/^\s*baseUrl: '([^']+)'/m)
+  assert.equal(THIRD_PARTY_COMPONENTS_URL, `${site}${base}third-party-components/`)
+  assert.ok(fs.existsSync(path.join(ROOT, 'docs', 'third-party-components.md')))
 })

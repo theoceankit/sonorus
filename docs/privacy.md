@@ -106,7 +106,8 @@ calendars you added ([Calendars](#calendars)).
 
 A link in a note opens only on Ctrl+click (⌘ on macOS), in your own browser or mail app, and only an
 `http`, `https` or `mailto` address; the app's window never follows a link.
-Third-party components under the version in Settings opens the page of the authors and licences of
+Third-party components under the version in Settings opens the page of the documentation site
+(`theoceankit.github.io`, hosted by GitHub Pages) with the authors and licences of
 what the app ships ([Third-party components](third-party-components.md)) the same way: in your
 browser, only on a click.
 
